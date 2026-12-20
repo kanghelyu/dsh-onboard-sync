@@ -2,6 +2,46 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v3.0.0 — 2026-12-20 — Reliability & Resilience
+
+主题：把「能用」变成「敢长期挂着」。集中修复独立宿主评审发现的竞态、限流、默认分支与输入边界问题，并首次为宿主/网络层补齐自动化集成测试。
+
+### 同步状态机
+- 重写同步调度：每次运行拥有独立 `generation` + `AbortController`；切换仓库、暂停、停止时立即中止旧运行并等待其收尾。
+- **修复仓库切换串数据**：旧仓库的迟到响应即使无视 AbortSignal 返回，也会被 generation/key 守卫丢弃，绝不写入 `cache`、状态、活动日志或本地持久化；新仓库从 seed → 远端重新开始。
+- 同仓库并发 `refresh` 共享同一个 Promise；手动/自动/工具同步不再互相覆盖状态。
+- `saveSettings` / `setStandard` / `resetOverrides` 串行化，避免双击或 UI 连续操作造成状态写回乱序。
+- `stop()` 会中止在途请求、等待取消落盘、保持缓存可用，并把状态收尾为 `ok/idle`。
+
+### GitHub 读取
+- `repository.ref` 支持 `auto`（默认）：通过 `GET /repos/{owner}/{repo}` 解析默认分支 `default_branch` 后再读取 tree；旧配置 `main` 遇到 404 时自动回退到默认分支并重试一次（`master` 等仓库不再需要手工改设置）。
+- `Retry-After` 支持秒数与 HTTP-date；次级限流优先于 `x-ratelimit-reset`；退避严格按服务器窗口执行（1 秒下限），不再被更长的常规刷新间隔覆盖。
+- 解码后再做累计字节复检：即使 tree 声明的 `size` 造假，超过 4 MiB 总预算仍会拒绝。
+- 401 时清空 `gh auth token` 缓存，重新登录后下一次刷新立即生效。
+- 外部 AbortSignal 接入每个请求与响应体读取（含默认分支查询与 blob 下载）；超时/取消对挂起的 body 同样生效，超时与主动取消可区分。
+- 403 次级/滥用限流即使没有 `x-ratelimit-remaining: 0`，也优先服从 `Retry-After`，不再误判为权限问题。
+
+### 输入边界与工具契约
+- `title` ≤ 120、`rule` ≤ 240、`summary` ≤ 400 改为**硬上限**（跳过并给出警告）；去除 C0/C1、零宽与 bidi 控制字符；`summary` 派生同样净化。
+- 畸形仓库 slug（`owner`、`a/b/c`、含空白）明确报错，不再静默保留旧仓库。
+- `onboard_sync` 首同步失败时 `source: "none"`、`repository: null`，不再误报 settings；切仓库后缓存来源与 `url` 正确指向新仓库。
+- `onboard_list` 的工具契约补齐声明式 `cwd`；`onboard_*` 数据源始终来自缓存自身。
+- 规则详情链接对含 `/` 的分支名逐段编码。
+- 种子/离线 `auto` 不再被当作已解析分支：显示「auto · 默认分支」，不生成 `auto → auto` 或 `/blob/auto/` 死链；Flow 页同步显示 `auto → <branch>`。
+
+### 设置页
+- Branch/Tag 输入支持 `auto`（默认分支）与 `main`、`release/2026.12` 等；已同步时显示 `auto → <resolved>`，校验/错误/提示文案同步更新。
+- 仓库切换/暂停入队时立即取消正在进行的设置刷新；`saveSettings` 把刷新移出 mutation chain，新仓库无需等待旧请求收敛。
+
+### 独立复审（v3-reviewer）
+- 独立复审首次结论 **FAIL**（1 P1 + 2 P2 + 1 项低置信度缺口）；报告与逐项处置见 [`docs/iterations/reviews/v3.0.0.md`](docs/iterations/reviews/v3.0.0.md)。
+- P1：挂起响应体超时/取消失效 → 已修复并加回归；P2：连续切换仓库被旧刷新阻塞 → 已修复并加回归；P2：离线 `auto` 误报已解析 → 已修复并加回归。
+
+### 测试与验收
+- 新增 `test/github.test.mjs`（12 项：默认分支解析、legacy 回退、Retry-After、外部取消、解码后字节上限、ETag 304、挂起 body 超时/取消、403 滥用限流、401 清 token 缓存）。
+- 新增 `test/host.test.mjs`（9 项：切仓库竞态、同键去重、失败保留缓存、限流退避、普通退避、stop 取消、首同步失败契约、auto 显示、排队切换 abort、离线种子 auto）。
+- 总计 **52/52** 通过；`client-smoke` 通过（rev `3c8913023043`）。
+
 ## v2.0.0 — 2026-12-20 — Quiet Context & Retrieval
 
 主题：让标准「安静地到达」且「查得到」，而不是把仓库塞进提示词。

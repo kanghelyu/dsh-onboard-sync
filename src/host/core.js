@@ -19,7 +19,9 @@ export const LIMITS = {
   maxFiles: 120,
   maxFileBytes: 256 * 1024,
   maxTotalBytes: 4 * 1024 * 1024,
+  maxTitleChars: 120,
   maxRuleChars: 240,
+  maxSummaryChars: 400,
   maxActivity: 60,
   maxStandardBodyChars: 20000
 };
@@ -28,7 +30,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   repository: {
     owner: "kanghelyu",
     repo: "dsh-onboard-sync-standards",
-    ref: "main"
+    ref: "auto"
   },
   refreshIntervalSeconds: 300,
   paused: false,
@@ -65,12 +67,21 @@ export function normalizeRepository(input, base = DEFAULT_SETTINGS.repository) {
   let repo = typeof src.repo === "string" ? src.repo.trim() : "";
   const slug = typeof src.slug === "string" ? src.slug.trim() : "";
   if (slug) {
-    const parts = slug.split("/").filter(Boolean);
-    if (parts.length === 2) [owner, repo] = parts;
+    const parts = slug.split("/");
+    if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim() || /\s/.test(slug)) {
+      throw new ValidationError("仓库地址格式不正确，应为 owner/repo（例如 kanghelyu/dsh-onboard-sync-standards）。");
+    }
+    [owner, repo] = parts.map((part) => part.trim());
   }
   if (!owner) owner = base.owner;
   if (!repo) repo = base.repo;
-  const ref = (typeof src.ref === "string" && src.ref.trim() ? src.ref.trim() : base.ref || "main").replace(/^refs\/heads\//, "");
+  let rawRef;
+  if (typeof src.ref === "string") rawRef = src.ref.trim();
+  else if (src.ref === undefined || src.ref === null) rawRef = "";
+  else rawRef = String(src.ref).trim();
+  let ref = rawRef || base.ref || "auto";
+  if (!rawRef || rawRef.toLowerCase() === "auto" || rawRef.toUpperCase() === "HEAD") ref = "auto";
+  else ref = rawRef.replace(/^refs\/heads\//, "");
   validateRepository({ owner, repo, ref });
   return { owner, repo, ref };
 }
@@ -83,8 +94,8 @@ export function validateRepository(repository) {
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(String(repo ?? "")) || repo === "." || repo === "..") {
     throw new ValidationError("GitHub 仓库名格式不正确。");
   }
-  if (!/^[A-Za-z0-9._/-]{1,200}$/.test(String(ref ?? "")) || String(ref).includes("..") || String(ref).startsWith("/") || String(ref).endsWith("/")) {
-    throw new ValidationError("分支或 tag 名称格式不正确（例如 main 或 release/2026.12）。");
+  if (ref !== "auto" && (!/^[A-Za-z0-9._/-]{1,200}$/.test(String(ref ?? "")) || String(ref).includes("..") || String(ref).startsWith("/") || String(ref).endsWith("/"))) {
+    throw new ValidationError("分支或 tag 名称格式不正确（例如 main、release/2026.12，或填 auto 自动识别默认分支）。");
   }
   return true;
 }
@@ -129,7 +140,16 @@ export function isValidId(id) {
 }
 
 export function normalizeText(value) {
-  return String(value ?? "").replace(/\r\n/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
+  return stripControlChars(value).replace(/\r\n/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
+}
+
+// Strip C0/C1 control characters plus invisible bidi/zero-width controls that
+// could disguise prompt text. Newlines and tabs (body layout) are preserved.
+export function stripControlChars(value) {
+  return String(value ?? "").replace(
+    /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g,
+    ""
+  );
 }
 
 export function oneLine(value) {
@@ -245,8 +265,14 @@ export function normalizeStandard({ file, raw, entry = {}, defaults = {} }) {
   if (!isValidId(id)) throw new ValidationError(`缺少或非法 id「${id || "(空)"}」：需为 2–63 位小写字母、数字或连字符，且以字母/数字开头结尾。`);
   const title = cleanMetaString(merged.title);
   if (!title) throw new ValidationError(`标准 ${id} 缺少 title。`);
+  if (title.length > LIMITS.maxTitleChars) {
+    throw new ValidationError(`标准 ${id} 的 title 长 ${title.length} 字符，超过 ${LIMITS.maxTitleChars} 字符硬上限，请缩短标题。`);
+  }
   const rule = oneLine(merged.rule);
   if (!rule) throw new ValidationError(`标准 ${id} 缺少 rule（常驻只放这一句可执行指令）。`);
+  if (rule.length > LIMITS.maxRuleChars) {
+    throw new ValidationError(`标准 ${id} 的 rule 长 ${rule.length} 字符，超过 ${LIMITS.maxRuleChars} 字符硬上限；请把细节移入正文。`);
+  }
   const activationRaw = cleanMetaString(merged.activation) || "manual";
   if (!ACTIVATIONS.includes(activationRaw)) {
     throw new ValidationError(`标准 ${id} 的 activation「${activationRaw}」非法：只能是 always / matching / manual。`);
@@ -262,7 +288,10 @@ export function normalizeStandard({ file, raw, entry = {}, defaults = {} }) {
   }
   const tags = toStringArray(merged.tags);
   const checks = toStringArray(merged.checks);
-  const summary = cleanMetaString(merged.summary) || deriveSummary(body);
+  const summary = cleanMetaString(merged.summary) || cleanMetaString(deriveSummary(body));
+  if (summary.length > LIMITS.maxSummaryChars) {
+    throw new ValidationError(`标准 ${id} 的 summary 长 ${summary.length} 字符，超过 ${LIMITS.maxSummaryChars} 字符硬上限，请精简摘要。`);
+  }
   const owner = cleanMetaString(merged.owner) || "未指定";
   const category = cleanMetaString(merged.category) || "未分类";
   const version = cleanMetaString(merged.version) || "1";
@@ -277,9 +306,6 @@ export function normalizeStandard({ file, raw, entry = {}, defaults = {} }) {
   };
   const fingerprint = hash(JSON.stringify(canonical));
   const warnings = [];
-  if (rule.length > LIMITS.maxRuleChars) {
-    warnings.push(`标准 ${id} 的 rule 长 ${rule.length} 字符，超过建议上限 ${LIMITS.maxRuleChars}；请将细节移入正文。`);
-  }
   if (!summary) warnings.push(`标准 ${id} 没有 summary，建议补一句用途说明。`);
   if (activationRaw === "matching" && !workspaces.length) warnings.push(`标准 ${id} 的 matching 没有工作目录模式。`);
   return {
@@ -1045,6 +1071,18 @@ export function searchStandards(snapshot, settings, query, { includeDisabled = f
 }
 
 export function publicStandard(standard, { includeBody = true, repository, manifest } = {}) {
+  const ref = String(repository?.ref ?? "main");
+  const sourcePath = standard.sourcePath
+    ? standard.sourcePath.split("/").map(encodeURIComponent).join("/")
+    : "";
+  const repoRoot = repository ? `https://github.com/${repository.owner}/${repository.repo}` : "";
+  // A seed snapshot has no resolved branch yet; link to the repository root
+  // instead of emitting a dead /blob/auto/... URL.
+  const url = sourcePath && repository
+    ? ref === "auto"
+      ? repoRoot
+      : `${repoRoot}/blob/${ref.split("/").map(encodeURIComponent).join("/")}/${sourcePath}`
+    : "";
   const base = {
     id: standard.id,
     title: standard.title,
@@ -1070,7 +1108,7 @@ export function publicStandard(standard, { includeBody = true, repository, manif
     enabled: standard.enabled !== false,
     overridden: standard.overridden === true,
     override: standard.override ?? {},
-    url: standard.sourcePath && repository ? `https://github.com/${repository.owner}/${repository.repo}/blob/${encodeURIComponent(repository.ref)}/${standard.sourcePath.split("/").map(encodeURIComponent).join("/")}` : "",
+    url,
     body: includeBody ? standard.body : undefined
   };
   return base;

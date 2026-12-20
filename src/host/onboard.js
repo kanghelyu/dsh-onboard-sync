@@ -26,7 +26,7 @@ import {
 import { describeSourceError } from "./github.js";
 import { normalizeStoredState } from "./store.js";
 
-export const PLUGIN_VERSION = "2.0.0";
+export const PLUGIN_VERSION = "3.0.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
 const PROMPT_SECTION_ORDER = 610;
@@ -67,13 +67,21 @@ export class OnboardHost {
     this.nextSyncAt = null;
     this.failures = 0;
     this.timer = null;
-    this.syncing = null;
+    this.activeRun = null;
+    this.runGeneration = 0;
+    this.mutationChain = Promise.resolve();
     this.writeChain = Promise.resolve();
     this.activitySeq = 0;
     this.systemPrompt = null;
     this.detachPrompt = null;
     this.promptError = null;
     this.ctx = null;
+  }
+
+  // Kept as a getter for callers/tests that used `host.syncing`; the source of
+  // truth is now the active run object, which carries a generation + signal.
+  get syncing() {
+    return this.activeRun?.promise ?? null;
   }
 
   // -------------------------------------------------------------------------
@@ -147,10 +155,22 @@ export class OnboardHost {
       clearInterval(this.timer);
       this.timer = null;
     }
+    const active = this.activeRun;
+    if (active) {
+      this.abortActiveRun("stop");
+      try {
+        await active.promise;
+      } catch {
+        // aborted runs settle as skipped results
+      }
+    }
+    if (this.status.state === "syncing") this.status.state = this.cache ? "ok" : "idle";
+    this.status.syncing = false;
     this.detachPrompt?.();
     this.detachPrompt = null;
     this.systemPrompt = null;
     try {
+      await this.mutationChain.catch(() => {});
       await this.persist();
     } catch {
       // best-effort flush on shutdown
@@ -229,32 +249,87 @@ export class OnboardHost {
   // Sync
   // -------------------------------------------------------------------------
 
-  async refresh(reason = "manual") {
-    if (this.syncing) return this.syncing;
-    if (reason === "auto" && this.settings.paused) return { ok: true, skipped: true, paused: true };
-    const run = this.performRefresh(reason);
-    this.syncing = run;
+  abortActiveRun(reason = "superseded") {
+    const run = this.activeRun;
+    if (!run) return;
+    this.activeRun = null;
+    run.abortReason = reason;
     try {
-      return await run;
-    } finally {
-      this.syncing = null;
+      run.controller.abort(new Error(reason));
+    } catch {
+      run.controller.abort();
     }
   }
 
-  async performRefresh(reason) {
-    const startedAt = nowIso();
+  isCurrentRun(run) {
+    return Boolean(
+      run &&
+      this.activeRun === run &&
+      this.runGeneration === run.generation &&
+      !run.controller.signal.aborted &&
+      repositoryKey(this.settings.repository) === run.key
+    );
+  }
+
+  refresh(reason = "manual") {
+    if (reason === "auto" && this.settings.paused) return Promise.resolve({ ok: true, skipped: true, paused: true });
     const key = repositoryKey(this.settings.repository);
+    if (this.activeRun) {
+      if (this.activeRun.key === key) return this.activeRun.promise;
+      // Repository changed while a run was in flight: cancel it so its result
+      // can never be published under the new settings, then start a fresh run.
+      this.abortActiveRun("superseded");
+    }
+    if (reason === "manual") this.failures = 0;
+    const run = {
+      key,
+      reason,
+      generation: ++this.runGeneration,
+      controller: new AbortController(),
+      abortReason: null,
+      promise: null
+    };
+    this.activeRun = run;
+    this.status.syncing = true;
+    run.promise = this.performRefresh(run).finally(() => {
+      if (this.activeRun === run) {
+        this.activeRun = null;
+        this.status.syncing = false;
+        if (this.status.state === "syncing") {
+          this.status.state = this.status.error ? "error" : this.cache ? "ok" : "idle";
+        }
+      }
+    });
+    return run.promise;
+  }
+
+  async performRefresh(run) {
+    const { key, controller, reason } = run;
+    const signal = controller.signal;
+    const staleResult = (extra = {}) => ({
+      ok: false,
+      aborted: true,
+      stale: true,
+      changed: false,
+      revision: this.cache?.revision ?? "",
+      state: this.status.state,
+      ...extra
+    });
+    if (!this.isCurrentRun(run)) return staleResult();
+    const startedAt = nowIso();
     if (reason === "manual") this.failures = 0;
     this.status.syncing = true;
     this.status.state = "syncing";
     this.status.lastAttemptAt = startedAt;
     this.status.error = null;
     this.meta.lastAttemptAt = startedAt;
+    const repositoryForRun = { ...this.settings.repository };
     const previous = this.cache;
     const previousKey = previous?.repositoryKey ?? null;
     const requestEtag = previous && !previous.seed && previousKey === key ? previous.etag ?? previous.treeEtag ?? null : null;
     try {
-      const result = await this.client.fetchSnapshot({ repository: this.settings.repository, etag: requestEtag });
+      const result = await this.client.fetchSnapshot({ repository: repositoryForRun, etag: requestEtag, signal });
+      if (!this.isCurrentRun(run)) return staleResult();
       const finishedAt = nowIso();
       let changed = false;
       let diff = { added: [], updated: [], removed: [], changed: false };
@@ -272,13 +347,14 @@ export class OnboardHost {
         diff = diffSnapshots(previous, snapshot);
         changed = baseline ? true : diff.changed;
       }
+      const sourceRef = repositoryForRun.ref === "auto" && snapshot?.repository?.ref ? snapshot.repository.ref : repositoryForRun.ref;
       if (snapshot) {
         snapshot.repositoryKey = key;
         snapshot.seed = false;
         snapshot.etag = snapshot.etag ?? snapshot.treeEtag ?? requestEtag;
         snapshot.lastCheckedAt = finishedAt;
         snapshot.savedAt = finishedAt;
-        snapshot.sourceUrl = snapshot.sourceUrl ?? `https://github.com/${this.settings.repository.owner}/${this.settings.repository.repo}/tree/${this.settings.repository.ref}`;
+        snapshot.sourceUrl = snapshot.sourceUrl ?? `https://github.com/${repositoryForRun.owner}/${repositoryForRun.repo}/tree/${sourceRef}`;
         this.cache = snapshot;
       }
       this.failures = 0;
@@ -306,7 +382,7 @@ export class OnboardHost {
       } else if (baseline) {
         this.addActivity(
           "success",
-          `同步完成：从 ${this.settings.repository.owner}/${this.settings.repository.repo}@${this.settings.repository.ref} 载入 ${count} 条标准（rev ${snapshot?.revision ?? "?"}）。`,
+          `同步完成：从 ${repositoryForRun.owner}/${repositoryForRun.repo}@${sourceRef} 载入 ${count} 条标准（rev ${snapshot?.revision ?? "?"}）。`,
           { added: diff.added, updated: [], removed: [], baseline: true }
         );
       } else if (changed) {
@@ -334,10 +410,12 @@ export class OnboardHost {
         at: finishedAt
       };
     } catch (error) {
+      if (signal.aborted || !this.isCurrentRun(run)) return staleResult();
       this.failures += 1;
       const info = error instanceof ValidationError
         ? { code: "invalid", message: error.message, hint: "修正仓库内容后，下一次刷新会自动重试；旧缓存继续生效。", retryAfterSeconds: 0 }
         : describeSourceError(error);
+      if (info.code === "aborted") return staleResult();
       const at = nowIso();
       this.status.state = "error";
       this.status.error = { ...info, at };
@@ -348,11 +426,13 @@ export class OnboardHost {
       let delay;
       const intervalMs = this.settings.refreshIntervalSeconds * 1000;
       if (info.retryAfterSeconds > 0) {
-        delay = Math.max(intervalMs, info.retryAfterSeconds * 1000);
+        // Honour the server's Retry-After / rate-limit reset window directly,
+        // with a small floor; do not let a long normal interval override it.
+        delay = Math.max(1_000, info.retryAfterSeconds * 1000);
       } else {
-        delay = Math.min(600_000, intervalMs * 2 ** Math.min(this.failures - 1, 3));
+        delay = Math.max(intervalMs, Math.min(600_000, intervalMs * 2 ** Math.min(this.failures - 1, 3)));
       }
-      this.nextSyncAt = this.settings.paused ? null : Date.now() + Math.max(intervalMs, delay);
+      this.nextSyncAt = this.settings.paused ? null : Date.now() + delay;
       this.logger.warn?.(`[onboard-sync] refresh failed (${info.code}): ${info.message}`);
       await this.persist();
       return {
@@ -364,8 +444,6 @@ export class OnboardHost {
         keptCache: Boolean(this.cache),
         retryAt: this.nextSyncAt ? new Date(this.nextSyncAt).toISOString() : null
       };
-    } finally {
-      this.status.syncing = false;
     }
   }
 
@@ -381,7 +459,27 @@ export class OnboardHost {
   // Settings & overrides
   // -------------------------------------------------------------------------
 
-  async saveSettings(request = {}) {
+  enqueueMutation(task) {
+    const run = this.mutationChain.catch(() => {}).then(task);
+    this.mutationChain = run.catch(() => {});
+    return run;
+  }
+
+  saveSettings(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    // A newly queued repository/pause change must cancel any settings-triggered
+    // refresh immediately, instead of waiting behind its network request in the
+    // mutation queue. The refresh itself runs after the mutation chain is
+    // released (see below), so follow-up saves can start right away.
+    if (input.repository !== undefined || input.paused === true) this.abortActiveRun("settings");
+    const applied = this.enqueueMutation(() => this.applySettings(input));
+    return applied.then((outcome) => {
+      if (outcome?.awaitRefresh) return this.refresh("settings");
+      return outcome?.snapshot ?? this.getStatus();
+    });
+  }
+
+  async applySettings(request = {}) {
     const input = request && typeof request === "object" ? request : {};
     let repoInput;
     if (typeof input.repository === "string") {
@@ -418,7 +516,11 @@ export class OnboardHost {
     const nextKey = repositoryKey(candidate.repository);
     const repoChanged = prevKey !== nextKey;
     const wasPaused = prev.paused;
+    if (repoChanged || candidate.paused) this.abortActiveRun(candidate.paused ? "paused" : "settings");
     this.settings = candidate;
+    // Keep the scheduler from starting a run against a half-switched cache
+    // while the new seed/snapshot is loading.
+    if (repoChanged) this.nextSyncAt = null;
     const notes = [];
     if (repoChanged) {
       notes.push(`数据源切换为 ${candidate.repository.owner}/${candidate.repository.repo}@${candidate.repository.ref}`);
@@ -441,22 +543,27 @@ export class OnboardHost {
     if (notes.length) this.addActivity("setting", `设置已更新：${notes.join("；")}。`);
     if (candidate.paused) {
       this.nextSyncAt = null;
+      this.status.syncing = false;
+      if (this.status.state === "syncing") this.status.state = this.cache ? "ok" : "idle";
     } else if (repoChanged || wasPaused) {
       this.nextSyncAt = Date.now();
     } else if (prev.refreshIntervalSeconds !== candidate.refreshIntervalSeconds) {
       this.nextSyncAt = Date.now() + candidate.refreshIntervalSeconds * 1000;
     }
     await this.persist();
-    if (repoChanged && !candidate.paused) {
-      await this.refresh("settings");
-    } else if (wasPaused && !candidate.paused && !this.syncing) {
+    const awaitRefresh = repoChanged && !candidate.paused;
+    if (!awaitRefresh && wasPaused && !candidate.paused && !this.syncing) {
       // Let the scheduler pick it up immediately; no need to block the save.
       this.nextSyncAt = Date.now();
     }
-    return this.getStatus();
+    return { snapshot: this.getStatus(), awaitRefresh };
   }
 
-  async setStandard(request = {}) {
+  setStandard(request = {}) {
+    return this.enqueueMutation(() => this.applySetStandard(request));
+  }
+
+  async applySetStandard(request = {}) {
     const id = typeof request.id === "string" ? request.id.trim() : "";
     if (!id) throw new Error("缺少标准 id。");
     const standard = (this.cache?.standards ?? []).find((s) => s.id === id);
@@ -507,7 +614,11 @@ export class OnboardHost {
     return { ...this.getStatus(), effectiveActivation: eff?.effectiveActivation ?? standard.activation };
   }
 
-  async resetOverrides() {
+  resetOverrides() {
+    return this.enqueueMutation(() => this.applyResetOverrides());
+  }
+
+  async applyResetOverrides() {
     if (Object.keys(this.settings.overrides).length === 0) return this.getStatus();
     this.settings = { ...this.settings, overrides: {} };
     this.addActivity("override", "已清空全部本地覆盖，恢复仓库默认。");
@@ -572,8 +683,21 @@ export class OnboardHost {
   getStatus() {
     const key = repositoryKey(this.settings.repository);
     const effective = effectiveStandards(this.cache, this.settings);
+    const cacheRepository = this.cache?.repository ?? this.settings.repository;
+    const cacheRef = cacheRepository.ref ?? this.settings.repository.ref;
+    // Only a live GitHub snapshot carries a trustworthy resolved default
+    // branch. The bundled seed keeps ref:"auto"; never present that as resolved.
+    const resolvedAutoRef =
+      this.settings.repository.ref === "auto" &&
+      this.cache &&
+      !this.cache.seed &&
+      this.cache.repositoryKey === key &&
+      cacheRef &&
+      cacheRef !== "auto"
+        ? cacheRef
+        : null;
     const standards = sortStandards(effective).map((standard) =>
-      publicStandard(standard, { repository: this.settings.repository, manifest: this.cache?.manifest })
+      publicStandard(standard, { repository: cacheRepository, manifest: this.cache?.manifest })
     );
     return {
       ok: true,
@@ -583,7 +707,12 @@ export class OnboardHost {
       repository: {
         ...this.settings.repository,
         key,
-        url: `https://github.com/${this.settings.repository.owner}/${this.settings.repository.repo}/tree/${this.settings.repository.ref}`
+        ...(resolvedAutoRef ? { resolvedRef: resolvedAutoRef } : {}),
+        url:
+          this.cache?.sourceUrl ??
+          (cacheRef === "auto"
+            ? `https://github.com/${cacheRepository.owner}/${cacheRepository.repo}`
+            : `https://github.com/${cacheRepository.owner}/${cacheRepository.repo}/tree/${cacheRef}`)
       },
       status: {
         state: this.status.state,
@@ -728,7 +857,7 @@ export class OnboardHost {
       removed: result.removed ?? [],
       source: cache ? (cache.seed ? "seed" : "github") : "none",
       repository: origin ? `${origin.owner}/${origin.repo}@${origin.ref}` : null,
-      ...(cache && origin && origin.key !== currentKey ? { stale: true } : {})
+      ...(cache && cache.repositoryKey && cache.repositoryKey !== currentKey ? { stale: true } : {})
     };
     if (result.error) {
       summary.error = { message: result.error.message, hint: result.error.hint ?? "" };

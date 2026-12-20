@@ -140,6 +140,13 @@ export function pct(value, total) {
   return Math.max(0, Math.min(100, Math.round((value / total) * 100)));
 }
 
+/** Human-readable repository ref: `auto` reveals the resolved default branch once known. */
+export function refLabel(repository) {
+  const ref = repository?.ref || "auto";
+  if (ref !== "auto") return ref;
+  return repository?.resolvedRef ? `auto → ${repository.resolvedRef}` : "auto · 默认分支";
+}
+
 export function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) {
     return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));

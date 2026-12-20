@@ -18,6 +18,7 @@ import {
   formatSeconds,
   laneOf,
   pct,
+  refLabel,
   shortSha,
   syncInfo
 } from "../ui.jsx";
@@ -103,7 +104,7 @@ export function OverviewView({ data, now, navigate, openStandard, refresh, refre
             <a className="ob-hero__repo" href={repository.url} target="_blank" rel="noreferrer noopener">
               <Icon name="github" size={15} />
               <span>{repository.owner}/{repository.repo}</span>
-              <span className="ob-hero__branch">{repository.ref}</span>
+              <span className="ob-hero__branch">{refLabel(repository)}</span>
             </a>
             <span className="ob-hero__meta-sep" />
             <span className="ob-hero__rev">rev {status.revision ? shortSha(status.revision, 10) : "seed · local"}</span>

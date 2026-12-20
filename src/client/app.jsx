@@ -17,6 +17,7 @@ import {
   formatSeconds,
   laneOf,
   pct,
+  refLabel,
   shortSha,
   syncInfo
 } from "./ui.jsx";
@@ -827,7 +828,7 @@ export function App({ connection }) {
             <span className="ob-repochip__avatar">{initial}</span>
             <span className="ob-repochip__copy">
               <strong>{repository.owner || "—"}<i>/</i>{repository.repo || "—"}</strong>
-              <small><Icon name="lock" size={10} />私有仓库 · {repository.ref || "main"}</small>
+              <small><Icon name="lock" size={10} />私有仓库 · {refLabel(repository)}</small>
             </span>
             <span className={cx("ob-statuspill", `is-${info.tone}`)}>
               <i className={cx("ob-status-dot", `is-${info.tone}`, info.pulsing && "is-pulsing")} />
@@ -970,7 +971,7 @@ export function App({ connection }) {
               <span className="ob-sidefoot__repoicon"><Icon name="github" size={14} /></span>
               <span className="ob-sidefoot__repocopy">
                 <strong>{repository.owner || "—"}/{repository.repo || "—"}</strong>
-                <small><Icon name="lock" size={10} />私有 · {repository.ref || "main"}</small>
+                <small><Icon name="lock" size={10} />私有 · {refLabel(repository)}</small>
               </span>
               <Icon name="external" size={12} />
             </a>

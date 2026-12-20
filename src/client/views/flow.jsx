@@ -7,6 +7,7 @@ import {
   formatCountdown,
   formatRelative,
   formatSeconds,
+  refLabel,
   shortSha,
   syncInfo
 } from "../ui.jsx";
@@ -207,7 +208,7 @@ export function FlowView({ data, now, navigate, openStandard, setFilter, refresh
               <code className="ob-node__repo">{repository.owner}/{repository.repo}</code>
               <p className="ob-node__desc">规范、版本与修订记录的唯一事实源。团队成员在这里提交、评审与演进标准。</p>
               <div className="ob-node__facts">
-                <span><Icon name="flow" size={13} /> {repository.ref}</span>
+                <span><Icon name="flow" size={13} /> {refLabel(repository)}</span>
                 <span><Icon name="hash" size={13} /> {status.revision ? shortSha(status.revision, 8) : "seed"}</span>
                 <span><Icon name="library" size={13} /> {counts.total} 条规范</span>
               </div>

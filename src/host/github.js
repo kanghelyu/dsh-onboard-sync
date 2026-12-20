@@ -87,45 +87,140 @@ export class GitHubClient {
     return headers;
   }
 
-  async request(url, { token, etag, allow304 = false } = {}) {
+  async request(url, { token, etag, allow304 = false, signal, action = "读取 GitHub 响应" } = {}) {
     if (typeof this.fetchImpl !== "function") {
       throw new GitHubSourceError("network", "当前运行环境没有可用的 fetch，无法访问 GitHub。");
     }
-    let response;
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, this.timeoutMs);
+    const onAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    }
+    const abortedError = () => new GitHubSourceError("aborted", "同步已取消。", { hint: "已有缓存保持可用。" });
+    const timeoutError = () =>
+      new GitHubSourceError("network", "连接 GitHub 超时，请检查网络或代理后重试。", {
+        hint: "已有缓存会继续生效；稍后会自动重试。"
+      });
+    const transportFailed = (error) => {
+      if (signal?.aborted) return abortedError();
+      const isTimeout = timedOut || error?.name === "TimeoutError" || error?.name === "AbortError";
+      return isTimeout
+        ? timeoutError()
+        : new GitHubSourceError("network", `无法连接 GitHub：${error?.message ?? error}`, {
+            hint: "已有缓存会继续生效；稍后会自动重试。"
+          });
+    };
+    // Some fetch implementations (or mocks) return a body whose json() ignores
+    // AbortSignal. Race every body read against the controller so a stalled
+    // response can never outlive the timeout or an external abort.
+    const readJson = async (response) => {
+      const body = Promise.resolve().then(() => response.json());
+      body.catch(() => {});
+      let onAbort;
+      const aborted = new Promise((_, reject) => {
+        onAbort = () => reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        if (controller.signal.aborted) onAbort();
+        else controller.signal.addEventListener("abort", onAbort, { once: true });
+      });
+      try {
+        return await Promise.race([body, aborted]);
+      } finally {
+        controller.signal.removeEventListener("abort", onAbort);
+      }
+    };
     try {
-      const headers = this.headers(token, etag ? { "If-None-Match": etag } : {});
-      const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-        ? AbortSignal.timeout(this.timeoutMs)
-        : undefined;
-      response = await this.fetchImpl(url, { method: "GET", headers, signal });
-    } catch (error) {
-      const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
-      throw new GitHubSourceError(
-        "network",
-        timedOut ? "连接 GitHub 超时，请检查网络或代理后重试。" : `无法连接 GitHub：${error?.message ?? error}`,
-        { hint: "已有缓存会继续生效；稍后会自动重试。" }
-      );
+      let response;
+      try {
+        const headers = this.headers(token, etag ? { "If-None-Match": etag } : {});
+        response = await this.fetchImpl(url, { method: "GET", headers, signal: controller.signal });
+      } catch (error) {
+        throw transportFailed(error);
+      }
+      if (allow304 && response.status === 304) {
+        return { notModified: true, response };
+      }
+      if (!response.ok) {
+        let payload = null;
+        try {
+          payload = await readJson(response);
+        } catch (error) {
+          if (signal?.aborted) throw abortedError();
+          if (timedOut || error?.name === "TimeoutError" || error?.name === "AbortError") throw timeoutError();
+          // A malformed error body should not hide the HTTP status mapping.
+          payload = null;
+        }
+        if (signal?.aborted) throw abortedError();
+        throw await mapGitHubError(response, { url, tokenPresent: Boolean(token), payload });
+      }
+      // Read and parse the body while the request timeout and external abort
+      // signal are still armed. A stalled body must never outlive the request.
+      try {
+        return { response, payload: await readJson(response) };
+      } catch (error) {
+        if (signal?.aborted) throw abortedError();
+        if (timedOut || error?.name === "TimeoutError" || error?.name === "AbortError") throw timeoutError();
+        throw new GitHubSourceError(
+          "invalid_response",
+          `${action}失败：GitHub 返回了无法解析的响应（${error?.message ?? error}）。`
+        );
+      }
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
     }
-    if (allow304 && response.status === 304) {
-      return { notModified: true, response };
-    }
-    if (!response.ok) {
-      throw await mapGitHubError(response, { url, tokenPresent: Boolean(token) });
-    }
-    return { response };
   }
 
   /**
    * Fetch a snapshot. Returns `{ notModified: true, etag, checkedAt }` when the
    * tree ETag still matches, otherwise a complete snapshot ready for the host.
    */
-  async fetchSnapshot({ repository, etag = null } = {}) {
+  async resolveDefaultBranch(base, token, signal) {
+    const result = await this.request(base, { token, signal, action: "读取仓库信息" });
+    const payload = result.payload;
+    const branch = typeof payload?.default_branch === "string" ? payload.default_branch.trim() : "";
+    if (branch && /^[A-Za-z0-9._/-]{1,200}$/.test(branch) && !branch.includes("..") && !branch.startsWith("/") && !branch.endsWith("/")) {
+      return branch;
+    }
+    return null;
+  }
+
+  async fetchSnapshot({ repository, etag = null, signal = null } = {}) {
     const repo = normalizeRepository(repository);
     const token = await this.tokenProvider();
     const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
     const checkedAt = new Date().toISOString();
-    const treeUrl = `${base}/git/trees/${encodeURIComponent(repo.ref)}?recursive=1`;
-    const treeResult = await this.request(treeUrl, { token, etag: etag || undefined, allow304: true });
+    let resolvedRef = repo.ref;
+    if (repo.ref === "auto") {
+      resolvedRef = (await this.resolveDefaultBranch(base, token, signal)) || "HEAD";
+    }
+    const treeUrlFor = (ref) => `${base}/git/trees/${encodeURIComponent(ref)}?recursive=1`;
+    let treeResult;
+    try {
+      treeResult = await this.request(treeUrlFor(resolvedRef), { token, etag: etag || undefined, allow304: true, signal, action: "读取仓库文件树" });
+    } catch (error) {
+      // Backward compatibility: existing profiles pin "main". If the repo's
+      // default branch is master/other, resolve it once and retry instead of
+      // failing until the user edits settings by hand.
+      if (repo.ref === "main" && error?.code === "not_found") {
+        let fallback = null;
+        try {
+          fallback = await this.resolveDefaultBranch(base, token, signal);
+        } catch (metaError) {
+          if (metaError?.code !== "not_found") throw metaError;
+        }
+        if (!fallback || fallback === "main") throw error;
+        resolvedRef = fallback;
+        treeResult = await this.request(treeUrlFor(resolvedRef), { token, etag: etag || undefined, allow304: true, signal, action: "读取仓库文件树" });
+      } else {
+        throw error;
+      }
+    }
     if (treeResult.notModified) {
       return {
         notModified: true,
@@ -134,7 +229,7 @@ export class GitHubClient {
       };
     }
     const treeResponse = treeResult.response;
-    const tree = await safeJson(treeResponse, "读取仓库文件树");
+    const tree = treeResult.payload;
     if (!tree || typeof tree !== "object" || !Array.isArray(tree.tree)) {
       throw new GitHubSourceError("invalid_response", "GitHub 文件树响应格式异常。");
     }
@@ -172,8 +267,8 @@ export class GitHubClient {
         throw new ValidationError(`标准文件总大小超过 ${LIMITS.maxTotalBytes} 字节上限，请精简仓库。`);
       }
       const blobUrl = `${base}/git/blobs/${encodeURIComponent(item.sha)}`;
-      const result = await this.request(blobUrl, { token });
-      const data = await safeJson(result.response, `读取 ${path}`);
+      const result = await this.request(blobUrl, { token, signal, action: `读取 ${path}` });
+      const data = result.payload;
       if (!data || typeof data.content !== "string") {
         throw new GitHubSourceError("invalid_response", `GitHub 没有返回 ${path} 的内容。`);
       }
@@ -187,6 +282,9 @@ export class GitHubClient {
       const bytes = Buffer.byteLength(text, "utf8");
       if (bytes > LIMITS.maxFileBytes) {
         throw new ValidationError(`${path} 解码后大小 ${bytes} 字节，超过单文件上限。`);
+      }
+      if (totalBytes + bytes > LIMITS.maxTotalBytes) {
+        throw new ValidationError(`标准文件解码后的总大小超过 ${LIMITS.maxTotalBytes} 字节上限，请精简仓库。`);
       }
       totalBytes += bytes;
       files[path] = text;
@@ -233,25 +331,21 @@ export class GitHubClient {
       }
     });
     await Promise.all(workers);
+    if (totalBytes > LIMITS.maxTotalBytes) {
+      throw new ValidationError(`标准文件解码后的总大小 ${totalBytes} 字节，超过 ${LIMITS.maxTotalBytes} 字节上限。`);
+    }
 
+    const displayRepository = { ...repo, ref: resolvedRef };
     const snapshot = buildSnapshotFromFiles({
       files,
-      repository: repo,
+      repository: displayRepository,
       treeSha,
       etag: treeEtag,
       fetchedAt: checkedAt
     });
     snapshot.treeEtag = treeEtag;
-    snapshot.sourceUrl = `https://github.com/${repo.owner}/${repo.repo}/tree/${repo.ref}`;
+    snapshot.sourceUrl = `https://github.com/${repo.owner}/${repo.repo}/tree/${resolvedRef.split("/").map(encodeURIComponent).join("/")}`;
     return snapshot;
-  }
-}
-
-async function safeJson(response, action) {
-  try {
-    return await response.json();
-  } catch (error) {
-    throw new GitHubSourceError("invalid_response", `${action}失败：GitHub 返回了无法解析的响应（${error?.message ?? error}）。`);
   }
 }
 
@@ -261,22 +355,38 @@ function secondsFromNow(unixSeconds) {
   return Math.max(0, t - Math.floor(Date.now() / 1000));
 }
 
-async function mapGitHubError(response, { tokenPresent }) {
-  const status = response.status;
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
+export function parseRetryAfter(value, now = Date.now()) {
+  if (value === undefined || value === null) return 0;
+  const raw = String(value).trim();
+  if (!raw) return 0;
+  if (/^\d+$/.test(raw)) {
+    const seconds = Number.parseInt(raw, 10);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
   }
+  const at = Date.parse(raw);
+  if (!Number.isFinite(at)) return 0;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+async function mapGitHubError(response, { tokenPresent, payload = null }) {
+  const status = response.status;
   const ghMessage = typeof payload?.message === "string" ? payload.message : "";
   const rateRemaining = response.headers?.get?.("x-ratelimit-remaining");
   const rateReset = response.headers?.get?.("x-ratelimit-reset");
   const retryAfter = response.headers?.get?.("retry-after");
-  if (status === 429 || (status === 403 && (rateRemaining === "0" || /rate limit/i.test(ghMessage)))) {
-    const wait = /rate limit/i.test(ghMessage)
-      ? secondsFromNow(rateReset)
-      : Math.max(1, Number.parseInt(retryAfter ?? "60", 10) || 60);
+  // GitHub has both primary rate limits and secondary/abuse limits. The latter
+  // can arrive as a 403 without x-ratelimit-remaining: 0, so honour Retry-After
+  // and the well-known secondary-limit wording as well.
+  const rateLimited =
+    status === 429 ||
+    (status === 403 &&
+      (rateRemaining === "0" ||
+        retryAfter !== undefined && retryAfter !== null && String(retryAfter).trim() !== "" ||
+        /rate limit|secondary rate|abuse detection|too many requests/i.test(ghMessage)));
+  if (rateLimited) {
+    // Secondary rate limits send Retry-After; primary limits send
+    // x-ratelimit-reset. Prefer Retry-After (numeric or HTTP-date) first.
+    const wait = parseRetryAfter(retryAfter) || secondsFromNow(rateReset) || 60;
     return new GitHubSourceError(
       "rate_limit",
       wait > 0 ? `GitHub API 速率受限，约 ${Math.ceil(wait / 60)} 分钟后恢复。` : "GitHub API 速率受限，请稍后重试。",
@@ -284,6 +394,7 @@ async function mapGitHubError(response, { tokenPresent }) {
     );
   }
   if (status === 401) {
+    clearTokenCache();
     return new GitHubSourceError("auth", "GitHub 凭据无效或已过期，无法读取私有仓库。", {
       status,
       hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN 后重试。"

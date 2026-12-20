@@ -166,11 +166,30 @@ test("manifest overrides are lower priority than frontmatter and higher than def
   assert.equal(snapshot.standards[0].owner, "team");
 });
 
-test("rule longer than 240 chars yields a warning, not a failure", () => {
+test("rule longer than 240 chars is rejected with a skipped-standard warning", () => {
   const files = { ".onboard-sync.json": JSON.stringify({}), "standards/long.md": md({ id: "long-rule", title: "Long", rule: "x".repeat(260) }) };
   const snapshot = buildSnapshotFromFiles({ files, repository: repo, treeSha: "abcdefg" });
-  assert.equal(snapshot.standards.length, 1);
-  assert.ok(snapshot.warnings.some((w) => w.includes("超过建议上限")));
+  assert.equal(snapshot.standards.length, 0);
+  assert.ok(snapshot.warnings.some((w) => /long-rule/.test(w) && /硬上限/.test(w)));
+});
+
+test("control characters are stripped and oversized title/summary metadata is rejected", () => {
+  const ctrl = "---\nid: ctrl\ntitle: Hello\u202Eworld\nsummary: Clean\u200Bsummary\nrule: Do\u200B work.\npriority: core\n---\n\nBody.";
+  const clean = buildSnapshotFromFiles({ files: { "standards/ctrl.md": ctrl }, repository: repo, treeSha: "abcdefg" });
+  assert.equal(clean.standards.length, 1);
+  assert.equal(clean.standards[0].title, "Helloworld");
+  assert.equal(clean.standards[0].summary, "Cleansummary");
+  assert.equal(clean.standards[0].rule, "Do work.");
+
+  const badTitle = "---\nid: long-title\ntitle: " + "T".repeat(121) + "\nrule: Run.\n---\n\nBody.";
+  const titleSnap = buildSnapshotFromFiles({ files: { "standards/title.md": badTitle }, repository: repo, treeSha: "abcdefg" });
+  assert.equal(titleSnap.standards.length, 0);
+  assert.ok(titleSnap.warnings.some((w) => /long-title/.test(w) && /硬上限/.test(w)));
+
+  const badSummary = "---\nid: long-summary\ntitle: Long summary\nsummary: " + "s".repeat(401) + "\nrule: Run.\n---\n\nBody.";
+  const summarySnap = buildSnapshotFromFiles({ files: { "standards/summary.md": badSummary }, repository: repo, treeSha: "abcdefg" });
+  assert.equal(summarySnap.standards.length, 0);
+  assert.ok(summarySnap.warnings.some((w) => /long-summary/.test(w) && /硬上限/.test(w)));
 });
 
 test("deriveSummary strips markdown and truncates", () => {
@@ -293,7 +312,11 @@ test("searchStandards ranks id/title/tag/body matches and respects query tokens"
 });
 
 test("repository and settings normalization clamps and validates", () => {
-  assert.deepEqual(normalizeRepository("foo/bar"), { owner: "foo", repo: "bar", ref: "main" });
+  assert.deepEqual(normalizeRepository("foo/bar"), { owner: "foo", repo: "bar", ref: "auto" });
+  assert.deepEqual(normalizeRepository({ owner: "foo", repo: "bar", ref: "HEAD" }), { owner: "foo", repo: "bar", ref: "auto" });
+  assert.throws(() => normalizeRepository("owner-only"), ValidationError);
+  assert.throws(() => normalizeRepository("a/b/c"), ValidationError);
+  assert.throws(() => normalizeRepository("a/b c"), ValidationError);
   assert.throws(() => normalizeRepository({ owner: "bad owner", repo: "x", ref: "main" }), ValidationError);
   assert.throws(() => normalizeRepository({ owner: "ok", repo: "x", ref: "../evil" }), ValidationError);
   const s = normalizeSettings({ refreshIntervalSeconds: 1, injection: { maxChars: 999999 }, repository: { owner: "a", repo: "b", ref: "dev" } });

@@ -8,6 +8,7 @@ import {
   formatFullDate,
   shortSha,
   syncInfo,
+  refLabel,
   Toggle
 } from "../ui.jsx";
 
@@ -79,7 +80,7 @@ export function SettingsView({ data, now, saveSettings, resetOverrides, pushToas
   const remaining = nextAt ? Math.max(0, nextAt - now) : null;
 
   const repoDirty = repoOwner.trim() !== repository.owner || repoName.trim() !== repository.repo || repoRef.trim() !== repository.ref;
-  const repoValid = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(repoOwner.trim()) && /^[A-Za-z0-9._-]{1,100}$/.test(repoName.trim()) && /^[A-Za-z0-9._/-]{1,200}$/.test(repoRef.trim());
+  const repoValid = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(repoOwner.trim()) && /^[A-Za-z0-9._-]{1,100}$/.test(repoName.trim()) && /^(auto|[A-Za-z0-9._/-]{1,200})$/.test(repoRef.trim());
 
   async function applyInterval() {
     if (!intervalValid) {
@@ -131,14 +132,15 @@ export function SettingsView({ data, now, saveSettings, resetOverrides, pushToas
 
   async function applyRepo() {
     if (!repoValid) {
-      setRepoError("仓库格式不正确：owner 仅字母数字和连字符，repo 可含 . _ -，ref 可含 /。");
+      setRepoError("仓库格式不正确：owner 仅字母数字和连字符，repo 可含 . _ -，ref 可含 /，或填 auto 自动识别默认分支。");
       return;
     }
     setRepoBusy(true);
     setRepoError(null);
     try {
-      await saveSettings({ repository: { owner: repoOwner.trim(), repo: repoName.trim(), ref: repoRef.trim() } });
-      pushToast({ kind: "success", title: "数据源已切换", message: `${repoOwner.trim()}/${repoName.trim()}@${repoRef.trim()} 已开始同步。` });
+      const nextRef = repoRef.trim();
+      await saveSettings({ repository: { owner: repoOwner.trim(), repo: repoName.trim(), ref: nextRef } });
+      pushToast({ kind: "success", title: "数据源已切换", message: `${repoOwner.trim()}/${repoName.trim()}@${nextRef === "auto" ? "默认分支" : nextRef} 已开始同步。` });
       setRepoOpen(false);
     } catch (error) {
       setRepoError(error?.message || "切换失败，请检查仓库地址、分支与访问权限。");
@@ -336,7 +338,7 @@ export function SettingsView({ data, now, saveSettings, resetOverrides, pushToas
                 <div>
                   <strong>{repository.owner}/{repository.repo}</strong>
                   <div className="ob-repo-view__meta">
-                    <span><Icon name="flow" size={12} /> {repository.ref}</span>
+                    <span><Icon name="flow" size={12} /> {refLabel(repository)}</span>
                     <span><Icon name="hash" size={12} /> {status.revision ? shortSha(status.revision, 10) : "seed"}</span>
                     <span><Icon name="lock" size={12} /> 私有仓库 · 只读令牌</span>
                   </div>
@@ -353,10 +355,10 @@ export function SettingsView({ data, now, saveSettings, resetOverrides, pushToas
                   <span className="ob-repo-edit__slash">/</span>
                   <label><span>Repository</span><input type="text" value={repoName} onChange={(event) => { setRepoName(event.target.value); setRepoError(null); }} placeholder="dsh-onboard-sync-standards" spellCheck={false} /></label>
                   <span className="ob-repo-edit__slash">@</span>
-                  <label className="is-ref"><span>Branch / Tag</span><input type="text" value={repoRef} onChange={(event) => { setRepoRef(event.target.value); setRepoError(null); }} placeholder="main" spellCheck={false} /></label>
+                  <label className="is-ref"><span>Branch / Tag</span><input type="text" value={repoRef} onChange={(event) => { setRepoRef(event.target.value); setRepoError(null); }} placeholder="auto 或 main" spellCheck={false} title="填 auto 自动识别默认分支；也可填 main、release/2026.12 或任意 tag/分支名" /></label>
                 </div>
                 <div className="ob-repo-edit__foot">
-                  <span><Icon name="info" size={13} /> 切换后旧缓存会被清空并立即同步；令牌从环境变量或 gh CLI 读取，不写入配置。</span>
+                  <span><Icon name="info" size={13} /> 切换后旧缓存会被清空并立即同步；分支填 auto 会自动识别默认分支；令牌从环境变量或 gh CLI 读取，不写入配置。</span>
                   <button type="button" className="ob-btn ob-btn--primary ob-btn--sm" onClick={applyRepo} disabled={!repoDirty || repoBusy || !repoValid}>
                     {repoBusy ? <span className="ob-btn__spinner" /> : <Icon name="check" size={14} />}
                     {repoBusy ? "切换并同步中…" : "保存并切换"}
