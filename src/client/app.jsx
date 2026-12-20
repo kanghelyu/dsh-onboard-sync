@@ -23,10 +23,13 @@ import {
 } from "./ui.jsx";
 import { OverviewView } from "./views/overview.jsx";
 import { StandardsView } from "./views/standards.jsx";
+import { AuthoringView } from "./views/authoring.jsx";
+import { clientErrorCodeFor } from "../shared/remote-errors.js";
 import { InjectionView } from "./views/injection.jsx";
 import { FlowView } from "./views/flow.jsx";
 import { ActivityView } from "./views/activity.jsx";
 import { SettingsView } from "./views/settings.jsx";
+import { useModalFocus, useModalStackActive } from "./modal.js";
 
 const VIEW_STORAGE_KEY = "onboard-sync:view";
 const EMPTY_FILTER = { query: "", lane: "all", category: "all" };
@@ -34,14 +37,15 @@ const EMPTY_FILTER = { query: "", lane: "all", category: "all" };
 const NAV_ITEMS = [
   { id: "overview", label: "总览", icon: "overview", hint: "Overview · 共识如何抵达" },
   { id: "standards", label: "规范库", icon: "library", hint: "Standards · 每一条团队共识" },
+  { id: "authoring", label: "创作工坊", icon: "pen", hint: "Authoring Studio · 把经验写成团队的下一次默认" },
   { id: "injection", label: "注入实验室", icon: "injection", hint: "Injection Lab · 预览上下文注入" },
   { id: "flow", label: "标准流", icon: "flow", hint: "Standard Flow · 从仓库到上下文" },
   { id: "activity", label: "同步动态", icon: "activity", hint: "Activity · 每一次同步与覆盖" },
   { id: "settings", label: "设置", icon: "settings", hint: "Settings · 节奏与数据源" }
 ];
 
-const NAV_MAIN = NAV_ITEMS.slice(0, 5);
-const NAV_SETTINGS = NAV_ITEMS[5];
+const NAV_MAIN = NAV_ITEMS.filter((item) => item.id !== "settings");
+const NAV_SETTINGS = NAV_ITEMS.find((item) => item.id === "settings");
 
 const TOOLBELT = [
   { name: "onboard_list", hint: "列出已同步的团队规范" },
@@ -113,127 +117,11 @@ function detectTheme() {
 }
 
 // ---------------------------------------------------------------------------
-// Modal focus & escape stack
-// ---------------------------------------------------------------------------
-// Every open dialog registers itself here. Only the topmost dialog reacts to
-// Escape / Tab, so a command palette opened over a detail drawer closes alone,
-// and focus can never tab into an inert background.
-const modalStack = [];
-// The last real trigger (outside every open dialog) is remembered across a
-// modal-to-modal hand-off: palette Enter → drawer, or mobile nav → palette.
-// If the immediately previous focus target is unusable when the last dialog
-// closes, this trigger (then a visible topbar control) gets focus back.
-let lastOpener = null;
-
-function isUsableFocusTarget(node) {
-  return Boolean(
-    node &&
-    node !== document.body &&
-    node !== document.documentElement &&
-    node.isConnected &&
-    typeof node.focus === "function" &&
-    !node.closest("[inert]") &&
-    node.getClientRects().length > 0
-  );
-}
-
-function restoreFallbackFocus() {
-  const candidates = [
-    lastOpener,
-    ...document.querySelectorAll('[data-ob-focus-fallback="search"], [data-ob-focus-fallback="menu"]'),
-  ];
-  for (const node of candidates) {
-    if (!isUsableFocusTarget(node)) continue;
-    try {
-      node.focus({ preventScroll: true });
-      if (document.activeElement === node) return true;
-    } catch { /* try the next candidate */ }
-  }
-  return false;
-}
-
-function useModalFocus({ containerRef, initialFocusRef, onClose, active = true, id }) {
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!active) return undefined;
-    const entry = { id, containerRef, initialFocusRef };
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    // Remember only triggers outside all currently open dialogs; focus inside
-    // a dialog belongs to that dialog and must not replace the real opener.
-    if (previous && !modalStack.some((item) => item.containerRef?.current?.contains(previous)) && isUsableFocusTarget(previous)) {
-      lastOpener = previous;
-    }
-    modalStack.push(entry);
-    const container = containerRef.current;
-    const focusable = () => Array.from(
-      container?.querySelectorAll('a[href], button, input, select, textarea, [tabindex]') || []
-    ).filter((node) => node.tabIndex >= 0 && !node.hasAttribute("disabled") && node.getAttribute("aria-hidden") !== "true" && node.getClientRects().length > 0);
-    const firstTarget = () => initialFocusRef?.current || focusable()[0] || container;
-    firstTarget()?.focus?.({ preventScroll: true });
-
-    function onKeyDown(event) {
-      if (modalStack[modalStack.length - 1] !== entry) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onCloseRef.current?.();
-        return;
-      }
-      if (event.key !== "Tab" || !container) return;
-      const nodes = focusable();
-      if (!nodes.length) {
-        event.preventDefault();
-        container.focus?.({ preventScroll: true });
-        return;
-      }
-      const first = nodes[0];
-      const last = nodes[nodes.length - 1];
-      const current = document.activeElement;
-      // Only elements that are genuinely in the native tab order count as
-      // tab stops. Scrollable regions, tabindex=-1 options and the container
-      // itself are skipped; focus landing on any of them is redirected back
-      // into the tracked ring instead of being allowed to escape the dialog.
-      if (!nodes.includes(current)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      } else if (event.shiftKey && current === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && current === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown, true);
-      const index = modalStack.indexOf(entry);
-      if (index !== -1) modalStack.splice(index, 1);
-      // Restore focus to the opener unless it now lives inside an inert
-      // background or was unmounted by a modal hand-off.
-      if (isUsableFocusTarget(previous)) {
-        try { previous.focus({ preventScroll: true }); } catch { /* noop */ }
-      }
-      if (document.activeElement === previous && isUsableFocusTarget(previous)) return;
-      if (modalStack.length) {
-        const top = modalStack[modalStack.length - 1];
-        (top.initialFocusRef?.current || top.containerRef?.current)?.focus?.({ preventScroll: true });
-      } else if (!isUsableFocusTarget(previous)) {
-        restoreFallbackFocus();
-      }
-    };
-  }, [active, containerRef, initialFocusRef, id]);
-}
-
-// ---------------------------------------------------------------------------
 // Toasts
 // ---------------------------------------------------------------------------
-function ToastViewport({ toasts, onDismiss }) {
+function ToastViewport({ toasts, onDismiss, hidden = false }) {
   return (
-    <div className="ob-toasts" aria-live="polite" aria-atomic="false">
+    <div className="ob-toasts" aria-live="polite" aria-atomic="false" hidden={hidden || undefined}>
       {toasts.map((toast) => (
         <div key={toast.id} className={cx("ob-toast", `ob-toast--${toast.kind}`)} role={toast.kind === "error" ? "alert" : "status"}>
           <span className="ob-toast__icon"><Icon name={TOAST_ICON[toast.kind] || "info"} size={16} /></span>
@@ -441,6 +329,7 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
       },
       { key: "act:inject", group: "操作", icon: "injection", title: "打开注入实验室", desc: "预览常驻与场景提示词，调整上下文预算", keywords: "injection prompt 注入 预览 上下文 预算", run: () => { onNavigate("injection"); onClose(); } },
       { key: "act:flow", group: "操作", icon: "flow", title: "查看标准流", desc: "从 GitHub 到上下文的完整链路", keywords: "flow 流程 链路 标准流", run: () => { onNavigate("flow"); onClose(); } },
+      { key: "act:authoring", group: "操作", icon: "pen", title: "打开创作工坊", desc: "起草与修订团队规范，提交可评审的 Pull Request", keywords: "authoring studio draft pr 创作 工坊 草稿 提交 修订 规范", run: () => { onNavigate("authoring"); onClose(); } },
       { key: "act:settings", group: "操作", icon: "settings", title: "调整同步节奏与数据源", desc: "刷新间隔、暂停、仓库与本地覆盖", keywords: "settings 设置 间隔 仓库 覆盖", run: () => { onNavigate("settings"); onClose(); } }
     ].filter((item) => has(`${item.title} ${item.desc} ${item.keywords}`));
     actions.forEach((item) => result.push(item));
@@ -584,6 +473,7 @@ export function App({ connection }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [compactNav, setCompactNav] = useState(false);
+  const anyModalOpen = useModalStackActive();
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -601,6 +491,7 @@ export function App({ connection }) {
   const sidebarRef = useRef(null);
   const sidebarCloseRef = useRef(null);
   const mainScrollRef = useRef(null);
+  const authoringLeaveGuardRef = useRef(null);
   const hasData = Boolean(data);
 
   useEffect(() => {
@@ -706,8 +597,12 @@ export function App({ connection }) {
     const result = await connection.rpc.call("/api", `onsync/${method}`, { args });
     if (!result?.ok) {
       const remote = result?.error;
-      const error = new Error(typeof remote === "string" ? remote : remote?.message || "宿主调用失败");
-      error.code = remote?.code;
+      // The DSH RPC gateway reports plain thrown errors as `gateway/internal`.
+      // Draft conflicts arrive as an explicit RemoteError code so the UI can
+      // show a dedicated "load latest" recovery instead of a generic failure.
+      const rawMessage = typeof remote === "string" ? remote : remote?.message || "宿主调用失败";
+      const error = new Error(rawMessage);
+      error.code = clientErrorCodeFor(remote?.code);
       throw error;
     }
     return result.value;
@@ -846,12 +741,20 @@ export function App({ connection }) {
     }
   }, [data, saveSettings, pushToast]);
 
+  const registerAuthoringLeaveGuard = useCallback((guard) => {
+    authoringLeaveGuardRef.current = guard;
+  }, []);
+
   const navigate = useCallback((next) => {
     const target = normalizeView(next);
+    if (target !== view && typeof authoringLeaveGuardRef.current === "function" && authoringLeaveGuardRef.current(target) === false) {
+      pushToast({ kind: "info", title: "创作台有未保存的修改", message: "先保存或撤销修改，再离开创作工坊；当前草稿仍在创作台等你。" });
+      return;
+    }
     setView(target);
     setSidebarOpen(false);
     try { window.localStorage.setItem(VIEW_STORAGE_KEY, target); } catch { /* noop */ }
-  }, []);
+  }, [view, pushToast]);
 
   const openStandard = useCallback((id) => {
     setSelectedId(id);
@@ -873,11 +776,15 @@ export function App({ connection }) {
   // covers the off-canvas navigation at the compact breakpoint.
   const dialogOpen = Boolean(selectedStandard || paletteOpen);
   const mobileNavOpen = compactNav && sidebarOpen && !dialogOpen;
-  const backgroundInert = dialogOpen || mobileNavOpen;
+  // View-owned dialogs (authoring delete / PR confirmation) register in the
+  // same shared focus stack; while any of them is open the whole shell must be
+  // inert, not just when App's own drawer or palette is open.
+  const backgroundInert = dialogOpen || mobileNavOpen || anyModalOpen;
 
   useModalFocus({
     containerRef: sidebarRef,
     initialFocusRef: sidebarCloseRef,
+    returnFocusRef: menuButtonRef,
     onClose: () => setSidebarOpen(false),
     active: mobileNavOpen,
     id: "mobile-nav"
@@ -952,6 +859,8 @@ export function App({ connection }) {
     viewNode = <StandardsView data={data} now={now} filter={filter} setFilter={setFilter} openStandard={openStandard} setStandard={setStandard} pushToast={pushToast} />;
   } else if (view === "injection") {
     viewNode = <InjectionView data={data} now={now} saveSettings={saveSettings} preview={preview} pushToast={pushToast} />;
+  } else if (view === "authoring") {
+    viewNode = <AuthoringView data={data} now={now} call={call} mutate={mutate} pushToast={pushToast} openStandard={openStandard} registerLeaveGuard={registerAuthoringLeaveGuard} portalRootRef={rootRef} />;
   } else if (view === "flow") {
     viewNode = <FlowView data={data} now={now} navigate={navigate} openStandard={openStandard} setFilter={setFilter} refresh={refresh} refreshing={refreshing} />;
   } else if (view === "activity") {
@@ -1035,7 +944,7 @@ export function App({ connection }) {
         </div>
       )}
 
-      <div className="ob-shell" inert={dialogOpen || undefined}>
+      <div className="ob-shell" inert={(dialogOpen || (anyModalOpen && !mobileNavOpen)) || undefined}>
         {sidebarOpen && <div className="ob-scrim" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
 
         <aside
@@ -1190,7 +1099,10 @@ export function App({ connection }) {
           onTogglePaused={togglePaused}
         />
       )}
-      <ToastViewport toasts={toasts} onDismiss={dismissToast} />
+      {/* A modal owns the whole foreground: never let a toast sit on top of its
+          actions (especially the bottom-sheet PR dialog at 390px). Toasts stay
+          queued in state and reappear if they are still alive once it closes. */}
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} hidden={anyModalOpen} />
     </div>
   );
 }

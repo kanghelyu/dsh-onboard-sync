@@ -48,7 +48,12 @@ const STROKE_PATHS = {
   wrist: ["M8 4h8l1 4H7z", "M7 20h10l-1-4H8z", "M8 8h8v8H8z"],
   plus: ["M12 5v14", "M5 12h14"],
   minus: ["M5 12h14"],
-  menu: ["M4 7h16", "M4 12h16", "M4 17h16"]
+  menu: ["M4 7h16", "M4 12h16", "M4 17h16"],
+  pen: ["M4 20l4.2-1 10.6-10.6a2.1 2.1 0 0 0-3-3L5.2 16z", "m13.6 6.4 4 4", "M4 20h5"],
+  gitPull: ["M6 3v12", "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M6 6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M18 9v6", "M18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", "M6 15a9 9 0 0 0 9 3", "M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"],
+  send: ["M21 3 3 10.5l7 3 3 7z", "m10 13.5 4.5-5"],
+  history: ["M4 5v5h5", "M4.6 10A8 8 0 1 1 5 15.2", "M12 8v4l2.5 1.8"],
+  save: ["M5 3h11l3 3v15H5z", "M8 3v6h8V3", "M8 21v-7h8v7"]
 };
 
 export function Icon({ name, size = 18, strokeWidth = 1.8, className = "", style }) {

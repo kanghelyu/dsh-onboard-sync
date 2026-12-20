@@ -8,6 +8,11 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import {
+  appendManifestPath,
+  resolveDraftTarget,
+  validateDraft
+} from "../src/host/authoring.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "package.json"));
@@ -46,7 +51,7 @@ assert.equal(registration?.id, "dsh-onboard-sync", "registers under plugin id");
 
 // 2) Resolve external React imports the host provides.
 const module = registration.factory((spec) => {
-  if (spec === "react" || spec === "react/jsx-runtime") return require(spec);
+  if (spec === "react" || spec === "react/jsx-runtime" || spec === "react-dom") return require(spec);
   throw new Error(`unexpected external require: ${spec}`);
 });
 assert.deepEqual(Array.from(module.inject), ["slots", "connection"]);
@@ -131,22 +136,89 @@ assert.match(css, /\[data-theme=["']?light["']?\]|prefers-color-scheme:\s*light/
 // - The compact-nav observer must re-run when the app shell first appears.
 // - Several modals may stack; only the top entry may own Escape / Tab.
 const appSource = readFileSync(path.join(root, "src", "client", "app.jsx"), "utf8");
+const modalSource = readFileSync(path.join(root, "src", "client", "modal.js"), "utf8");
 assert.ok(!/inert=\{[^}\n]*\?\s*""/.test(appSource), "inert flags are boolean/undefined, not empty strings");
 assert.match(appSource, /inert=\{backgroundInert \|\| undefined\}/, "topbar/main inert is driven by modal state");
 assert.match(appSource, /const hasData = Boolean\(data\);/, "shell readiness is tracked explicitly");
 assert.match(appSource, /\}, \[hasData\]\);/, "compact-nav ResizeObserver attaches once the shell exists");
 assert.match(appSource, /width <= 900/, "JS compact threshold matches the 900px container query");
-assert.match(appSource, /modalStack\[modalStack\.length - 1\] !== entry/, "only the topmost modal handles keys");
-assert.match(appSource, /function isUsableFocusTarget/, "focus restore checks connected, visible and non-inert targets");
-assert.match(appSource, /!node\.closest\("\[inert\]"\)/, "focus restore skips openers hidden behind another modal");
-assert.match(appSource, /lastOpener = previous/, "logical opener survives modal-to-modal hand-offs");
-assert.match(appSource, /restoreFallbackFocus\(\)/, "closing the last modal falls back to a visible trigger");
+assert.match(appSource, /useModalStackActive\(\)/, "shell derives inert state from the shared modal stack");
+assert.match(modalSource, /modalStack\[modalStack\.length - 1\] !== entry/, "only the topmost modal handles keys");
+assert.match(modalSource, /function isUsableFocusTarget/, "focus restore checks connected, visible and non-inert targets");
+assert.match(modalSource, /!node\.closest\("\[inert\]"\)/, "focus restore skips openers hidden behind another modal");
+assert.match(modalSource, /lastOpener = previous/, "logical opener survives modal-to-modal hand-offs");
+assert.match(modalSource, /restoreFallbackFocus\(\)/, "closing the last modal falls back to a visible trigger");
 assert.match(appSource, /role="option"\s*\n\s*tabIndex=\{-1\}/, "combobox options use activedescendant, not the Tab order");
-assert.match(appSource, /node\.tabIndex >= 0/, "modal focus trap tracks only genuinely tabbable elements");
-assert.match(appSource, /!nodes\.includes\(current\)/, "modal focus trap redirects focus that lands on a non-tab-stop");
+assert.match(modalSource, /node\.tabIndex >= 0/, "modal focus trap tracks only genuinely tabbable elements");
+assert.match(modalSource, /!nodes\.includes\(current\)/, "modal focus trap redirects focus that lands on a non-tab-stop");
 assert.match(appSource, /ob-cmd__list[^\n]*tabIndex=\{-1\}/, "palette scroll list is not a native Tab stop");
 assert.match(css, /\.ob-pulse\{[^}]*flex:none/, "sidebar sync pulse keeps its intrinsic height inside the scroll area");
 assert.match(css, /@container ob \(max-width:1060px\)/, "four-up stat cards collapse before their footers get clipped");
+
+// 5c) v5 authoring contracts: the studio is a *proposal* surface. Paths are derived
+// by the host, explicit manifests are registered idempotently, and a draft cannot
+// smuggle a repository path or a malformed id through the client.
+const authoringSource = readFileSync(path.join(root, "src", "host", "authoring.js"), "utf8");
+const hostIndexSource = readFileSync(path.join(root, "src", "host", "index.js"), "utf8");
+const studioSource = readFileSync(path.join(root, "src", "client", "views", "authoring.jsx"), "utf8");
+for (const method of ["validateDraft", "saveDraft", "deleteDraft", "submitDraft", "refreshProposal"]) {
+  assert.match(hostIndexSource, new RegExp(`\\["${method}", "${method}"\\]`), `${method} is exposed through the host RPC service`);
+}
+assert.match(authoringSource, /export function validateDraft\(/, "host exposes a pure validation entry point");
+assert.match(authoringSource, /export function appendManifestPath\(/, "explicit manifest registration is a pure, testable helper");
+const onboardSource = readFileSync(path.join(root, "src", "host", "onboard.js"), "utf8");
+assert.match(onboardSource, /this\.client\.proposeChange\(/, "submission flows through the GitHub proposeChange (branch + PR) helper");
+assert.match(studioSource, /ob-draftcard/, "studio renders the local draft shelf");
+assert.match(studioSource, /确认删除/, "deleting a local draft requires explicit confirmation");
+// v5 review contracts: authoring dialogs are true portaled modals with shared
+// focus handling (no nested alertdialog inside an inert background), and every
+// draft mutation is guarded by an optimistic base revision.
+assert.match(studioSource, /createPortal\(/, "authoring dialogs are portaled out of the inert shell");
+assert.match(studioSource, /role="dialog"[\s\S]{0,160}aria-modal="true"/, "PR form exposes a modal dialog contract");
+assert.match(studioSource, /role="alertdialog"[\s\S]{0,160}aria-modal="true"/, "delete confirmation exposes a modal alertdialog contract");
+assert.match(studioSource, /useModalFocus\(\{/, "authoring dialogs join the shared modal focus stack");
+assert.match(studioSource, /returnFocusRef: submitTriggerRef/, "PR dialog restores focus to its trigger even when the trigger was disabled while preparing");
+assert.match(studioSource, /const layer = node\.closest|createPortal\(/, "dialogs render through the shared portal layer");
+assert.match(modalSource, /function restoreWhenReady\(previous, closingContainer\)/, "focus restore waits for the closing modal's inert subtree to clear");
+assert.match(onboardSource, /assertDraftRevision\(existing, requestRevision\(input\), "保存"\)/, "saveDraft enforces the optimistic base revision");
+assert.match(onboardSource, /assertDraftRevision\([^,]+, requestRevision\(input\), "删除"\)/, "deleteDraft enforces the optimistic base revision");
+assert.match(onboardSource, /assertDraftRevision\([^,]+, requestRevision\(input\), "提交"\)/, "submitDraft enforces the optimistic base revision");
+assert.match(onboardSource, /new RemoteError\(\s*DRAFT_CONFLICT_REMOTE_CODE/, "draft conflicts are thrown as DSH RemoteError so the RPC gateway preserves the code");
+assert.match(authoringSource, /export function nextRevisionTime\(/, "same-millisecond saves still advance the optimistic revision");
+assert.match(authoringSource, /updatedAt: changed \? nextRevisionTime\(existing\?\.updatedAt, now\)/, "changed drafts always get a strictly newer revision timestamp");
+assert.match(appSource, /clientErrorCodeFor\(remote\?\.code\)/, "client maps the wire conflict code back to the local conflict path");
+assert.match(studioSource, /ob-inspector__budget/, "validation inspector renders the real resident-budget simulation");
+assert.match(studioSource, /check\.budget\.baselineChars/, "budget panel shows the pre-change baseline");
+assert.match(studioSource, /check\.budget\.maxChars/, "budget panel shows the actual live budget cap");
+assert.match(studioSource, /check\.budget\.evicted/, "budget panel names rules that would be displaced");
+
+const traversalDraft = validateDraft({ id: "../../etc/passwd", title: "x", rule: "x" });
+assert.equal(traversalDraft.ok, false, "a traversal-shaped id is rejected before any path is built");
+assert.ok(traversalDraft.errors.some((error) => error.field === "id"), "id error is reported on the id field");
+assert.equal(traversalDraft.targetPath, null, "invalid drafts never get a target path");
+for (const reserved of ["readme", "con", "nul", "com1", "lpt9", "onboard-sync"]) {
+  const reservedDraft = validateDraft({ id: reserved, title: "x", rule: "x" });
+  assert.equal(reservedDraft.ok, false, `${reserved} is rejected as a reserved id`);
+  assert.ok(reservedDraft.errors.some((error) => error.field === "id"));
+}
+assert.equal(validateDraft({ id: "index", title: "x", rule: "x" }).ok, true, "index is not a reserved name");
+assert.throws(
+  () => resolveDraftTarget({ id: "safe-id", title: "x", rule: "x", sourcePath: "standards/someone-else.md" }, []),
+  /源规范已不在当前快照/,
+  "a sourcePath absent from the current snapshot cannot be used as an arbitrary write target"
+);
+assert.equal(
+  resolveDraftTarget({ id: "safe-id", title: "x", rule: "x" }, []).targetPath,
+  "standards/safe-id.md",
+  "new standards always land under standards/<id>.md"
+);
+const autoManifest = '{"name":"auto"}';
+assert.deepEqual(appendManifestPath(autoManifest, "standards/new-one.md"), { content: autoManifest, changed: false }, "auto-discovery manifests are not rewritten");
+const explicitManifest = '{"name":"explicit","standards":["standards/a.md"]}';
+const appended = appendManifestPath(explicitManifest, "standards/new-one.md");
+assert.equal(appended.changed, true, "explicit manifest gets the new standard appended");
+assert.deepEqual(JSON.parse(appended.content).standards, ["standards/a.md", "standards/new-one.md"]);
+assert.deepEqual(appendManifestPath(appended.content, "standards/new-one.md"), { content: appended.content, changed: false }, "manifest registration is idempotent");
 
 // 6) Literal class audit: every ob-* class emitted by JSX/JS should exist in CSS.
 function walk(dir, out = []) {
@@ -168,7 +240,12 @@ const dynamicPrefixes = new Set();
 const nonClassIds = new Set([
   "ob-ring-grad", "ob-edge-mint", "ob-edge-cyan", "ob-edge-amber", // SVG paint ids
   "ob-budget-resident", "ob-budget-contextual", "ob-std-search", // input ids / label targets
-  "ob-cmd-listbox", "ob-activity-panel" // ARIA relationship ids
+  "ob-cmd-listbox", "ob-activity-panel", // ARIA relationship ids
+  "ob-tab-templates", "ob-panel-templates", "ob-tab-revise", "ob-panel-revise", // authoring tabs
+  "ob-draft-id", "ob-draft-id-help", "ob-draft-title", "ob-draft-summary", "ob-draft-category",
+  "ob-category-options", "ob-draft-owner", "ob-draft-version", "ob-draft-tags", "ob-draft-rule",
+  "ob-draft-workspaces", "ob-draft-body", "ob-activation-label", "ob-priority-label",
+  "ob-pr-title", "ob-pr-desc" // authoring form ids / label targets
 ]);
 for (const file of sources) {
   const text = readFileSync(file, "utf8");

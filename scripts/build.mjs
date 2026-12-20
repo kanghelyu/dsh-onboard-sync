@@ -45,13 +45,24 @@ const clientResult = await build({
 const clientCode = clientResult.outputFiles[0].text;
 const wrapped = `window.__ModuleLoader__.load({ id: "dsh-onboard-sync", factory: (require) => {\nvar module = { exports: {} }; var exports = module.exports;\n${clientCode}\nreturn module.exports; } });\n`;
 const clientSourceRoot = new URL("../src/client/", import.meta.url);
+const sharedSourceRoot = new URL("../src/shared/", import.meta.url);
 const clientSources = (await readdir(clientSourceRoot, { recursive: true }))
   .filter((name) => /\.(jsx?|css)$/.test(name))
-  .map((name) => name.replaceAll("\\", "/"))
-  .sort();
+  .map((name) => `client/${name.replaceAll("\\", "/")}`);
+let sharedSources = [];
+try {
+  sharedSources = (await readdir(sharedSourceRoot, { recursive: true }))
+    .filter((name) => /\.(jsx?|css)$/.test(name))
+    .map((name) => `shared/${name.replaceAll("\\", "/")}`);
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
+}
 const revisionParts = [];
-for (const rel of clientSources) {
-  revisionParts.push(`${rel}\0${await readFile(new URL(rel, clientSourceRoot), "utf8")}`);
+for (const rel of clientSources.sort()) {
+  revisionParts.push(`${rel}\0${await readFile(new URL(rel.replace(/^client\//, ""), clientSourceRoot), "utf8")}`);
+}
+for (const rel of sharedSources.sort()) {
+  revisionParts.push(`${rel}\0${await readFile(new URL(rel.replace(/^shared\//, ""), sharedSourceRoot), "utf8")}`);
 }
 const revision = createHash("sha256").update(revisionParts.join("\0")).digest("hex").slice(0, 12);
 await writeFile(new URL("client.js", libDir), `/* onboard-sync client-rev:${revision} */\n${wrapped}`, "utf8");

@@ -98,7 +98,12 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
       ["saveSettings", "saveSettings"],
       ["setStandard", "setStandard"],
       ["resetOverrides", "resetOverrides"],
-      ["preview", "preview"]
+      ["preview", "preview"],
+      ["validateDraft", "validateDraft"],
+      ["saveDraft", "saveDraft"],
+      ["deleteDraft", "deleteDraft"],
+      ["submitDraft", "submitDraft"],
+      ["refreshProposal", "refreshProposal"]
     ]);
   }
 
@@ -131,6 +136,31 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
   /** Authoritative preview of the prompt that a session with request.cwd would receive. */
   async preview(request) {
     return this.host.preview(request?.cwd ?? "");
+  }
+
+  /** Check a draft without saving or touching GitHub. request: { draft } or the draft itself. */
+  async validateDraft(request) {
+    return this.host.validateDraft(request ?? {});
+  }
+
+  /** Create or update a local draft. Returns the full UI snapshot. */
+  async saveDraft(request) {
+    return this.host.saveDraft(request ?? {});
+  }
+
+  /** Delete a local draft. A PR already opened from it is left untouched. */
+  async deleteDraft(request) {
+    return this.host.deleteDraft(request ?? {});
+  }
+
+  /** Validate, refresh, and open a reviewable PR for a draft. */
+  async submitDraft(request) {
+    return this.host.submitDraft(request ?? {});
+  }
+
+  /** Reconcile a draft's PR state with GitHub (open / merged / closed). */
+  async refreshProposal(request) {
+    return this.host.refreshProposal(request ?? {});
   }
 }
 

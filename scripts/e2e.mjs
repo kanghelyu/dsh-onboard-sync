@@ -91,6 +91,7 @@ const VIEWS = [
   ["standards", "规范库"],
   ["injection", "注入实验室"],
   ["flow", "标准流"],
+  ["authoring", "创作工坊"],
   ["activity", "同步动态"],
   ["settings", "设置"]
 ];
@@ -213,7 +214,7 @@ try {
       }
     }
   }
-  assert(failures.length === failuresBefore, "六视图 × 六视口全部通过");
+  assert(failures.length === failuresBefore, "七视图 × 六视口全部通过");
 
   // -------------------------------------------------------------------------
   // 2) Accessibility & modal layering at desktop width.

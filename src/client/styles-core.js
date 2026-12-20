@@ -436,8 +436,8 @@ export const core = String.raw`
 /* ---------- markdown ---------- */
 .ob-md{color:var(--ob-ink-2);font-size:12.5px;line-height:1.75;min-width:0}
 .ob-md>*+*{margin-top:9px}
-.ob-md__h{color:var(--ob-ink);font-weight:700;letter-spacing:-.015em;line-height:1.4;margin-top:18px}
-.ob-md__h:first-child{margin-top:0}
+.ob-root .ob-md__h{color:var(--ob-ink);font-weight:700;letter-spacing:-.015em;line-height:1.4;margin-top:18px}
+.ob-root .ob-md__h:first-child{margin-top:0}
 .ob-md__h--1{font-size:17px}
 .ob-md__h--2{font-size:15.5px}
 .ob-md__h--3{font-size:13.5px}
@@ -446,8 +446,8 @@ export const core = String.raw`
 .ob-md__p code,.ob-drawer__md p code,.ob-md__list code{font-size:11px;padding:1.5px 5px;border-radius:5px;background:var(--ob-panel-3);border:1px solid var(--ob-border);color:var(--ob-mint)}
 .ob-md__hr{border:0;border-top:1px dashed var(--ob-border-2);margin:14px 0}
 .ob-md__quote{margin:10px 0;padding:8px 11px;border-left:2px solid var(--ob-mint);border-radius:0 9px 9px 0;background:var(--ob-mint-soft);color:var(--ob-ink-2);font-size:11.5px}
-.ob-md__list{display:flex;flex-direction:column;gap:5px;padding-left:17px;margin:7px 0}
-.ob-md__list li{position:relative;list-style:none;padding-left:2px}
+.ob-root .ob-md__list{display:flex;flex-direction:column;gap:5px;padding-left:17px;margin:7px 0}
+.ob-root .ob-md__list li{position:relative;list-style:none;padding-left:2px}
 .ob-md__list li::before{content:"";position:absolute;left:-11px;top:.68em;width:4px;height:4px;border-radius:50%;background:var(--ob-mint)}
 .ob-md__list--ordered{counter-reset:obmd}
 .ob-md__list--ordered li{counter-increment:obmd}

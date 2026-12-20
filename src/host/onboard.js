@@ -1,9 +1,12 @@
 // OnboardHost — sync scheduler, state owner and context renderer.
 // The UI, tools and system-prompt section all read from this one object.
+import { randomBytes } from "node:crypto";
+import { RemoteError } from "@deepseek-ai/dsh-typert-protocol";
 import {
   ACTIVATIONS,
   DEFAULT_SETTINGS,
   LIMITS,
+  MANIFEST_PATH,
   ValidationError,
   clampInt,
   diffSnapshots,
@@ -23,15 +26,109 @@ import {
   sortStandards,
   standardMatchesQuery
 } from "./core.js";
+import {
+  DRAFT_LIMITS,
+  appendManifestPath,
+  draftFingerprint,
+  mergeDraftContent,
+  publicDraft,
+  validateDraft as validateDraftContent
+} from "./authoring.js";
 import { describeSourceError } from "./github.js";
 import { normalizeStoredState } from "./store.js";
+import { DRAFT_CONFLICT_REMOTE_CODE } from "../shared/remote-errors.js";
 
-export const PLUGIN_VERSION = "4.0.0";
+export const PLUGIN_VERSION = "5.0.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
 const PROMPT_SECTION_ORDER = 610;
 const PROMPT_REPLACEMENT = "Team onboarding standards were updated.";
 const PROMPT_RETIREMENT = "Team onboarding standards are no longer active.";
+
+const ACTION_LABELS = { create: "新增", update: "修订", rename: "原地重命名" };
+const ACTIVATION_LABELS_FOR_PR = { always: "常驻", matching: "项目触发", manual: "按需" };
+const PRIORITY_LABELS_FOR_PR = { core: "核心", recommended: "推荐", optional: "可选" };
+
+function cleanProposalText(value, max) {
+  if (value === undefined || value === null) return "";
+  return String(value)
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .trim()
+    .slice(0, max);
+}
+
+function validationFailure(result) {
+  const error = new Error(result.errors.map((item) => item.message).join(" "));
+  error.code = "invalid";
+  error.details = result.errors;
+  return error;
+}
+
+function requestRevision(input) {
+  return typeof input?.baseUpdatedAt === "string" ? input.baseUpdatedAt.trim() : "";
+}
+
+/**
+ * Optimistic lock for local drafts. Two studio tabs (or the UI and a script)
+ * can hold the same draft; a save/delete/submit must name the exact revision
+ * its editor was working from or it would silently overwrite newer edits.
+ */
+function assertDraftRevision(draft, baseUpdatedAt, action) {
+  const base = typeof baseUpdatedAt === "string" ? baseUpdatedAt.trim() : "";
+  if (!base) {
+    throw new RemoteError(
+      DRAFT_CONFLICT_REMOTE_CODE,
+      `缺少草稿版本信息，无法${action}。请刷新草稿后重试。`,
+      {}
+    );
+  }
+  if (base !== (draft.updatedAt || "")) {
+    throw new RemoteError(
+      DRAFT_CONFLICT_REMOTE_CODE,
+      `这篇草稿已在另一个窗口或标签页被更新，${action}已取消。请先复制需要保留的内容，点「撤销」载入最新版本后再继续。`,
+      {}
+    );
+  }
+}
+
+function hasDraftSubstance(draft) {
+  return Boolean(draft && (draft.id || draft.title || draft.rule || draft.body || draft.summary));
+}
+
+function buildProposalBody({ draft, action, targetPath, description, baseLabel }) {
+  const actionLabel = ACTION_LABELS[action] || "更新";
+  const activation = ACTIVATION_LABELS_FOR_PR[draft.activation] || draft.activation;
+  const priority = PRIORITY_LABELS_FOR_PR[draft.priority] || draft.priority;
+  const scope =
+    draft.activation === "matching" && draft.workspaces.length
+      ? `（${draft.workspaces.map((pattern) => `\`${pattern}\``).join("、")}）`
+      : "";
+  return [
+    "## 变更说明",
+    "",
+    description || "由 Onboard Sync · Authoring Studio 提交。",
+    "",
+    "## 规范摘要",
+    "",
+    `- 标准：**${draft.title}**（\`${draft.id}\`）`,
+    `- 文件：\`${targetPath}\` · ${actionLabel}`,
+    `- 激活：${activation}${scope}`,
+    `- 优先级：${priority}`,
+    `- Owner：${draft.owner || "未指定"}`,
+    `- 常驻规则：${draft.rule}`,
+    "",
+    "## 审核清单",
+    "",
+    "- [ ] `rule` 只保留一句可执行指令，细节放在正文，避免提示词膨胀",
+    "- [ ] `checks` 可勾选、可验证",
+    "- [ ] 工作目录模式不过宽或过窄",
+    "- [ ] 合并后 DSH 客户端会自动同步；个别项目需要例外时可在 Onboard Sync 面板本地覆盖",
+    "",
+    "---",
+    `由 Onboard Sync v${PLUGIN_VERSION} · Authoring Studio 创建。此 PR 只写入独立分支，不会直接修改 \`${baseLabel}\`。`
+  ].join("\n").slice(0, 20000);
+}
 
 export class OnboardHost {
   constructor({ root, config = {}, store, client, logger = console, autoRefresh = true }) {
@@ -53,6 +150,7 @@ export class OnboardHost {
     this.settings = this.configured;
     this.cache = null;
     this.activity = [];
+    this.drafts = [];
     this.status = {
       state: "idle",
       error: null,
@@ -98,6 +196,7 @@ export class OnboardHost {
     this.settings = stored.settings;
     this.cache = stored.cache;
     this.activity = stored.activity;
+    this.drafts = stored.drafts ?? [];
     this.meta = {
       lastAttemptAt: typeof raw?.meta?.lastAttemptAt === "string" ? raw.meta.lastAttemptAt : null,
       lastSuccessAt: typeof raw?.meta?.lastSuccessAt === "string" ? raw.meta.lastSuccessAt : null,
@@ -127,6 +226,7 @@ export class OnboardHost {
         }
       }
     }
+    if (this.adoptMergedDraftSources()) await this.persist();
     const lastAttempt = Date.parse(this.meta.lastAttemptAt ?? "");
     this.status.lastAttemptAt = Number.isFinite(lastAttempt) ? this.meta.lastAttemptAt : null;
     this.status.lastSuccessAt = this.meta.lastSuccessAt ?? null;
@@ -326,7 +426,13 @@ export class OnboardHost {
     const repositoryForRun = { ...this.settings.repository };
     const previous = this.cache;
     const previousKey = previous?.repositoryKey ?? null;
-    const requestEtag = previous && !previous.seed && previousKey === key ? previous.etag ?? previous.treeEtag ?? null : null;
+    // Caches written by older versions do not carry manifestSource / manifestFiles.
+    // Revalidating one with ETag would let GitHub answer 304 forever and keep the
+    // legacy cache alive, so authoring would not know it must register new files
+    // in an explicit manifest. Force one full fetch to upgrade such caches.
+    const cacheHasManifestMetadata = Boolean(previous && typeof previous.manifestSource === "string" && Array.isArray(previous.manifestFiles));
+    const canRevalidate = Boolean(previous && !previous.seed && previousKey === key && cacheHasManifestMetadata);
+    const requestEtag = canRevalidate ? previous.etag ?? previous.treeEtag ?? null : null;
     try {
       const result = await this.client.fetchSnapshot({ repository: repositoryForRun, etag: requestEtag, signal });
       if (!this.isCurrentRun(run)) return staleResult();
@@ -356,6 +462,7 @@ export class OnboardHost {
         snapshot.savedAt = finishedAt;
         snapshot.sourceUrl = snapshot.sourceUrl ?? `https://github.com/${repositoryForRun.owner}/${repositoryForRun.repo}/tree/${sourceRef}`;
         this.cache = snapshot;
+        this.adoptMergedDraftSources();
       }
       this.failures = 0;
       this.status.state = "ok";
@@ -680,6 +787,29 @@ export class OnboardHost {
     };
   }
 
+  /**
+   * A draft opened from scratch has no sourcePath. Once its PR is merged, the
+   * next fresh snapshot tells us the canonical file path; adopting it turns the
+   * draft into a normal revision of that standard so later edits and re-submits
+   * keep working without a stale-path error.
+   */
+  adoptMergedDraftSources() {
+    if (!this.cache || this.cache.seed) return false;
+    const standards = this.cache.standards ?? [];
+    if (!standards.length) return false;
+    const key = repositoryKey(this.settings.repository);
+    let changed = false;
+    this.drafts = this.drafts.map((draft) => {
+      if (draft.sourcePath || draft.proposal?.state !== "merged") return draft;
+      if (draft.repositoryKey && draft.repositoryKey !== key) return draft;
+      const match = standards.find((standard) => standard.id === draft.id);
+      if (!match) return draft;
+      changed = true;
+      return { ...draft, sourcePath: match.sourcePath };
+    });
+    return changed;
+  }
+
   getStatus() {
     const key = repositoryKey(this.settings.repository);
     const effective = effectiveStandards(this.cache, this.settings);
@@ -699,6 +829,9 @@ export class OnboardHost {
     const standards = sortStandards(effective).map((standard) =>
       publicStandard(standard, { repository: cacheRepository, manifest: this.cache?.manifest })
     );
+    const currentDrafts = this.drafts
+      .filter((draft) => !draft.repositoryKey || draft.repositoryKey === key)
+      .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
     return {
       ok: true,
       generatedAt: nowIso(),
@@ -734,6 +867,8 @@ export class OnboardHost {
       manifest: this.cache?.manifest ?? null,
       manifestSource: this.cache?.manifestSource ?? "auto",
       standards,
+      drafts: currentDrafts.map(publicDraft),
+      draftsArchived: this.drafts.length - currentDrafts.length,
       counts: this.counts(),
       injection: this.getInjectionInfo(),
       activity: this.activity,
@@ -867,6 +1002,301 @@ export class OnboardHost {
   }
 
   // -------------------------------------------------------------------------
+  // Authoring Studio — drafts, validation and reviewable pull requests
+  // -------------------------------------------------------------------------
+
+  saveDraft(request = {}) {
+    return this.enqueueMutation(() => this.applySaveDraft(request));
+  }
+
+  async applySaveDraft(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    const payload = input.draft && typeof input.draft === "object" ? input.draft : input;
+    const key = repositoryKey(this.settings.repository);
+    const localId = typeof input.localId === "string" ? input.localId.trim() : "";
+    if (localId) {
+      const index = this.drafts.findIndex((item) => item.localId === localId);
+      if (index < 0) throw new Error("找不到要保存的草稿（可能已被删除）。");
+      const existing = this.drafts[index];
+      if (existing.repositoryKey && existing.repositoryKey !== key) {
+        throw new Error("这篇草稿属于另一个仓库的数据源，请切换回原仓库后再编辑。");
+      }
+      assertDraftRevision(existing, requestRevision(input), "保存");
+      const merged = mergeDraftContent(existing, payload, { now: nowIso() });
+      if (!hasDraftSubstance(merged)) throw new Error("草稿还是空的：至少写一句 rule、标题或正文再保存。");
+      this.drafts[index] = { ...merged, localId, repositoryKey: existing.repositoryKey || key };
+      await this.persist();
+      return this.getStatus();
+    }
+    const activeCount = this.drafts.filter((item) => !item.repositoryKey || item.repositoryKey === key).length;
+    if (activeCount >= DRAFT_LIMITS.maxDrafts) {
+      throw new Error(`草稿最多保留 ${DRAFT_LIMITS.maxDrafts} 篇，请先删除不用的草稿。`);
+    }
+    const merged = mergeDraftContent(null, payload, { now: nowIso(), localId: `draft-${randomBytes(5).toString("hex")}` });
+    if (!hasDraftSubstance(merged)) throw new Error("草稿还是空的：至少写一句 rule、标题或正文再保存。");
+    this.drafts.unshift({ ...merged, repositoryKey: key });
+    await this.persist();
+    return this.getStatus();
+  }
+
+  deleteDraft(request = {}) {
+    return this.enqueueMutation(() => this.applyDeleteDraft(request));
+  }
+
+  async applyDeleteDraft(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    const localId = typeof input.localId === "string" ? input.localId.trim() : "";
+    if (!localId) throw new Error("缺少要删除的草稿 localId。");
+    const index = this.drafts.findIndex((item) => item.localId === localId);
+    if (index < 0) throw new Error("找不到要删除的草稿（可能已被删除）。");
+    assertDraftRevision(this.drafts[index], requestRevision(input), "删除");
+    const [removed] = this.drafts.splice(index, 1);
+    const label = removed.title || removed.id || "未命名草稿";
+    const openProposal = removed.proposal?.state === "open";
+    this.addActivity(
+      "info",
+      `已删除本地草稿「${label}」${openProposal ? `；GitHub 上的 PR #${removed.proposal.number} 不受影响` : ""}。`,
+      openProposal ? { number: removed.proposal.number, url: removed.proposal.url } : null
+    );
+    await this.persist();
+    return this.getStatus();
+  }
+
+  validateDraft(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    let payload = input.draft && typeof input.draft === "object" ? input.draft : input;
+    if (!payload.sourcePath) {
+      const localId = typeof input.localId === "string" ? input.localId : typeof payload.localId === "string" ? payload.localId : "";
+      const stored = localId ? this.drafts.find((draft) => draft.localId === localId) : null;
+      const merged = stored?.proposal?.state === "merged" || payload.proposal?.state === "merged";
+      if (merged) {
+        const match = (this.cache?.standards ?? []).find((standard) => standard.id === payload.id || standard.id === stored?.id);
+        if (match) payload = { ...payload, sourcePath: match.sourcePath };
+      }
+    }
+    const result = this.validateCurrentDraft(payload);
+    return {
+      ok: result.ok,
+      errors: result.errors,
+      warnings: result.warnings,
+      targetPath: result.targetPath,
+      action: result.action,
+      budget: result.budget ?? null
+    };
+  }
+
+  /**
+   * Single host-side validation entry point: it always runs against the live
+   * snapshot and settings, so the resident-budget simulation matches what
+   * the DSH prompt section will actually render.
+   */
+  validateCurrentDraft(payload) {
+    return validateDraftContent(payload, {
+      existingStandards: this.cache?.standards ?? [],
+      snapshot: this.cache ?? null,
+      settings: this.settings
+    });
+  }
+
+  refreshProposal(request = {}) {
+    return this.enqueueMutation(() => this.applyRefreshProposal(request));
+  }
+
+  async applyRefreshProposal(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    const localId = typeof input.localId === "string" ? input.localId.trim() : "";
+    if (!localId) throw new Error("缺少草稿 localId。");
+    const index = this.drafts.findIndex((item) => item.localId === localId);
+    if (index < 0) throw new Error("找不到草稿（可能已被删除）。");
+    const draft = this.drafts[index];
+    const key = repositoryKey(this.settings.repository);
+    if (draft.repositoryKey && draft.repositoryKey !== key) throw new Error("这篇草稿属于另一个仓库的数据源。");
+    if (!draft.proposal?.number) throw new Error("这篇草稿还没有提交过 PR。");
+    if (typeof this.client.fetchPullRequest !== "function") throw new Error("当前 GitHub 客户端不支持查询 PR 状态。");
+    let info;
+    try {
+      info = await this.client.fetchPullRequest({ repository: this.settings.repository, number: draft.proposal.number });
+    } catch (error) {
+      throw new Error(`无法获取 PR #${draft.proposal.number} 状态：${error?.message ?? error}`);
+    }
+    return this.persistProposalState(index, info);
+  }
+
+  async persistProposalState(index, info) {
+    const draft = this.drafts[index];
+    if (!draft?.proposal) return this.getStatus();
+    const previous = draft.proposal;
+    const nextState = ["open", "merged", "closed"].includes(info?.state) ? info.state : "open";
+    const next = {
+      ...previous,
+      state: nextState,
+      url: info?.url || previous.url,
+      title: info?.title || previous.title,
+      branch: info?.branch || previous.branch,
+      base: info?.base || previous.base,
+      checkedAt: nowIso()
+    };
+    let sourcePath = draft.sourcePath;
+    if (nextState === "merged" && !sourcePath) {
+      const merged = (this.cache?.standards ?? []).find((standard) => standard.id === draft.id);
+      if (merged) sourcePath = merged.sourcePath;
+    }
+    this.drafts[index] = { ...draft, ...(sourcePath ? { sourcePath } : {}), proposal: next };
+    if (previous.state !== nextState) {
+      if (nextState === "merged") {
+        this.addActivity("author", `PR #${next.number} 已合并：「${draft.title}」进入远端规范库。`, {
+          id: draft.id,
+          localId: draft.localId,
+          number: next.number,
+          url: next.url,
+          state: "merged",
+          action: "merged"
+        });
+      } else if (nextState === "closed") {
+        this.addActivity("info", `PR #${next.number} 已关闭（未合并）：「${draft.title}」仍保留为本地草稿。`, {
+          id: draft.id,
+          localId: draft.localId,
+          number: next.number,
+          url: next.url,
+          state: "closed"
+        });
+      }
+    }
+    await this.persist();
+    return this.getStatus();
+  }
+
+  submitDraft(request = {}) {
+    return this.enqueueMutation(() => this.applySubmitDraft(request));
+  }
+
+  async applySubmitDraft(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    const localId = typeof input.localId === "string" ? input.localId.trim() : "";
+    if (!localId) throw new Error("缺少要提交的草稿 localId。");
+    const index = this.drafts.findIndex((item) => item.localId === localId);
+    if (index < 0) throw new Error("找不到要提交的草稿（可能已被删除）。");
+    const key = repositoryKey(this.settings.repository);
+    let draft = this.drafts[index];
+    if (draft.repositoryKey && draft.repositoryKey !== key) {
+      throw new Error("这篇草稿属于另一个仓库的数据源，请切换回原仓库后再提交。");
+    }
+    assertDraftRevision(draft, requestRevision(input), "提交");
+
+    // A PR may have been merged or closed since the draft was last touched.
+    // Check before blocking so an already-merged draft can never dead-end.
+    if (draft.proposal?.number && draft.proposal.state === "open" && typeof this.client.fetchPullRequest === "function") {
+      let info;
+      try {
+        info = await this.client.fetchPullRequest({ repository: this.settings.repository, number: draft.proposal.number });
+      } catch (error) {
+        throw new Error(`无法确认已有 PR #${draft.proposal.number} 的状态：${error?.message ?? error}。请稍后重试，或在 GitHub 上查看。`);
+      }
+      await this.persistProposalState(index, info);
+      draft = this.drafts[index] ?? draft;
+    }
+    if (draft.proposal?.state === "open") {
+      throw new Error(`这篇草稿已有待审核的 PR #${draft.proposal.number}，请先在 GitHub 上合并或关闭它；也可以刷新 PR 状态后再试。`);
+    }
+
+    const before = this.validateCurrentDraft(draft);
+    if (!before.ok) throw validationFailure(before);
+
+    // Confirm the latest remote head before choosing a target path, so a
+    // concurrently merged id collision can never corrupt the manifest.
+    const refreshed = await this.refresh("manual");
+    if (!refreshed || refreshed.ok === false) {
+      const error = new Error(`提交前无法确认仓库最新状态：${refreshed?.error?.message || "同步失败"}`);
+      error.code = refreshed?.error?.code || "refresh";
+      throw error;
+    }
+    const refreshedDraft = this.drafts[index] ?? draft;
+    if (!refreshedDraft.sourcePath && refreshedDraft.proposal?.state === "merged") {
+      const merged = (this.cache?.standards ?? []).find((standard) => standard.id === refreshedDraft.id);
+      if (merged) {
+        refreshedDraft.sourcePath = merged.sourcePath;
+        this.drafts[index] = refreshedDraft;
+        await this.persist();
+      }
+    }
+    draft = refreshedDraft;
+    const validation = this.validateCurrentDraft(draft);
+    if (!validation.ok) throw validationFailure(validation);
+    if (typeof this.client.proposeChange !== "function") {
+      throw new Error("当前 GitHub 客户端不支持提交变更，请更新插件后重试。");
+    }
+
+    const repo = this.settings.repository;
+    const cacheRepository = this.cache?.repository ?? repo;
+    const baseRef = this.cache && !this.cache.seed && cacheRepository.ref ? cacheRepository.ref : repo.ref;
+    const baseLabel = baseRef && baseRef !== "auto" ? baseRef : "默认分支";
+    const stamp = new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14);
+    const branch = `onboard/${draft.id}-${stamp}-${randomBytes(2).toString("hex")}`;
+    const actionVerb = ACTION_LABELS[validation.action] || "更新";
+    const title =
+      cleanProposalText(input.title, 160).replace(/\s+/g, " ") || `docs(onboard): ${actionVerb}「${draft.title}」(${draft.id})`;
+    const description = cleanProposalText(input.description, DRAFT_LIMITS.descriptionChars);
+    const body = buildProposalBody({
+      draft,
+      action: validation.action,
+      targetPath: validation.targetPath,
+      description,
+      baseLabel
+    });
+    const manifest = this.cache?.manifestSource === "manifest" && (this.cache?.manifestFiles?.length ?? 0) > 0
+      ? { path: MANIFEST_PATH, transform: (raw) => appendManifestPath(raw, validation.targetPath) }
+      : null;
+
+    let proposal;
+    try {
+      proposal = await this.client.proposeChange({
+        repository: repo,
+        baseRef,
+        branch,
+        title,
+        body,
+        files: [
+          {
+            path: validation.targetPath,
+            content: validation.markdown,
+            message: `docs(onboard): ${validation.action === "create" ? "add" : "update"} ${draft.id}`
+          }
+        ],
+        manifest
+      });
+    } catch (error) {
+      const wrapped = new Error(`提交 PR 失败：${error?.message ?? error}`);
+      wrapped.code = error?.code || "submit";
+      throw wrapped;
+    }
+    if (!proposal || !Number.isFinite(Number(proposal.number)) || !proposal.url) {
+      throw new Error("GitHub 返回了不完整的 Pull Request 信息，请到仓库确认后再重试。");
+    }
+    const savedProposal = {
+      number: Number(proposal.number),
+      url: String(proposal.url),
+      title: String(proposal.title || title),
+      branch: String(proposal.branch || branch),
+      base: String(proposal.base || baseRef),
+      state: "open",
+      submittedAt: proposal.submittedAt || nowIso(),
+      fingerprint: draftFingerprint(draft)
+    };
+    this.drafts[index] = { ...draft, proposal: savedProposal };
+    this.addActivity("author", `已提交 PR #${savedProposal.number}：${actionVerb}「${draft.title}」`, {
+      id: draft.id,
+      localId: draft.localId,
+      number: savedProposal.number,
+      url: savedProposal.url,
+      branch: savedProposal.branch,
+      action: validation.action,
+      targetPath: validation.targetPath
+    });
+    await this.persist();
+    return this.getStatus();
+  }
+
+  // -------------------------------------------------------------------------
   // Activity & persistence
   // -------------------------------------------------------------------------
 
@@ -889,6 +1319,7 @@ export class OnboardHost {
       settings: this.settings,
       cache: this.cache,
       activity: this.activity.slice(0, LIMITS.maxActivity),
+      drafts: this.drafts,
       meta: {
         lastAttemptAt: this.status.lastAttemptAt ?? this.meta.lastAttemptAt ?? null,
         lastSuccessAt: this.meta.lastSuccessAt ?? null,

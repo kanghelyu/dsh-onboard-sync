@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSnapshotFromFiles, MANIFEST_PATH, normalizeSettings, nowIso } from "./core.js";
+import { normalizeDrafts } from "./authoring.js";
 
 export const SEED_DIR = fileURLToPath(new URL("../../seed", import.meta.url));
 
@@ -105,5 +106,6 @@ export function normalizeStoredState(raw, configured = {}) {
   const activity = Array.isArray(root.activity)
     ? root.activity.filter((item) => item && typeof item === "object" && typeof item.message === "string").slice(0, 60)
     : [];
-  return { settings, cache, activity };
+  const drafts = normalizeDrafts(root.drafts);
+  return { settings, cache, activity, drafts };
 }

@@ -370,6 +370,10 @@ export function buildSnapshotFromFiles({ files, repository, treeSha, etag = null
     manifest = parseManifest(normalizedFiles[MANIFEST_PATH]);
     manifestSource = "manifest";
   }
+  // Keep the explicitly registered files in the snapshot so authoring flows
+  // can tell a curated manifest from a manifest that relies on auto-discovery.
+  // (The public `manifest` object intentionally only carries display metadata.)
+  const manifestFiles = (manifest?.entries ?? []).map((entry) => safePathOrThrow(entry.file));
   if (manifest && manifest.entries.length > 0) {
     discovered = manifest.entries.map((entry) => ({ file: safePathOrThrow(entry.file), entry }));
   } else {
@@ -434,6 +438,7 @@ export function buildSnapshotFromFiles({ files, repository, treeSha, etag = null
           defaults: {}
         },
     manifestSource,
+    manifestFiles,
     standards: ordered,
     // A revision that changes only when the rules themselves change. Prompt
     // rendering uses this instead of the commit SHA so a README-only commit

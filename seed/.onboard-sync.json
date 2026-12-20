@@ -17,6 +17,8 @@
     "standards/dsh-ui-acceptance.md",
     "standards/ui-craft-bar.md",
     "standards/versioned-iterations.md",
-    "standards/clear-delivery-notes.md"
+    "standards/clear-delivery-notes.md",
+    "standards/rollback-before-rollout.md",
+    "standards/dependency-upgrade-read-changelog.md"
   ]
 }

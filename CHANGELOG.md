@@ -2,6 +2,42 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v5.0.0 — 2026-12-21 — Authoring Studio
+
+主题：从「只读同步」走到「写回团队仓库，但只通过可评审的 Pull Request」。把一次踩坑沉淀成团队标准，不再要求开发者手写 frontmatter、记 manifest 或切到网页端；写、校验、预览、提交与追踪在一个原生工作台里完成。
+
+### 创作工坊
+- 新增第 7 个视图「创作工坊」：上方是草稿架（搜索、全部 / 草稿 / 开放 PR / 已合并 / 已关闭筛选），下方依次是编辑 / 预览工作区与发布体检；可从空白、SOP、避坑清单、快速上手四种模板起步，也可在规范库打开一条标准后「修订此规范」带原文进入编辑。
+- 草稿保存在本机 `state.json`，每个仓库最多 20 篇、互不覆盖；支持显式保存、脏状态离开确认、删除二次确认、按当前快照校验 `sourcePath`。草稿不上传、不提交、不影响其他人的同步；提交 PR 前会先自动落库。
+- 字段级校验：必填与长度硬上限（超长字段在保存前截断，`rule` 输入框上限 240 字符）、id 格式（2–63 位小写字母/数字/连字符）与保留名/重复检测、`matching` 必须至少一个工作区、`rule` 超过 120 字符告警；错误阻断提交，warning 可带过。校验显示目标文件路径、动作（创建 / 更新 / 重命名）。
+- **常驻预算发布体检（真实模拟）**：`activation: "always"` 的草稿通过与 system prompt 相同的 `renderResidentPrompt` 对「基线」与「插入后」做两次真实渲染，并先按合并后的真实位置给候选规则排序（新规则在显式 `standards` 清单里追加到末尾、自动扫描按路径插入，修订保留原 `order`），展示注入前字符 → 加入后字符 / 上限、已纳入条数与「可纳入常驻注入」结论；放不进预算或会挤出已有常驻规则都是阻塞错误。`matching` / `manual` 不占常驻预算，界面明确说明不做预算模拟。
+- Markdown 预览（标题、列表、引用、代码块、行内格式、链接安全渲染）——所有文本先转义再按白名单拼接；编辑 / 预览 Tab 切换不丢草稿，390px 单栏可用。
+- 提交流程：PR 标题与说明预填可改；从默认分支最新 head 拉出 `onboard/<id>-<时间>` 分支，写入标准文件并创建 Pull Request。PR 状态（开放 / 已合并 / 已关闭）可在面板内刷新追踪；提交失败保留草稿并明确报错；PR 合并后下一次同步自动成为团队标准。
+- 若团队仓库使用显式 `standards` 清单，新标准路径会幂等登记到 `.onboard-sync.json`；自动扫描模式不改 manifest。默认分支永远不由插件直接写入，PR 创建失败时清理临时分支。
+
+### Host 安全与正确性
+- 新增作者域纯函数 `src/host/authoring.js` 与 RPC：`validateDraft` / `saveDraft` / `deleteDraft` / `submitDraft` / `refreshProposal`；所有限制与路径策略在 Host 侧重新校验，客户端无法绕过。
+- 新标准固定落在 `standards/<id>.md`；`id` 白名单与保留名（`readme`、插件 id、Windows 设备名）、源路径必须属于当前快照并位于 `standards/`、内容净化（控制字符 / 超长 / 列表上限）。
+- **乐观并发**：草稿 `updatedAt` 严格递增；保存 / 删除 / 提交都校验 `baseUpdatedAt`，过期写入抛带 `code: "draft-conflict"` 的 `RemoteError`（经 `src/shared/remote-errors.js` 穿过 DSH RPC），客户端显示冲突横幅并可「载入最新版本」，不会静默覆盖另一窗口的较新草稿。
+- **服务端预算预检**：`submitDraft` 重跑 `validateDraft`，常驻预算检查与真实渲染同源；不再出现「校验通过却从未注入 / 挤掉 core 规则」的假通过。
+- GitHub 写入走 Git Data API：读默认分支 head → 建分支 → 提交文件 → 开 PR；任一前置步骤失败都清理临时分支；返回结构化权限 / 冲突 / 网络错误，不伪报成功。
+- **修复缓存兼容性问题**：旧版快照没有 `manifestFiles` 元数据时，若团队启用了显式 `standards` 清单，会被误判为自动扫描。现在检测到旧缓存缺少该字段会先强制完整刷新，并把 `manifestFiles` 随快照持久化，再计算 `manifestSource` 与作者目标路径；补回归测试。
+- 活动时间线记录草稿保存 / 删除 / 提交与 PR 结果，但绝不含令牌。
+
+### 界面与可访问性
+- 顶栏、侧栏导航与命令面板新增「创作工坊」入口；规范库「修订此规范」与总览动作可直达并预填草稿。
+- 作者区在 1440 / 1920 桌面宽度下仍为单列纵向堆叠（草稿架 → 编辑/预览 → 发布体检），随容器查询在 1180 / 1080 / 900 / 760 / 640 / 400px 调整间距与控件密度；390px 下筛选栏换行、编辑器与预览单栏、不产生横向滚动。
+- 删除确认与 PR 提交面板是**真模态**：经 `createPortal` 挂到 `.ob-root` 顶层（不受背景 inert 影响），`role=alertdialog` / `dialog` + `aria-modal` + 标签关联；抽出的 `src/client/modal.js` `useModalFocus` 统一处理 Esc、背景 inert、Tab / Shift+Tab 陷阱与焦点归还；PR 对话框通过 `returnFocusRef` 把焦点还给提交按钮；模态打开时 Toast 容器真正 `hidden`（`anyModalOpen` 覆盖 PR/删除对话框、抽屉、命令面板与移动导航，关闭模态后仍存活的 Toast 会重新出现），避免 390px 下遮挡按钮。编辑器有显式 `:focus-visible` 环。
+- 修复实时预览的 Markdown 样式优先级、390px 草稿筛选溢出；新增冲突横幅与「载入最新版本」恢复路径。
+
+### 验收与独立评审
+- `node --test test/*.test.mjs`：**81/81** 通过（作者域、Host 编排、GitHub 写路径、保留 id、真实预算预检（含显式清单追加 / 自动扫描插入 / 修订保序的回归）、乐观锁 / `RemoteError` code 传递等）。
+- `scripts/client-smoke.mjs`：冻结构建 `lib/client.rev = d7ad2cc9ebf4` 下 **731** 个字面 `ob-*` class、12 个动态前缀通过，覆盖预算 UI、Portal 模态、乐观锁与焦点归还契约。
+- `scripts/e2e.mjs` 七视图矩阵：**75/75** 通过（1440 / 1180 / 1080 / 900 / 768 / 390、抽屉与命令面板叠层、移动导航、剪贴板失败、焦点与 console）。
+- `scripts/e2e-authoring.mjs`：**34/34** 通过——模板 → 非法校验 → 合法填写（含真实常驻预算数字）→ 保存 → 重载持久化 → **双窗口过期保存被拒 + 载入最新版本** → 预览 → 390px → PR / 删除对话框 Portal、inert、Tab 陷阱、Esc 与焦点归还 → **保存后立即提交时活跃 Toast 不遮挡 390px 对话框 CTA（容器 hidden、display:none、可见 Toast 数为 0、中心命中按钮且不重叠）** → 删除自清理；不提交 PR、不访问 GitHub。PR 对话框 390px 截图在 320ms 入场动画结束后采集（静止帧），避免证据重影。
+- 在真实私有仓库上以 UI 完整走通两次真实 PR 并合并：`rollback-before-rollout`（首次验证，显式 manifest 登记）与 `dependency-upgrade-read-changelog`（复验自动登记与 PR 状态刷新）；团队仓库达到 **11 条标准**，本地保留 2 篇已合并草稿状态。
+- 独立 `v5-reviewer`：首轮 **PASS WITH FIXES — 0 P0 / 2 P1 / 5 P2 / 3 P3**；主代理逐项修复后由同一 reviewer 多轮复核（P1-1 真实预算预检 + 发布体检、P1-2 Portal 真模态、P2-1 保留 id、P2-2 乐观锁、P2-4 焦点环、P2-5 Toast 遮挡、P2-3/P3-3 文档漂移）。**终审 PASS — 0 P0 / 0 P1 / 0 P2 / 2 P3**（仅 P3-1 tabs/草稿卡 ARIA 细节与 P3-2 390px 小目标等非阻塞项；P3-4 证据动画帧与文档同步已于打 tag 前修复并复核关闭）。最终结论与逐项处置见 [`docs/iterations/reviews/v5.0.0.md`](docs/iterations/reviews/v5.0.0.md)；迭代记录见 [`docs/iterations/v5.0.0.md`](docs/iterations/v5.0.0.md)。
+
 ## v4.0.0 — 2026-12-21 — Accessible & Responsive Shell
 
 主题：把「装得上」变成「在真实 DSH 宿主里对每个人都好用」。围绕容器级响应式、键盘与读屏、模态叠层、浅色主题和真实浏览器验收做一次外壳级重构。

@@ -87,7 +87,7 @@ export class GitHubClient {
     return headers;
   }
 
-  async request(url, { token, etag, allow304 = false, signal, action = "读取 GitHub 响应" } = {}) {
+  async request(url, { token, etag, allow304 = false, signal, action = "读取 GitHub 响应", method = "GET", body, write = false } = {}) {
     if (typeof this.fetchImpl !== "function") {
       throw new GitHubSourceError("network", "当前运行环境没有可用的 fetch，无法访问 GitHub。");
     }
@@ -137,8 +137,13 @@ export class GitHubClient {
     try {
       let response;
       try {
-        const headers = this.headers(token, etag ? { "If-None-Match": etag } : {});
-        response = await this.fetchImpl(url, { method: "GET", headers, signal: controller.signal });
+        const headers = this.headers(token, {
+          ...(etag ? { "If-None-Match": etag } : {}),
+          ...(body !== undefined ? { "Content-Type": "application/json" } : {})
+        });
+        const init = { method, headers, signal: controller.signal };
+        if (body !== undefined) init.body = typeof body === "string" ? body : JSON.stringify(body);
+        response = await this.fetchImpl(url, init);
       } catch (error) {
         throw transportFailed(error);
       }
@@ -156,10 +161,13 @@ export class GitHubClient {
           payload = null;
         }
         if (signal?.aborted) throw abortedError();
-        throw await mapGitHubError(response, { url, tokenPresent: Boolean(token), payload });
+        throw await mapGitHubError(response, { url, tokenPresent: Boolean(token), payload, write });
       }
       // Read and parse the body while the request timeout and external abort
       // signal are still armed. A stalled body must never outlive the request.
+      if (response.status === 204) {
+        return { response, payload: null };
+      }
       try {
         return { response, payload: await readJson(response) };
       } catch (error) {
@@ -347,6 +355,220 @@ export class GitHubClient {
     snapshot.sourceUrl = `https://github.com/${repo.owner}/${repo.repo}/tree/${resolvedRef.split("/").map(encodeURIComponent).join("/")}`;
     return snapshot;
   }
+
+  /**
+   * Read the current state of a Pull Request opened by the Authoring Studio.
+   * "merged" and "closed" are terminal; "open" still needs a maintainer.
+   */
+  async fetchPullRequest({ repository, number, signal = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const prNumber = Number(number);
+    if (!Number.isInteger(prNumber) || prNumber <= 0) throw new GitHubSourceError("invalid", "Pull Request 编号不合法。");
+    const token = await this.tokenProvider();
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    const result = await this.request(`${base}/pulls/${prNumber}`, { token, signal, action: `读取 PR #${prNumber}` });
+    const pr = result.payload;
+    if (!pr || typeof pr !== "object") throw new GitHubSourceError("invalid_response", "GitHub 返回了无法识别的 Pull Request。");
+    const isMerged = Boolean(pr.merged) || pr.merged_at !== null && pr.merged_at !== undefined;
+    const state = isMerged ? "merged" : pr.state === "closed" ? "closed" : "open";
+    return {
+      number: Number(pr.number ?? prNumber),
+      state,
+      url: String(pr.html_url ?? ""),
+      title: String(pr.title ?? ""),
+      branch: String(pr.head?.ref ?? ""),
+      base: String(pr.base?.ref ?? ""),
+      mergedAt: pr.merged_at ?? null,
+      closedAt: pr.closed_at ?? null
+    };
+  }
+
+  /**
+   * Propose a change the safe way: branch from the base head, commit the files
+   * there, optionally register a new standard in an explicit manifest, then
+   * open a Pull Request. The default branch is never written directly. If any
+   * step after branch creation fails, the throw-away branch is deleted.
+   */
+  async proposeChange({ repository, branch, title, body = "", files = [], manifest = null, baseRef = null, signal = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const token = await this.tokenProvider();
+    if (!token) {
+      throw new GitHubSourceError("auth", "提交变更需要已登录且具备写权限的 GitHub 凭据。", {
+        hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN（需要 repo 权限）。"
+      });
+    }
+    const cleanBranch = String(branch ?? "").trim();
+    if (
+      !/^[A-Za-z0-9._/-]{3,120}$/.test(cleanBranch) ||
+      cleanBranch.includes("..") ||
+      cleanBranch.startsWith("/") ||
+      cleanBranch.endsWith("/") ||
+      cleanBranch.startsWith(".") ||
+      cleanBranch.includes("//")
+    ) {
+      throw new GitHubSourceError("invalid", "提交分支名称不合法。");
+    }
+    const prTitle = String(title ?? "").trim().slice(0, 200);
+    if (!prTitle) throw new GitHubSourceError("invalid", "请填写 Pull Request 标题。");
+    const prBody = String(body ?? "").slice(0, 20000);
+    const fileList = Array.isArray(files) ? files : [];
+    if (!fileList.length) throw new GitHubSourceError("invalid", "没有可提交的文件变更。");
+
+    const seen = new Set();
+    const prepared = [];
+    for (const item of fileList) {
+      const path = String(item?.path ?? "").replace(/\\/g, "/").trim();
+      if (!safeRepoPath(path) || path === MANIFEST_PATH || path.startsWith(".git/")) {
+        throw new GitHubSourceError("invalid", `提交路径不合法：${path || "(空)"}`);
+      }
+      if (seen.has(path)) throw new GitHubSourceError("invalid", `提交文件重复：${path}`);
+      seen.add(path);
+      const content = typeof item?.content === "string" ? item.content : "";
+      if (!content.trim()) throw new GitHubSourceError("invalid", `${path} 内容为空，无法提交。`);
+      const bytes = Buffer.byteLength(content, "utf8");
+      if (bytes > LIMITS.maxFileBytes) {
+        throw new GitHubSourceError("invalid", `${path} 大小 ${bytes} 字节，超过单文件 ${LIMITS.maxFileBytes} 字节上限。`);
+      }
+      prepared.push({
+        path,
+        content,
+        message: String(item?.message ?? "").trim().slice(0, 200) || `docs(onboard): update ${path}`.slice(0, 200)
+      });
+    }
+    const manifestSpec = manifest && typeof manifest === "object" ? manifest : null;
+    if (manifestSpec) {
+      if (manifestSpec.path !== MANIFEST_PATH || typeof manifestSpec.transform !== "function") {
+        throw new GitHubSourceError("invalid", "清单更新参数不合法。");
+      }
+    }
+
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    let baseBranch = baseRef && baseRef !== "auto" ? String(baseRef) : repo.ref;
+    if (!baseBranch || baseBranch === "auto") {
+      baseBranch = (await this.resolveDefaultBranch(base, token, signal)) || "main";
+    }
+    const refUrl = (name) => `${base}/git/refs/heads/${name.split("/").map(encodeURIComponent).join("/")}`;
+    const contentUrl = (path) => `${base}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
+    const readAtBase = async (path) => {
+      try {
+        const result = await this.request(`${contentUrl(path)}?ref=${encodeURIComponent(baseBranch)}`, {
+          token,
+          signal,
+          write: true,
+          action: `读取 ${path}`
+        });
+        return result.payload;
+      } catch (error) {
+        if (error?.code === "not_found") return null;
+        throw error;
+      }
+    };
+    const headResult = await this.request(refUrl(baseBranch), {
+      token,
+      signal,
+      write: true,
+      action: "读取目标分支"
+    });
+    const baseSha = String(headResult.payload?.object?.sha ?? "");
+    if (!baseSha) throw new GitHubSourceError("invalid_response", "GitHub 没有返回目标分支的最新提交。");
+
+    let branchCreated = false;
+    try {
+      await this.request(`${base}/git/refs`, {
+        token,
+        signal,
+        method: "POST",
+        write: true,
+        action: "创建提交分支",
+        body: { ref: `refs/heads/${cleanBranch}`, sha: baseSha }
+      });
+      branchCreated = true;
+
+      const putFile = async (path, content, message, knownExisting = undefined) => {
+        const existing = knownExisting !== undefined ? knownExisting : await readAtBase(path);
+        const payload = {
+          message: message.slice(0, 200),
+          content: Buffer.from(content, "utf8").toString("base64"),
+          branch: cleanBranch
+        };
+        if (existing?.sha) payload.sha = existing.sha;
+        await this.request(contentUrl(path), {
+          token,
+          signal,
+          method: "PUT",
+          write: true,
+          action: `写入 ${path}`,
+          body: payload
+        });
+      };
+
+      for (const file of prepared) {
+        await putFile(file.path, file.content, file.message);
+      }
+
+      if (manifestSpec) {
+        const existingManifest = await readAtBase(MANIFEST_PATH);
+        let raw = "";
+        if (existingManifest) {
+          if (typeof existingManifest.content !== "string") {
+            throw new GitHubSourceError("invalid_response", "GitHub 没有返回标准清单内容。");
+          }
+          raw = Buffer.from(existingManifest.content.replace(/\s+/g, ""), "base64").toString("utf8");
+        }
+        let edited;
+        try {
+          edited = await manifestSpec.transform(raw);
+        } catch (error) {
+          throw new GitHubSourceError("invalid", error?.message || "无法更新标准清单。");
+        }
+        if (edited?.changed) {
+          if (typeof edited.content !== "string" || !edited.content.trim()) {
+            throw new GitHubSourceError("invalid", "标准清单更新结果为空，已取消提交。");
+          }
+          if (Buffer.byteLength(edited.content, "utf8") > LIMITS.maxFileBytes) {
+            throw new GitHubSourceError("invalid", "标准清单超过单文件大小上限。");
+          }
+          await putFile(MANIFEST_PATH, edited.content, `chore(onboard): register ${prepared[0].path}`.slice(0, 200), existingManifest);
+        }
+      }
+
+      const prResult = await this.request(`${base}/pulls`, {
+        token,
+        signal,
+        method: "POST",
+        write: true,
+        action: "创建 Pull Request",
+        body: { title: prTitle, head: cleanBranch, base: baseBranch, body: prBody, maintainer_can_modify: true }
+      });
+      const pr = prResult.payload;
+      if (!pr || !Number.isFinite(Number(pr.number)) || !pr.html_url) {
+        throw new GitHubSourceError("invalid_response", "GitHub 创建了无法识别的 Pull Request 响应。");
+      }
+      return {
+        number: Number(pr.number),
+        url: String(pr.html_url),
+        title: String(pr.title || prTitle),
+        state: "open",
+        branch: cleanBranch,
+        base: baseBranch,
+        submittedAt: new Date().toISOString()
+      };
+    } catch (error) {
+      if (branchCreated) {
+        try {
+          await this.request(refUrl(cleanBranch), {
+            token,
+            method: "DELETE",
+            write: true,
+            action: "清理失败的提交分支"
+          });
+        } catch {
+          // Best-effort cleanup: the original failure is the useful message.
+        }
+      }
+      throw error;
+    }
+  }
 }
 
 function secondsFromNow(unixSeconds) {
@@ -368,7 +590,7 @@ export function parseRetryAfter(value, now = Date.now()) {
   return Math.max(0, Math.ceil((at - now) / 1000));
 }
 
-async function mapGitHubError(response, { tokenPresent, payload = null }) {
+async function mapGitHubError(response, { tokenPresent, payload = null, write = false }) {
   const status = response.status;
   const ghMessage = typeof payload?.message === "string" ? payload.message : "";
   const rateRemaining = response.headers?.get?.("x-ratelimit-remaining");
@@ -395,27 +617,39 @@ async function mapGitHubError(response, { tokenPresent, payload = null }) {
   }
   if (status === 401) {
     clearTokenCache();
-    return new GitHubSourceError("auth", "GitHub 凭据无效或已过期，无法读取私有仓库。", {
+    return new GitHubSourceError("auth", write ? "GitHub 凭据无效或已过期，无法提交变更。" : "GitHub 凭据无效或已过期，无法读取私有仓库。", {
       status,
       hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN 后重试。"
     });
   }
   if (status === 403) {
-    return new GitHubSourceError("auth", "当前 GitHub 凭据没有权限读取该仓库。", {
+    return new GitHubSourceError("auth", write ? "当前 GitHub 凭据没有权限向该仓库提交变更。" : "当前 GitHub 凭据没有权限读取该仓库。", {
       status,
-      hint: tokenPresent ? "确认 token 具有 repo 读取权限、SSO 已授权，且仓库所有者正确。" : "运行 gh auth login 并授予 repo 权限。"
+      hint: tokenPresent
+        ? write
+          ? "确认 token 具有 repo 权限（Contents 与 Pull requests 写入）、SSO 已授权，且仓库所有者正确。"
+          : "确认 token 具有 repo 读取权限、SSO 已授权，且仓库所有者正确。"
+        : "运行 gh auth login 并授予 repo 权限。"
     });
   }
   if (status === 404) {
-    return new GitHubSourceError("not_found", "找不到仓库或分支，或当前凭据无权访问。", {
+    return new GitHubSourceError("not_found", write ? "找不到仓库、分支或文件，或当前凭据无权写入。" : "找不到仓库或分支，或当前凭据无权访问。", {
       status,
       hint: tokenPresent
-        ? "检查 owner/repo/ref 是否拼写正确、仓库是否为私有且 token 有权限。"
+        ? write
+          ? "检查 owner/repo/ref 是否拼写正确、目标分支是否存在，且 token 对私有仓库有写入权限。"
+          : "检查 owner/repo/ref 是否拼写正确、仓库是否为私有且 token 有权限。"
         : "私有仓库需要登录：在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN。"
     });
   }
   if (status === 422) {
-    return new GitHubSourceError("invalid", "GitHub 拒绝了请求（422）：请检查分支或 tag 是否存在。", { status });
+    return new GitHubSourceError(
+      "invalid",
+      write
+        ? `GitHub 拒绝了提交（422）：${ghMessage || "请检查分支是否已存在、内容是否冲突，以及凭据是否有写权限。"}`
+        : "GitHub 拒绝了请求（422）：请检查分支或 tag 是否存在。",
+      { status }
+    );
   }
   if (status >= 500) {
     return new GitHubSourceError("server", `GitHub 服务暂时不可用（HTTP ${status}），请稍后重试。`, { status });

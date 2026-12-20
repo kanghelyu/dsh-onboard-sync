@@ -2,16 +2,18 @@
 
 ## 一句话
 
-**一个 Host 状态机，三种出口（system prompt / tools / RPC），一个只读的 GitHub 真相源，一块原生可视化工作台。**
+**一个 Host 状态机，三种出口（system prompt / tools / RPC），一条受 PR 约束的写回路径，一块原生可视化工作台。**
 
 ## 模块图
 
 ```text
 GitHub (private repo)
-   │  GitHubClient.fetchSnapshot({ repository, etag })
-   │  GET /git/trees/{ref}?recursive=1 + blobs + manifest
+   │ 读：GitHubClient.fetchSnapshot({ repository, etag })
+   │     GET /git/trees/{ref}?recursive=1 + blobs + manifest
+   │ 写：GitHubClient.proposeChange(...)（仅创作工坊提交时）
+   │     默认分支 head → 新分支 → 提交文件 → 创建 Pull Request
    ▼
-core.js ── 解析 frontmatter、manifest、优先级、预算、检索、匹配、diff
+core.js + authoring.js ── 解析/校验/优先级/预算/检索/匹配/diff/作者域纯函数
    │
    ▼
 OnboardHost (onboard.js) ── 唯一状态所有者
@@ -19,10 +21,12 @@ OnboardHost (onboard.js) ── 唯一状态所有者
    ├─ 定时器       15s–24h、暂停、退避、去重、ETag
    ├─ systemPrompt.section({ name: "onboard-sync:standards", order: 610, ... })
    ├─ 工具          onboard_list / onboard_get / onboard_search / onboard_sync
-   └─ RPC           onsync.status / refresh / saveSettings / setStandard / resetOverrides / preview
+   ├─ RPC           同步与调音：status / refresh / saveSettings / setStandard / resetOverrides / preview
+   │                作者域：validateDraft / saveDraft / deleteDraft / submitDraft / refreshProposal
+   └─ GitHubClient  读快照（ETag） + 提 PR（Git Data API）
    │
    ▼
-client (React 18) ── 6 个视图 + 命令面板 + 详情抽屉 + Toast
+client (React 19 / DSH slots) ── 7 个视图 + 命令面板 + 详情抽屉 + Toast
 ```
 
 ## 文件职责
@@ -30,11 +34,14 @@ client (React 18) ── 6 个视图 + 命令面板 + 详情抽屉 + Toast
 | 文件 | 职责 | 不做什么 |
 | --- | --- | --- |
 | `src/host/core.js` | 纯函数：frontmatter、manifest、校验、生效方式、glob 匹配、提示渲染、检索、diff、默认设置与限制 | 不做 I/O，不访问网络 |
-| `src/host/github.js` | 令牌解析（环境变量 → `gh auth token`）、GitHub Trees/Blobs 拉取、ETag/304、错误归一化、大小上限 | 不写缓存，不决定重试节奏 |
+| `src/host/authoring.js` | 作者域纯函数：草稿净化与合并、Markdown 序列化、目标路径决策、字段校验、显式 manifest 登记、PR 元数据归一化 | 不做 I/O，不直接访问 GitHub |
+| `src/host/github.js` | 令牌解析（环境变量 → `gh auth token`）、GitHub Trees/Blobs 拉取、ETag/304、错误归一化、大小上限；`proposeChange` 建分支 / 提交 / 开 PR，`fetchPullRequest` 查状态 | 不写缓存，不决定重试节奏，不直写默认分支 |
 | `src/host/store.js` | `state.json` 原子写、读取容错与损坏备份、`seed/` 载入 | 不理解业务字段 |
-| `src/host/onboard.js` | 状态机、调度、设置/覆盖、提示绑定、工具处理、活动时间线 | 不直接渲染 UI |
-| `src/host/index.js` | DSH 入口：装配、注册工具、Typert RPC、响应式绑定 `systemPrompt` | 不含业务算法 |
-| `src/client/*` | React 工作台；所有写操作都经 RPC 回到 Host | 不直接访问文件系统或 GitHub |
+| `src/host/onboard.js` | 状态机、调度、设置/覆盖、草稿与提交编排（服务端重校验、并发保护、提案状态）、提示绑定、工具处理、活动时间线 | 不直接渲染 UI |
+| `src/host/index.js` | DSH 入口：装配、注册工具、Typert RPC（含 5 个作者域方法）、响应式绑定 `systemPrompt` | 不含业务算法 |
+| `src/shared/remote-errors.js` | RPC 错误契约：构造带业务 `code` 的 `RemoteError`（用于 `draft-conflict` 等），与宿主错误类型对齐 | 不存放业务校验逻辑 |
+| `src/client/modal.js` | 可复用的模态焦点 hook `useModalFocus`：Esc / Tab 循环 / 背景 inert / 焦点归还（含等待 inert 解除的 `restoreWhenReady`） | 不渲染具体 UI |
+| `src/client/*` | React 工作台（7 个视图、命令面板、抽屉、Toast、创作工坊 Portal 模态）；所有写操作都经 RPC 回到 Host | 不直接访问文件系统或 GitHub |
 | `scripts/build.mjs` | 构建 `lib/index.js` 与 `lib/client.js`；存在同级标准仓库时同步 `seed/` | 不产生网络请求 |
 
 ## 单一事实来源
@@ -43,6 +50,7 @@ client (React 18) ── 6 个视图 + 命令面板 + 详情抽屉 + Toast
 2. **本地快照**：`OnboardHost.cache` 是运行期快照；`getStatus()`、`preview()`、四个工具、system prompt 都只读它。
 3. **本地个性化**：`settings.overrides` 覆盖单条标准的 `enabled` / `activation`；远端更新不会清掉本地覆盖。
 4. **UI 预览**：`preview(cwd)` 调用与 system prompt 相同的 `renderResidentPrompt` / `renderContextualPrompt`；注入实验室的文本与真实注入共用同一段代码，不是第二套文案。
+5. **本地创作**：草稿（`drafts`）与提交凭据（`proposal`）只存在于本机状态，按仓库隔离；草稿不是标准，不会进入快照、提示词或工具。只有 PR 合并后，下一次同步才会把它变成新的真相。
 
 ## 同步状态机
 
@@ -59,6 +67,36 @@ idle ──startup/manual/auto──▶ syncing ──ok──▶ ok
 - 失败退避：`min(10min, interval × 2^(failures-1))`，且不低于当前间隔；带 `Retry-After` 时按服务端要求延长。
 - 304 不重下文件；200 时比较 `id + content hash` 产生 `added/updated/removed`；首次从 seed 切到真实仓库记为 baseline。
 
+## 写回路径（v5）
+
+```text
+模板 / 修订此规范
+      ▼
+草稿（本机 state.json，最多 20 篇 / 仓库）
+      │  validateDraft：字段、id、目标路径、重复内容；
+      │  always 草稿用真实渲染器模拟常驻预算（放不进 / 挤出已有规则 → 阻断）
+      ▼
+submitDraft（Host 重新校验，不信任客户端）
+      ├─ 新标准：写入 standards/<id>.md
+      ├─ 显式 manifest：幂等登记到 .onboard-sync.json（自动扫描模式不改）
+      └─ 修订：写回快照中的 sourcePath（可原地重命名 id）
+      ▼
+GitHub：默认分支 head → onboard/<id>-<时间> 分支 → 提交 → Pull Request
+      │ 失败：清理临时分支，草稿与 proposal 不伪报成功
+      ▼
+开放 / 已合并 / 已关闭（手动刷新状态）
+      │ 合并
+      ▼
+下一次同步 → 新快照 → 提示词 / 工具 / UI 自动一致
+```
+
+- 目标路径由 `resolveDraftTarget` 决定：没有 `sourcePath` 的新 id 只能是 `standards/<id>.md`；已有 id 只能写它当前所在的 `sourcePath`；`sourcePath` 必须出现在当前快照里，否则拒绝。
+- `validateDraft` 的错误会阻断提交（空 id/title/rule、非法或保留 id、`matching` 缺工作区、id 被占用、草稿源已消失、内容与线上完全一致、序列化后 schema 失败、`always` 规则放不进常驻预算或会挤出已有规则）；其余是提醒，不阻断。保留 id 包括插件工具/提示词 id（`onboard`、`onboard-sync`、`team-onboarding`）、`readme`（自动扫描会排除它）与 Windows 保留设备名（`con`、`prn`、`aux`、`nul`、`com1`–`com9`、`lpt1`–`lpt9`）；`index` 不在保留名单（两种发现模式都无害，保留开发自由）。
+- **常驻预算预检**只对 `activation === "always"` 运行：`validateDraftContent` 取当前真实快照与设置，删掉本地对该 id 的覆盖（作者意图优先），调用与 system prompt 相同的 `renderResidentPrompt` 分别渲染「基线」与「插入候选」两次，比较 `included` / `chars` / `maxChars`，返回 `{ baselineChars, baselineIncluded, baselineOmitted, chars, included, omitted, selfIncluded, evicted, added }`；`selfIncluded === false` 或 `evicted.length > 0` 都是阻塞错误。`matching` / `manual` 不占常驻预算，`budget` 为 `null`，UI 明确说明不会做预算模拟。
+- **乐观并发**：每篇草稿有 `updatedAt` 版本（同毫秒内更新通过 `nextRevisionTime` 严格递增）；客户端保存 / 删除 / 提交都带 `baseUpdatedAt`，Host 用 `assertDraftRevision` 对比，过期时抛 `RemoteError`（code `draft-conflict`）。DSH RPC 会保留 `RemoteError.code`，客户端据此显示冲突横幅并允许「载入最新版本」；保存失败不会覆盖另一窗口的较新版本。
+- 只走 GitHub Git Data API，不调用本地 git，不占用用户工作区；令牌仍是可选环境变量或 `gh auth token`。
+- 默认分支始终只读；写权限只在点击「创建 Pull Request」时使用，失败不留下半截分支（清理失败会在错误中说明）。
+
 ## 注入分层与预算
 
 `renderResidentPrompt(cache, settings)`：
@@ -66,7 +104,7 @@ idle ──startup/manual/auto──▶ syncing ──ok──▶ ok
 - 仅取 `enabled && effectiveActivation === "always"` 的标准；
 - 按 `priority`（core → recommended → optional）与原始顺序稳定排序；
 - 每条压成「标题 + 一句 rule + 标签 + 来源 id」，不包含正文、检查项、摘要；
-- 超出 `injection.maxChars` 时从 optional 开始丢弃，再 recommended，最后 core；输出保持预算内并给出省略提示与 `onboard_get` / `onboard_search` 入口。
+- 装入顺序固定为 core → recommended → optional，遇到第一条放不下的就停止，避免低优先级的小条目挤掉高优先级的大条目；预算极紧时至少保留第一条最高优先级规则并明确标注截断，省略项以 `+N more via onboard_list.` 收尾。
 
 `renderContextualPrompt(cache, settings, cwd)`：
 
@@ -74,7 +112,7 @@ idle ──startup/manual/auto──▶ syncing ──ok──▶ ok
 - 预算 `injection.contextualMaxChars`，同样按优先级取舍；
 - 无命中或空工作目录时不产生任何文本（不占 token）。
 
-`injection.enabled === false` 时两个渲染器都返回空文本；工具仍可读缓存。system prompt section 使用动态 `text(context)` 回调读取 `context.session.header.cwd`，因此同一进程内不同会话、不同工作区各自获得自己的场景层，无需复制 section。
+`injection.enabled === false` 时两个渲染器都返回空文本；工具仍可读缓存。system prompt section 使用动态 `text(context)` 回调读取 `context.session.header.cwd`，因此同一进程内不同会话、不同工作区各自获得自己的场景层，无需复制 section。创作工坊的常驻预算预检调用同一组 `renderResidentPrompt`，不维护第二套字符估算公式。
 
 ### 为什么不会成为「屎山提示词」
 
@@ -90,26 +128,28 @@ idle ──startup/manual/auto──▶ syncing ──ok──▶ ok
 `dataDir`（默认 `~/.dsh/onboard-sync`）：
 
 ```text
-state.json       settings + cache + activity + meta（原子写；损坏时备份为 state.corrupt-*.json）
+state.json       settings + cache + activity + meta + drafts + proposals
+                 （原子写；损坏时备份为 state.corrupt-*.json）
 ```
 
-`seed` 来自安装包自带 `seed/`；首次离线/远端不可用时可立即展示 9 条种子标准，并在状态中标记 `source: "seed"`。
+`seed` 来自安装包自带 `seed/`（随标准仓库同步，当前 11 条）；首次离线/远端不可用时可立即展示种子标准，并在状态中标记 `source: "seed"`。草稿以及已提交 PR 的 `proposal` 元数据保存在同一状态文件，按 `repositoryKey` 隔离；不保存令牌，也不保存 GitHub 响应中的敏感头。
 
 ## 客户端
 
 - 入口 `src/client/entry.jsx` 通过 DSH slots 注册会话级标签页；在 viewArea 之上做一次最小高度适配（`flex:1 1 0; height:100%; min-height:0`），卸载时恢复，避免 DSH 外层布局变化导致滚动裁切。布局以 `.ob-root` 为 **inline-size 容器**，所有响应式规则使用 `@container ob (...)`，不依赖浏览器视口宽度，因此嵌入 DSH 侧栏旁时仍按实际可用宽度排版。
-- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、状态轮询（页面可见时每 3s 读一次 `status` 对齐倒计时；GitHub 轮询完全由 Host 调度器负责，客户端只负责显示与手动触发）、命令面板、规范抽屉、Toast 与主题探测。应用通过 `ResizeObserver` 观察根节点宽度：`<=900px` 进入紧凑导航，`hasData` 变化时重新观察。
-- 导航抽屉、规范抽屉、命令面板可以叠层，统一登记在 **modal 栈**：只有最上层响应 Esc / Tab，Tab 在层内循环；打开期间背景 `inert`（布尔值 / `undefined` —— React 19 不再把空字符串当作 `inert` 真值），关闭后焦点归还到仍然可见的触发按钮。
+- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、状态轮询（页面可见时每 3s 读一次 `status` 对齐倒计时；GitHub 轮询完全由 Host 调度器负责，客户端只负责显示与手动触发）、命令面板（含「写一条新标准」动作）、规范抽屉、Toast 与主题探测。应用通过 `ResizeObserver` 观察根节点宽度：`<=900px` 进入紧凑导航，`hasData` 变化时重新观察。
+- 导航抽屉、规范抽屉、命令面板与创作工坊的删除确认 / PR 表单可以叠层，统一登记在 **modal 栈**：只有最上层响应 Esc / Tab，Tab 在层内循环；打开期间背景 `inert`（布尔值 / `undefined` —— React 19 不再把空字符串当作 `inert` 真值），关闭后焦点归还到仍然可见的触发按钮。创作工坊的两个对话框经 `createPortal` 渲染到 `.ob-root` 顶层（不在会被 `inert` 的 `.ob-shell` 内），共享 `src/client/modal.js` 的 `useModalFocus`；焦点归还等待关闭中的子树解除 `inert` 后重试（`restoreWhenReady`），PR 对话框通过 `returnFocusRef` 记住提交按钮，即使它在准备提交时被暂时禁用也能准确归还。正文 Markdown 编辑器有显式 `:focus-visible` 环。
 - 复制按钮调用异步剪贴板并检查 Promise；失败时保留原文、Toast 提示「复制失败」，不会把按钮改成「已复制」。亮色/暗色跟随 DSH 的 `data-theme` / `prefers-color-scheme`，通过 `--ob-*` 令牌与 DSH `--dsw-*` 变量对齐。
-- 视图均为无状态展示组件；所有写操作（暂停、预算、覆盖、切换仓库）经 RPC 落到 Host 后重新读取 `status`。Host 返回新对象后，状态较旧的子视图通过 `key={u}` 重挂，避免尺寸/局部状态残留。
-- 样式分 7 个模块（`styles-core` 令牌与布局、`styles-overview`、`styles-standards`、`styles-flow`、`styles-settings`、`styles-overlays` 与聚合入口 `styles.js`），全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持容器查询（约 1180 / 960 / 900 / 720 等宽度带）、明暗主题与 `prefers-reduced-motion`。
+- 视图主体为展示组件；所有写操作（暂停、预算、覆盖、切换仓库、草稿保存/删除、提交与刷新 PR）经 RPC 落到 Host 后重新读取 `status`。Host 返回新对象后，状态较旧的子视图通过 `key={u}` 重挂，避免尺寸/局部状态残留。创作工坊的本地表单态专门处理脏状态、跨视图修订跳转与离开确认。
+- 样式分 7 个模块（`styles-core` 令牌与布局、`styles-overview`、`styles-standards`、`styles-flow`、`styles-settings`、`styles-overlays`、`styles-authoring`，由聚合入口 `styles.js` 引入），全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持容器查询（1180 / 1080 / 900 / 760 / 640 / 400 等宽度带）、明暗主题与 `prefers-reduced-motion`。
 
 ## 扩展点
 
 - **新增标准**：只改团队仓库 `standards/` + manifest，无需发版。
+- **在客户端新增标准**：创作工坊的模板与校验错误是纯数据/纯函数；模板列表在 `src/client/views/authoring.jsx`，校验规则集中在 `src/host/authoring.js`，两边无需各写一套真相。
 - **切换团队/分支**：设置页切换 owner/repo/ref；缓存重置后立即拉取新源，失败时回退到该源 seed（如有）。
 - **自定义呈现**：`core.js` 的渲染函数是纯函数，可单测与替换；UI 只消费 `status` 结构。
-- **后续路线**：贡献工作台（在线校验/草稿/PR）、弃用生命周期、`onboard_*` 多仓订阅、导入导出与统计，见 `CHANGELOG.md` 与 `docs/iterations/`。
+- **后续路线**：评审/发布协作、上下文编译器、诊断与时间机器、团队洞察与多仓订阅，见 `CHANGELOG.md` 与 `docs/iterations/`（v6–v10）。
 
 ## 不变量（测试守护）
 
@@ -123,3 +163,8 @@ state.json       settings + cache + activity + meta（原子写；损坏时备�
 8. 客户端不得再用视口 `@media (max-width)` 决定布局；响应式只服从 `.ob-root` 容器宽度，`app.jsx` 的 900px 断点与 CSS 的 `@container ob (max-width: 900px)` 必须一致（`client-smoke` 守护）。
 9. 任一时刻只有 modal 栈顶拥有 Esc / Tab；背景 `inert` 使用布尔/undefined 表达（React 19 契约），关闭后焦点必须回到可见的打开者（端到端脚本守护）。
 10. 复制失败不得改变按钮为成功态；命令面板与抽屉叠层时 Esc 只关闭最上层（端到端脚本守护）。
+11. 草稿不是标准：不进入 `cache`、提示词或工具结果；目标路径只能来自当前快照或 `standards/<合法 id>.md`；Host 重校验与客户端校验使用同一组纯函数（单测守护）。
+12. 写回只发生在 PR 分支上：不直写默认分支；显式 manifest 登记幂等、自动扫描模式不修改 manifest；PR 创建失败不留未清理分支（单测与真实 PR 流程守护）。
+13. `always` 草稿通过校验 ⇔ 用真实渲染器插入后 `selfIncluded === true` 且不挤出任何已有常驻规则；`matching` / `manual` 不伪造预算结论（单测、smoke 与真实浏览器 E2E 守护）。
+14. 草稿保存 / 删除 / 提交都携带 `baseUpdatedAt`；过期写入被 `draft-conflict` 拒绝且不覆盖较新版本；DSH `RemoteError` 的 code 能穿过 RPC 抵达客户端（单测 + 双页面真实 E2E 守护）。
+15. `readme` 与 Windows 保留设备名（以及插件 id）不能作为规范 id；`index` 允许；创作工坊对话框必须经 Portal 成为真正的 `aria-modal`，背景 `inert`，Tab 循环且 Esc 关闭、焦点归还（单测、smoke、E2E 守护）。

@@ -95,6 +95,7 @@ export const overlays = String.raw`
    TOASTS
    ============================================================ */
 .ob-toasts{position:absolute;right:16px;bottom:16px;z-index:160;display:flex;flex-direction:column;gap:7px;align-items:flex-end;pointer-events:none;max-width:min(380px,calc(100% - 24px))}
+.ob-toasts[hidden]{display:none}
 .ob-toast{pointer-events:auto;display:flex;align-items:flex-start;gap:8px;width:100%;padding:10px 10px 10px 11px;border-radius:12px;border:1px solid var(--ob-border-2);background:var(--ob-panel-solid);box-shadow:0 22px 50px -18px rgba(0,0,0,.82),inset 0 1px 0 var(--ob-sheen);animation:ob-toast-in .28s cubic-bezier(.2,.85,.3,1) both}
 .ob-toast--success{border-color:color-mix(in srgb,var(--ob-mint) 34%,var(--ob-border-2))}
 .ob-toast--error{border-color:color-mix(in srgb,var(--ob-rose) 40%,var(--ob-border-2))}
