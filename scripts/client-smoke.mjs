@@ -220,6 +220,19 @@ assert.equal(appended.changed, true, "explicit manifest gets the new standard ap
 assert.deepEqual(JSON.parse(appended.content).standards, ["standards/a.md", "standards/new-one.md"]);
 assert.deepEqual(appendManifestPath(appended.content, "standards/new-one.md"), { content: appended.content, changed: false }, "manifest registration is idempotent");
 
+// 5d) v6 bridge contracts: host-owned DSF writes are only enabled after the
+// current-session probe says DSF is ready; preview/export must stay independent.
+const bridgeSource = readFileSync(path.join(root, "src", "client", "views", "bridge.jsx"), "utf8");
+assert.match(bridgeSource, /const dsfReady = dsf\.status === "ready";/, "bridge derives a single DSF-ready flag from the session probe");
+assert.match(bridgeSource, /const canImport = [^;]*&& dsfReady;/, "import is gated on the DSF-ready flag, not just a session id");
+assert.match(bridgeSource, /disabled=\{activating \|\| !dsfReady\}/, "reactivation is gated on the DSF-ready flag");
+assert.match(bridgeSource, /dsfUnavailable[\s\S]{0,220}导入已禁用/, "unavailable hint explains that import is disabled and offers JSON export");
+assert.match(bridgeSource, /const downloadJson = \(\) =>/, "portable JSON export remains a local browser action");
+assert.match(bridgeSource, /flow\.workflowContent/, "workflow preview reads the generated WORKFLOW.md content");
+assert.match(bridgeSource, /dflow\/allFlows/, "bridge probes the current session through the DeepSeek Flow service");
+assert.match(bridgeSource, /dflow\/put/, "bridge writes through DeepSeek Flow's own put RPC");
+assert.match(bridgeSource, /dflow\/activate/, "bridge activates the imported flow through DeepSeek Flow");
+
 // 6) Literal class audit: every ob-* class emitted by JSX/JS should exist in CSS.
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -245,7 +258,8 @@ const nonClassIds = new Set([
   "ob-draft-id", "ob-draft-id-help", "ob-draft-title", "ob-draft-summary", "ob-draft-category",
   "ob-category-options", "ob-draft-owner", "ob-draft-version", "ob-draft-tags", "ob-draft-rule",
   "ob-draft-workspaces", "ob-draft-body", "ob-activation-label", "ob-priority-label",
-  "ob-pr-title", "ob-pr-desc" // authoring form ids / label targets
+  "ob-pr-title", "ob-pr-desc", // authoring form ids / label targets
+  "ob-bridge-arrow", "ob-bridge-config-title", "ob-bridge-preview-title" // bridge SVG marker id / heading ids
 ]);
 for (const file of sources) {
   const text = readFileSync(file, "utf8");

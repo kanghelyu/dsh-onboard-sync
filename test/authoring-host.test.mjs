@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildSnapshotFromFiles, renderResidentPrompt, repositoryKey } from "../src/host/core.js";
 import { GitHubSourceError } from "../src/host/github.js";
-import { OnboardHost } from "../src/host/onboard.js";
+import { OnboardHost, PLUGIN_VERSION } from "../src/host/onboard.js";
 import { DRAFT_CONFLICT_REMOTE_CODE } from "../src/shared/remote-errors.js";
 
 const repoA = { owner: "acme", repo: "alpha", ref: "main" };
@@ -161,7 +161,7 @@ async function setupState({ snapshot, explicit = true } = {}) {
 test("drafts are created, updated, validated, isolated per repository and deleted", async () => {
   const { host, store, state } = await setupState();
   const before = host.getStatus();
-  assert.equal(before.version, "5.0.0");
+  assert.equal(before.version, PLUGIN_VERSION);
   assert.equal(before.drafts.length, 0);
 
   const created = await host.saveDraft({ draft: draft() });

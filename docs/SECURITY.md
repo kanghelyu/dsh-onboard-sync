@@ -67,6 +67,17 @@ YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 fr
 - **不越权合并**：插件没有合并、关闭、批准 PR、修改分支保护的 API 调用；PR 的评审、CI 与合并全部留在 GitHub 治理流程里。同步只读默认分支的合并结果。
 - **状态刷新**：`refreshProposal` 只读 PR 状态（open/merged/closed），不修改草稿内容；PR 关闭后草稿仍可继续修改并重新提交。
 
+## 流程桥（v6）
+
+- **最小信任扩展**：流程桥不引入新的网络、凭据或文件写入面。编译在 Host 的 `flow-bridge.js` 纯函数中完成；预览 / 导出 / 复制只经只读 RPC `onsync/bridgePreview`，**不写 `state.json`、不调用 DSF**。用户显式点击「导入并激活」后，由客户端直接调用 DeepSeek Flow 插件自己的 `dflow/allFlows`、`dflow/put`、`dflow/activate`；DSF 按自己的权限模型把流程写入当前会话的 DSF 存储。本插件不直接读写 `~/.dsh/deepseek-flow/`，也不绕过 DSF 的校验与修订检查。
+- **只编译选中标准**：`standardIds` 只能来自当前 Host 快照；一次 1–6 条，未知 id、重复 id、非数组一律拒绝；`mode` 只接受 `loop` / `linear`，`maxIterations` 只接受 1–5 的整数，其余在 Host 端报 `bridge-*` 错误。不接收客户端传入的任意 flow JSON 或自定义提示词。
+- **提示词注入面受控**：步骤提示词只嵌入单行短 rule（≤240 字符）与最多 4 个检查点（每个 ≤90 字符，截断并标注）；正文、示例与长表格不进提示词，需要时由 Agent 调 `onboard_get`。规则块上限 2400 字符、步骤提示词总计 ≤4200 字符，超限返回错误而非静默截断规则；固定职责模板包裹用户数据。`flow id` 由确定性哈希生成，不接受客户端指定任意文件名或路径。
+- **条件门用数据求值**：`verify` 提示词要求最终只输出一行 JSON 布尔值；`gate` 的 `ifElse` / `truthy` 是结构化数据，提示词中不写自然语言判据。真正的分支选择由 DSF 的 `flow_evaluate`（底层求值器 `evaluateFlowLogic`）按 `values.verify` 求值；模型输出 `true/false` 以外的内容不会被框架当成布尔值。
+- **导入作用域**：写入 / 激活仅限当前 DSH 客户端会话（`sessionId` 由 DSH 会话视图注入，不接受 URL 参数或任意会话 id）；同一会话中相同 `flow id` 原地更新并递增 revision。DSF 流程会出现在 Flow Studio 并可能被用户 / Agent 运行，但**流程桥本身不自动运行、不自动激活其他会话、不自动提交代码**。取消 / 撤销在 DeepSeek Flow 自己的 Studio 或存储中完成。
+- **导入失败语义**：`allFlows` 失败时禁用导入并显示原因；`put` 失败不调用 `activate`；`put` 成功但 `activate` 失败时如实显示「已保存到会话，尚未激活」，并允许「重新激活」；客户端不伪报完成。无 `sessionId`、当前 profile 未安装 `deepseek-flow`、`dflow` 方法不可用时，降级为预览 / 导出 / 复制。
+- **导出清洁**：下载的 JSON 只含工作流本身（`id/version/name/description/language/workflowDoc/workflowContent/nodes/edges/inputs/outputs`，以及导入时附加的会话内 `revision`），不含 `sessionId`、本机 `docRoot`、路径、仓库 token、缓存或活动记录；`revision` 仅在当前会话已有对应流程时写回。
+- **真实宿主验证**：在 `onboard-verify` profile 中同时装载真实 `deepseek-flow` 插件，E2E 走真实 `dflow/put` + `dflow/activate`，随后在 Flow Studio 标签页确认 6 节点画布与活动流程；再从真实 DSF 会话存储读回已导入流程，用与 `flow_evaluate` 相同的求值器（`evaluateFlowLogic`）验证 `verify:true → output`、`verify:false → fix`。脚本没有经模型工具通道直接调用 `flow_evaluate`，这点在验收文档中如实标注；不是 mock。
+
 ## 失败与降级
 
 - 网络、认证、限流、5xx、畸形内容：保留上一版缓存（或 seed），状态变为 `error`，记录脱敏后的错误与 `keptCache`。
@@ -90,3 +101,4 @@ YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 fr
 - 创作工坊的写回以当前登录者的 GitHub 身份进行：谁持有写权限，谁就能开分支与 PR；插件不提供匿名或机器人账号，也不替代 GitHub 的权限模型。PR 未合并前不会影响任何人的标准库；合并权限完全由 GitHub 决定。
 - 「提 PR」是显式用户动作（表单确认），不是自动发布；插件不会自动合并、自动关闭 PR 或自动改写默认分支。若未来加入更强的发布/审批能力，需单独威胁建模并升级评审门禁。
 - 草稿与提案元数据保存在本机 `state.json` 中；共享电脑上的其他本机用户可能读到草稿与 PR 标题，但读不到令牌。需要隔离时请使用独立的 DSH profile / 系统账户。
+- 流程桥导入的流程保存在 DeepSeek Flow 的当前会话存储中，不随 `onboard-verify` 回滚或卸载本插件自动删除；它包含所选标准的短规则与检查点（不含正文）。同一台机器的其他本机用户若可读该 DSH profile 的存储，也可能读到这些流程内容。DSF 自身的权限、模型凭据与执行行为不在本插件信任边界内。

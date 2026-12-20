@@ -3,7 +3,7 @@
 > 把团队开发流程与踩坑守则写进同一个 GitHub 仓库，让它们自动变成 DSH 里「正在生效」的上下文。  
 > **常驻只留一句，细节按需展开。**
 
-同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台，开发者可以在里面把实践经验写成规范，校验后直接提 PR 回团队仓库。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
+同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台，开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
 
 | 生效方式 | 进入哪里 | 适合什么 |
 | --- | --- | --- |
@@ -31,28 +31,29 @@
 | **标准流** | 按 `always → matching → manual` 浏览规则，检查每条标准如何被渲染、预算占用与工具入口 |
 | **同步动态** | 每次启动、手动、自动刷新以及新增 / 更新 / 移除的记录；失败时保留上一版缓存并明确标注 |
 | **创作工坊** | 从模板写新标准或修订现有标准：实时 Markdown 预览、字段级校验、本地草稿持久化、复核后创建分支与 Pull Request、追踪开放 / 合并 / 关闭状态 |
+| **流程桥** | 选 1–6 条标准与检查项，预览 DeepSeek Flow 的拓扑 / 步骤提示词 / WORKFLOW.md 与预算；复制或下载合法 flow JSON；在 DeepSeek Flow 在场时导入当前会话、激活并跳到真实 Flow Studio（v6） |
 | **设置** | 切换数据源仓库与分支、调整刷新间隔（15 秒–24 小时 / 手输秒数）、暂停轮询、修改注入预算、查看 Agent 工具带、隐私与数据目录 |
 
-全局还提供：`Ctrl / ⌘ + K` 命令面板、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。七个视图共用同一套 Host 状态，写作、同步与注入看到的永远是同一份真相。
+全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。八个视图共用同一套 Host 状态，写作、同步与注入看到的永远是同一份真相。
 
 ---
 
 ## 界面预览
 
-![总览：团队共识，无声抵达](docs/screenshots/v5/1440-overview.png)
+![总览：团队共识，无声抵达](docs/screenshots/v6/1440-overview.png)
 
-![创作工坊：把一次踩坑写成可评审的团队标准](docs/screenshots/v5/authoring-valid-1440.png)
+![流程桥：把团队标准编译成可执行的 DeepSeek Flow 工作流](docs/screenshots/v6/bridge-1440-top.png)
 
 <table>
 <tr>
-<td><img src="docs/screenshots/v5/authoring-valid-inspector-1440.png" width="420" alt="创作工坊：发布体检与常驻预算模拟"></td>
-<td><img src="docs/screenshots/v5/authoring-preview-390.png" width="230" alt="390px 标准预览"></td>
-<td><img src="docs/screenshots/v5/390-overview.png" width="230" alt="390px 总览"></td>
+<td><img src="docs/screenshots/v6/bridge-1440-preview.png" width="420" alt="流程桥：步骤提示词、条件门与预算"></td>
+<td><img src="docs/screenshots/v6/bridge-1440-dsf-studio.png" width="420" alt="真实 DeepSeek Flow Studio：已导入的 6 节点工作流"></td>
+<td><img src="docs/screenshots/v6/bridge-390-steps.png" width="230" alt="390px 流程桥步骤"></td>
 </tr>
-<tr><td align="center">发布体检 · 常驻预算模拟 · 目标文件</td><td align="center">390px 预览</td><td align="center">390px 总览</td></tr>
+<tr><td align="center">流程桥 · 步骤提示词 / 条件门 / 预算</td><td align="center">真实 DSF Studio · 导入并激活</td><td align="center">390px 流程桥</td></tr>
 </table>
 
-更多 7 个视图 × 桌面 / 平板 / 手机截图、真实 PR 流程与交互状态见 [docs/screenshots/README.md](docs/screenshots/README.md)。
+更多 8 个视图 × 桌面 / 平板 / 手机截图、真实 DSF 导入、真实 PR 流程与交互状态见 [docs/screenshots/README.md](docs/screenshots/README.md)。
 
 ---
 
@@ -69,16 +70,20 @@
   │                     │                                              │
   │       ┌─────────────┼─────────────────┬──────────────────┐         │
   │       ▼               ▼                 ▼                  ▼         │
-  │  systemPrompt      onboard_* 工具    onsync RPC       定时调度器     │
-   │  section 610       list/get/         → 客户端 UI      15s–24h       │
-   │  always + matching search/sync        创作工坊 ⇄ PR    可暂停 / 手动 │
+   │  systemPrompt      onboard_* 工具    onsync RPC       定时调度器     │
+    │  section 610       list/get/         → 客户端 UI      15s–24h       │
+    │  always + matching search/sync        创作工坊 ⇄ PR    可暂停 / 手动 │
+    │                                        流程桥（纯编译）              │
   └───────────────────────────────────────────────────────────────────┘
               │
               ▼
-  客户端「同频 Onboard」原生工作台（React，运行于 DSH 宿主）
+  客户端「同频 Onboard」原生工作台（React，运行于 DSH 宿主；8 个视图）
+              │ 用户显式点击「导入并激活」
+              ▼
+  DeepSeek Flow 插件自己的 dflow RPC → 当前会话的 Flow Studio
 ```
 
-一个关键设计：**客户端 UI、四个工具和 system prompt 段读取同一个 `OnboardHost` 状态**。你在注入实验室看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停，下一次组装立即生效。创作工坊的写路径故意只走 **分支 → 提交 → Pull Request**：默认分支永远不由插件直接写入，合并后下一次同步自然把新标准带进上下文。
+一个关键设计：**客户端 UI、四个工具、system prompt 段与流程桥读取同一个 `OnboardHost` 状态**。你在注入实验室看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停，下一次组装立即生效。创作工坊的写路径故意只走 **分支 → 提交 → Pull Request**：默认分支永远不由插件直接写入，合并后下一次同步自然把新标准带进上下文。流程桥把选中标准的**短规则与有限检查点**编译成 DeepSeek Flow 的合法工作流；预览不产生副作用，写 DSF 会话只发生在你点击「导入并激活」之后，且由 DeepSeek Flow 插件按自己的权限模型执行。
 
 更细的模块边界与不变量见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
@@ -86,7 +91,7 @@
 
 ## 安装
 
-要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。
+要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 7 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
 
 ### 方式 A：DSH 插件面板（推荐）
 
@@ -106,7 +111,8 @@
       "bundles": [
         "@deepseek-ai/dsh-base",
         "@deepseek-ai/dsh-web-app",
-        "dsh-onboard-sync"
+        "dsh-onboard-sync",
+        "deepseek-flow"
       ]
     }
   }
@@ -115,7 +121,7 @@
 
 然后重启该 profile 的 DSH 进程。`cordis.patch.yml` 会自动把插件插入，并把数据目录设为 `dshHomePath('onboard-sync')`。
 
-> 测试验证使用独立 profile `onboard-verify`，不会污染桌面 profile 的状态；两个 profile 共用同一份插件代码。
+> `deepseek-flow` 仅在需要使用流程桥时加入；本机验收 profile `onboard-verify` 已同时装载两者。测试验证使用独立 profile，不会污染桌面 profile 的状态；各 profile 共用同一份插件代码。
 
 ### 首次启动与 GitHub 访问
 
@@ -216,6 +222,41 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 
 ---
 
+## 把标准变成可执行流程（流程桥 v6）
+
+规范不该只被「读到」。**同频 Onboard → 流程桥**把选中的 1–6 条团队标准与检查点编译成一份合法的 DeepSeek Flow 工作流，让同一份团队标准既是上下文，也是可执行的审核步骤。它不是另写一套巨型提示词：每个步骤只带**短规则 + 最多 4 个关键检查点**，完整正文仍然由 Agent 在需要时用 `onboard_get` 按需读取。
+
+### 两种模式
+
+| 模式 | 拓扑 | 适合什么 |
+| --- | --- | --- |
+| **门禁闭环（loop，默认）** | `输入 → 执行 → 复核 → 条件门 → 通过则交付 / 不通过则修正 → 回到复核`（反馈环 1–5 轮，默认 3） | 发布前检查、代码审查、交付门禁：复核不通过就修，修完再复核，直到通过或轮次用尽 |
+| **直通执行（linear）** | `输入 → 执行 → 交付`，仅 3 个节点，无门禁与反馈环 | 轻量 SOP、上手说明：不需要反复自检，一条路执行完 |
+
+### 怎么用
+
+1. 打开任意会话的 **同频 Onboard → 流程桥**。左侧勾选要编入流程的标准（默认优先常驻的 core 规则，最多 6 条）；每条标准取它的短 `rule` 与最多 4 个检查点（单个检查点最多 90 字符，超出会被截断并提示）。
+2. 选择模式与（闭环模式下的）最多复核轮次。右侧实时显示：**拓扑图、步骤提示词、WORKFLOW.md、预算水位、字符数、提示词的整体摘要**。工具栏可一键**复制 JSON** 或**下载 JSON**（文件名 `<flow-id>.json`，如 `onboard-5ca5eea2.json`）；下载的 JSON 不含本机路径、会话 id、revision 或 token，可直接在 DeepSeek Flow 中导入。
+3. 若当前 profile 同时装载了 `deepseek-flow`，点 **导入并激活**：流程桥先调用 DSF 的 `dflow/allFlows` 读取当前会话已有流程；若已有同 id 流程则带着它的最新 `revision` 调用 `dflow/put` 原地更新，否则新建；随后调用 `dflow/activate` 激活。成功后回执显示流程 id，并提示点会话顶部的 **DeepSeek Flow** 标签查看对应画布（6 节点或 3 节点）。
+4. 在 DeepSeek Flow 里按你自己的方式运行它：`flow_use` 调出工作流，或直接对话执行。**流程桥本身不自动运行任何步骤**。
+
+### 条件门是数据，不是自然语言
+
+- `复核` 步骤被要求只输出一行 JSON：`{"verify": true}` 或 `{"verify": false}`。
+- `条件门` 是 DSF 原生的 `ifElse` 节点（`predicate: "truthy"`），`verify: true` 走 `通过 → 输出`，`verify: false` 走 `不通过 → 修正 → 回到复核`。
+- 编排 / 用户调用 DeepSeek Flow 的 `flow_evaluate({ id, values: { verify: true | false } })` 真正求值分支；`true` 的 `activeTargets` 为 `["output"]`，`false` 为 `["fix"]`。v6 E2E 从真实 DSF 会话存储读回已导入流程，用 `flow_evaluate` 的同一求值器 `evaluateFlowLogic` 实测了这两条分支（未经过模型工具通道直接调用 `flow_evaluate` 工具本身）。若 Agent 没有按 JSON 布尔值输出，DSF 会给出缺失输入 / 非预期值，而不是把「看起来通过」猜成 true。
+- 反馈边 `修正 → 复核` 带 `maxIterations`（1–5）与退出条件说明；到上限仍不通过，`复核` 应如实交付未通过项与证据，不宣称通过。
+
+### 预算、身份与安全
+
+- **预算**：规则块 ≤ 2400 字符、步骤提示词合计 ≤ 4200 字符；超限时编译直接报错，提示实际总字数与上限，并要求减少标准，**不会静默丢规则**。超限时整个预览区显示错误提示（可展开查看已生成的流程内容）；预览、复制、导出 JSON 仅在编译通过后可用。提示词只含短规则与关键检查点，完整正文不进入 flow。
+- **确定性 id**：`onboard-<8位哈希>` 由标准仓库 owner/repo、模式、轮次、排序后的标准 id 决定。改了标准内容再导入，会更新同一流程的 revision，不会产生重复流程；不同选择组合是不同流程。提示词与工作流名称按「优先级 → 标准 id」排序，与点击顺序无关；名称形如 `同频门禁 · <首条标准标题> 等 N 条`，最多 56 字符。
+- **写边界**：预览 / 复制 / 导出只走 `onsync/bridgePreview` 纯函数，不写 `state.json`、不调用 DSF。只有用户点击「导入并激活」/「更新流程」/「重新激活」时才调用 DSF 自己的 RPC；插件不直接碰 `~/.dsh/deepseek-flow/`，也不引入 DSF 的源码依赖。DSF 的 `put` 成功但 `activate` 失败时会如实显示「已保存，尚未激活」，并允许只重试激活。
+- **降级**：DSF 未安装、RPC 不可用、或当前没有 `sessionId` 时，流程桥仍可预览、复制、导出；DSF 状态卡与禁用按钮会解释原因。同步、注入、创作工坊不受影响。
+- 更细的编译规则、流程图与不变量见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；威胁模型见 [docs/SECURITY.md](docs/SECURITY.md)。
+
+---
+
 ## Agent 工具带
 
 四个工具注册在 DSH 原生工具系统里，全部返回 JSON，token 开销可控：
@@ -237,22 +278,24 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 node --test test/*.test.mjs   # 核心纯函数与集成契约
 node scripts/build.mjs        # 构建 Host / Client，并同步 seed（存在同级标准仓库时）
 node scripts/client-smoke.mjs # 真实客户端 bundle 渲染烟雾测试
-node scripts/e2e.mjs          # Playwright 七视图端到端验收（需独立验证实例）
+node scripts/e2e.mjs          # Playwright 八视图端到端验收（需独立验证实例）
 node scripts/e2e-authoring.mjs # 创作工坊真实浏览器流程（模板 → 校验/预算 → 保存 → 双窗口冲突 → 预览 → 真模态 PR/删除）
+node scripts/e2e-bridge.mjs   # 流程桥真实浏览器流程（编译 → 真实 DSF 导入/激活 → Flow Studio → 同一求值器验证条件门 → 更新/导出/上限）
 ```
 
-`npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
+`npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_BRIDGE_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；`e2e-bridge.mjs` 要求验证 profile 同时装载 `deepseek-flow`，可选 `ONBOARD_DSF_PACKAGE` / `ONBOARD_DSF_SESSIONS` 指向 DSF 包与会话存储目录（默认从当前 DSH profile 与 `~/.dsh/deepseek-flow/sessions` 推断）。完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
 
-v5.0.0 的最终证据（冻结构建 `lib/client.rev = d7ad2cc9ebf4`，含 P2-5 Toast/模态修复）：单元 / 集成 **81/81**、客户端烟雾 **731** 字面类 + 12 动态前缀、七视图 E2E **75/75**、创作工坊 E2E **34/34**；独立 `v5-reviewer` 多轮复审最终结论见 [v5 复审记录](docs/iterations/reviews/v5.0.0.md)。逐项证据与已知边界见 [v5 迭代记录](docs/iterations/v5.0.0.md)。
+v6.0.0 的最终证据（冻结构建 `lib/client.rev = 425f9ff67233`）：单元 / 集成 **96/96**、客户端烟雾 **842** 字面类 + 12 动态前缀 + v6 源码契约、八视图 E2E **81/81**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**（9 组；含真实 DSF 导入 / 激活 / Flow Studio / 从会话存储读回并用 `flow_evaluate` 同一求值器验证条件门，以及拦截 RPC 模拟 DSF 不可用时的导入禁用与导出可用）；独立 `v6-reviewer` 复审结论见 [v6 复审记录](docs/iterations/reviews/v6.0.0.md)，逐项证据与边界见 [v6 迭代记录](docs/iterations/v6.0.0.md)。v5.0.0 的归档证据（`lib/client.rev = d7ad2cc9ebf4`）：单元 **81/81**、烟雾 **731** 字面类、七视图 E2E **75/75**、创作工坊 E2E **34/34**，见 [v5 复审记录](docs/iterations/reviews/v5.0.0.md)。
 
 ---
 
 ## 目录结构
 
 ```text
-src/host/        Host：GitHub 客户端、核心规则/提示渲染、调度与存储、作者域、工具与 RPC
-src/client/      Client：React 工作台、7 个视图、样式、图标
-scripts/         build / client-smoke / verify-standards / e2e / e2e-authoring
+src/host/        Host：GitHub 客户端、核心规则/提示渲染、调度与存储、作者域、流程桥编译、工具与 RPC
+src/shared/      共享契约：流程桥模式/限额、RemoteError 业务码
+src/client/      Client：React 工作台、8 个视图、样式、图标
+scripts/         build / client-smoke / verify-standards / e2e / e2e-authoring / e2e-bridge
 seed/            内置标准快照（离线启动与首次同步失败兜底）
 lib/             构建产物（Host bundle + Client bundle）
 test/            核心与集成测试
@@ -265,6 +308,7 @@ cordis.patch.yml DSH Bundle 补丁
 ## 隐私与安全
 
 - 标准仓库保持 **private**；GitHub 令牌仅驻进程内存，支持环境变量或 `gh auth` 零配置。只读令牌足以同步；创作工坊只在用户点击「创建 Pull Request」时使用写权限，且从不直写默认分支。
+- 流程桥预览不写本地状态、不调用 DSF；只有点击「导入并激活」时，才由 DeepSeek Flow 插件自己的 `dflow/put` 把流程写入当前会话存储并激活。流程保留所选标准的短规则与检查点，不含正文、本机路径或令牌；不会自动运行流程，也不会自动提交代码。
 - 状态、缓存与本地覆盖只写入本机 `dataDir`，不上传任何数据；UI 的「隐私」卡片明确列出数据路径与令牌来源（只显示类型，不显示 token）。
 - 来自仓库的内容是**数据**：进入 system prompt 前会做纯文本化、紧凑排版与硬预算截断，不执行任何仓库内脚本；markdown 只作为文本来展示。草稿与提交内容同样不会执行仓库脚本。
 - 同步失败从不清空上一版缓存；首次离线时使用 seed，并在状态中明确标注来源与过期时间。

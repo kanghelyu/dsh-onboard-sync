@@ -1,4 +1,85 @@
-# 界面截图（v5.0.0）
+# 界面截图（v6.0.0）
+
+`v6/` 下 47 张截图来自**真实 DSH Web GUI**（`onboard-verify` profile，真实私有标准仓库，11 条标准；同时装载真实 `deepseek-flow 0.11.0`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自冻结构建 `lib/client.rev = 425f9ff67233`（`lib/client.js` 788,994 字节，sha256 `FCF2F595…7AA7`；`lib/index.js` 188,070 字节，sha256 `EAE878F8…A60B`），验证实例 PID 4740；采集时 DSH 宿主为浅色主题（`data-theme="light"`）。`v5/`、`v4/` 保留上一版截图作为对照。
+
+## v6.0.0 · 流程桥 DeepSeek Flow Bridge
+
+证据生成命令：
+
+```powershell
+$env:ONBOARD_E2E_URL = "http://127.0.0.1:56873/?token=..."
+$env:ONBOARD_E2E_SHOTS = ".tmp/v6-final-fix/main"
+node scripts/e2e.mjs              # 八视图 × 六视口、模态、无障碍与剪贴板降级（81 项）
+$env:ONBOARD_E2E_SHOTS = ".tmp/v6-final-fix/authoring"
+node scripts/e2e-authoring.mjs    # 创作工坊回归（34 项）
+$env:ONBOARD_E2E_SHOTS = ".tmp/v6-final-fix/bridge"
+node scripts/e2e-bridge.mjs       # 流程桥：编译 → 真实 DSF 导入/激活 → Flow Studio → 会话存储读回 + 同一求值器核验 → 更新/导出/上限 → 模拟 DSF 不可用守卫（64 项 / 9 组）
+```
+
+> 三套 E2E 共用 `ONBOARD_E2E_SHOTS` 环境变量（不存在独立的 `ONBOARD_BRIDGE_SHOTS`）；每套脚本会清空并重写自己的输出目录，所以分别指向不同子目录。修复后的最终证据在 `.tmp/v6-final-fix/{main,authoring,bridge}/`。
+
+### 桌面：1440 × 900（8 个视图）
+
+| 流程桥 · 选标准 → 编译 → 拓扑与预算 | 流程桥 · 步骤提示词与 WORKFLOW.md |
+| --- | --- |
+| ![流程桥总览](v6/bridge-1440-top.png) | ![流程桥预览](v6/bridge-1440-preview.png) |
+| **真实 DeepSeek Flow Studio · 6 节点门禁闭环已导入** | **线性模式 · 3 节点直通执行** |
+| ![真实 Flow Studio](v6/bridge-1440-dsf-studio.png) | ![线性模式](v6/bridge-1440-linear.png) |
+| **真实导入后回到流程桥 · 已导入 / 已激活** | **预算超限 · 诚实边界** |
+| ![导入后的流程桥](v6/bridge-1440-imported.png) | ![预算上限](v6/bridge-1440-limit.png) |
+
+| **DSF 不可用 · 导入禁用，仍可导出 / 复制** |
+| --- |
+| ![DSF 不可用](v6/bridge-1440-dsf-unavailable.png) |
+
+| 总览 | 规范库 | 注入实验室 | 标准流 |
+| --- | --- | --- | --- |
+| ![1440 总览](v6/1440-overview.png) | ![1440 规范库](v6/1440-standards.png) | ![1440 注入实验室](v6/1440-injection.png) | ![1440 标准流](v6/1440-flow.png) |
+
+| 创作工坊 | 流程桥 | 同步动态 | 设置 |
+| --- | --- | --- | --- |
+| ![1440 创作工坊](v6/1440-authoring.png) | ![1440 流程桥](v6/1440-bridge.png) | ![1440 同步动态](v6/1440-activity.png) | ![1440 设置](v6/1440-settings.png) |
+
+### 真实 DSF 验证与 v5 回归留痕
+
+| DeepSeek Flow 画布（自动布局适配截图） | 双窗口乐观锁 · 过期保存被拒绝（v5 回归） |
+| --- | --- |
+| ![DSF 画布](v6/dsf-graph-crop.png) | ![双窗口冲突](v6/authoring-conflict-1440.png) |
+
+- `bridge-1440-dsf-studio.png` / `dsf-graph-crop.png`：在真实 DeepSeek Flow 标签页看到导入的 `onboard-…` 流程与 6 个节点（input / execute / verify / gate / fix / output），活动流程为它。DSF 自动适配在 1440 窗口下约 0.345 缩放，节点标题可读、节点互不重叠；边标签在自动缩放下很小，属于 DSF 画布自身缩放行为。
+- `.tmp/v6-final-fix-bridge.log` 记录 **64/64**（9 组）；`.tmp/v6-final-fix/bridge/dsf-evaluate.json` 记录从真实 DSF 会话存储读回已导入流程后用 `flow_evaluate` 同一求值器 `evaluateFlowLogic` 的返回：`verify: true → activeTargets: ["output"]`、`verify: false → activeTargets: ["fix"]`。脚本没有经过模型工具通道直接调用 `flow_evaluate` 工具本身，这一点与实现一致。当前会话活动流程与该流程的 revision 由 `e2e-bridge.mjs` 的 `[5/9]`、`[6/9]` 断言核验，不再单独保留 `dsf-all-flows-imported.json`。
+- `bridge-1440-dsf-unavailable.png`：E2E 第 8 组用 Playwright 拦截 `POST /api/dflow/allFlows` 返回 RPC 失败（不卸载真实 DSF 插件），状态卡显示「DeepSeek Flow 不可用」，导入按钮 `disabled`、提示写明导入已禁用且仍可复制或导出 JSON，复制 / 导出按钮保持可用；取消拦截后恢复「已在当前会话激活」。无 `sessionId` 与「`put` 成功但 `activate` 失败」两条分支由状态机与 smoke 源码契约守护，未纳入截图。
+- 流程桥自绘拓扑（`bridge-1440-top.png` / `bridge-390-steps.png`）与真实 DSF 画布位置对应，但文字为应用内正常尺寸；移动端以复选卡片 + 单列步骤展示。
+- 首轮复审 P2（390px 预览头约 120px 空白）修复后，`.tmp/v6-final-fix/probe-fixes.mjs` → `probe-fixes.json` 的 5 项定向探针全 PASS（含 roving tabindex、方向键切模式、390 预览头 128px、无 console 错误），并重截 `390-bridge-preview.png`、`390-bridge.png`、`1440-bridge.png`。
+
+### 平板与手机：1080 / 768 / 390
+
+`v6/` 保留 8 个视图在 1080、768、390 下的全量截图（`<width>-<view>.png`）；关键画面：
+
+| 1080px 总览 | 1080px 流程桥 | 768px 流程桥 | 390px 总览 |
+| --- | --- | --- | --- |
+| ![1080 总览](v6/1080-overview.png) | ![1080 流程桥](v6/1080-bridge.png) | ![768 流程桥](v6/768-bridge.png) | ![390 总览](v6/390-overview.png) |
+
+| 390px 流程桥 | 390px 流程桥步骤与提示词 | 390px 创作工坊 | 390px 导航抽屉 |
+| --- | --- | --- | --- |
+| ![390 流程桥](v6/390-bridge.png) | ![390 流程桥步骤](v6/bridge-390-steps.png) | ![390 创作工坊](v6/390-authoring.png) | ![390 导航抽屉](v6/390-nav-open.png) |
+
+| 390px 流程桥预览头（≤560 空白修复后） |
+| --- |
+| ![390 流程桥预览头](v6/390-bridge-preview.png) |
+
+## 自动断言覆盖的尺寸矩阵（v6）
+
+| 视口 | 1440×900 | 1180×860 | 1080×860 | 900×800 | 768×900 | 390×844 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 个视图横向溢出 / 顶栏裁切 / 越界元素 | 全查 | 全查 | 全查 | 全查 | 全查 | 全查 |
+| 保留截图 | ✓ | — | ✓ | — | ✓ | ✓ |
+
+量测的是 `.ob-root` 容器自身的宽度（侧栏存在时小于视口）。所有布局断点都基于容器查询，不依赖视口宽度。
+
+---
+
+## v5.0.0 存档
 
 全部 46 张截图来自**真实 DSH Web GUI**（`onboard-verify` profile，真实私有标准仓库，11 条标准）中的 Playwright 运行，不是设计稿、不是假数据 mock。最终证据采集自冻结构建 `lib/client.rev = d7ad2cc9ebf4`（含 P2-5 Toast/模态修复；Host 预算排序第三轮修复后 `lib/index.js` 未再变）。截图采集时验证实例运行在**浅色 DSH 宿主主题**下（`data-theme="light"`）；深色主题保留为令牌与契约级验证，未在本轮重新采集。`v4/` 保留上一版截图作为对照。
 
@@ -81,7 +162,7 @@ node scripts/e2e-authoring.mjs    # 创作工坊：模板 → 校验/常驻预�
 | --- |
 | ![复制失败提示](v5/a11y-copy-failure.png) |
 
-## 自动断言覆盖的尺寸矩阵
+## 自动断言覆盖的尺寸矩阵（v5）
 
 | 视口 | 1440×900 | 1180×860 | 1080×860 | 900×800 | 768×900 | 390×844 |
 | --- | --- | --- | --- | --- | --- | --- |

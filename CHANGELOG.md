@@ -2,6 +2,35 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v6.0.0 — 2026-12-21 — DeepSeek Flow Bridge
+
+主题：从「把规范读进上下文」走到「让规范成为可执行的流程」。新增第 8 个视图**流程桥**：选择 1–6 条标准与检查点，编译成合法的 DeepSeek Flow 工作流（门禁闭环或线性直通），预览拓扑与步骤提示词，导出 JSON，并在同一 profile 装载真实 `deepseek-flow` 时**导入当前会话并激活**，提示到会话顶部的 Flow Studio 查看画布；条件门是 DSF 原生 `ifElse` 数据门，由 DSF 求值器按 JSON 布尔值分流，不是口头约定。
+
+### 流程桥
+- 新增 Host 纯函数模块 `src/host/flow-bridge.js` 与共享契约 `src/shared/bridge-contract.js`：`BRIDGE_LIMITS`（1–6 条标准、反馈 1–5 轮默认 3、规则块 ≤2400 字符、步骤提示词合计 ≤4200 字符、每标准最多 4 个检查点、单检查点 ≤90 字符）、`BRIDGE_MODES`（`loop` 门禁闭环 / `linear` 直通执行）、`bridgeFlowId`、`buildBridgeFlow`、`previewBridgeFlow`、`defaultBridgeSelection`、`BridgeError`。
+- `loop` 生成 **6 个节点、6 条边**：`输入 → 执行 → 复核 → 条件门（ifElse / truthy）→ 通过到输出 / 不通过到修正 → 回到复核`；`linear` 生成 `输入 → 执行 → 输出` 三节点。节点坐标按真实 DSF 节点盒（208×116 + 端口/标题 padding）重排，横向步长 240、反馈节点 `(480, 180)`，真实 Flow Studio 中 6 节点互不重叠、连线可见。
+- **条件门是结构化数据**：`gate.data` 为 `{ gateType: "ifElse", predicate: "truthy" }`，`复核` 被要求最终只输出一行 JSON 布尔值；`true` 分支到输出、`false` 分支到修正，反馈边 `fix → verify` 带 `feedback: { maxIterations, exitCondition }`。v6 E2E 从真实 DSF 会话存储读回已导入流程，用 `flow_evaluate` 的同一求值器 `evaluateFlowLogic` 验证：`values.verify = true → activeTargets ["output"]`，`false → ["fix"]`（脚本未经过模型工具通道直接调用 `flow_evaluate` 工具本身）。
+- **不是第二套巨型提示词**：每个步骤只嵌入短 `rule`（≤240 字符）与最多 4 个检查点（截断并提示）；完整正文仍由 Agent 调 `onboard_get` 按需读取。固定职责模板包裹标准数据；`input` / `output` 只写任务边界与交付物；超预算、未知标准、非法模式 / 轮次、空选择直接返回结构化 `bridge-*` 错误，不产出半成品、不静默丢规则。
+- 确定性流程身份 `onboard-<sha1(owner|repo|mode|rounds|sorted ids)[:8]>`：改标准内容再导入会更新同一流程的 revision，不产生重复流程；提示词与工作流名称按「优先级 → 标准 id」确定性排序，与点击顺序无关。工作流名称形如 `同频门禁 · 发布前检查 等 2 条`（最多 56 字符）。
+- 新增只读 RPC `onsync/bridgePreview`：纯编译、不写 `state.json`、不访问 GitHub、不调用 DSF。`src/host/onboard.js` 只读取当前快照与仓库身份；`src/host/index.js` 注册该 RPC，仍只注册 4 个 `onboard_*` 工具。
+
+### 流程桥界面
+- 新增第 8 个视图「流程桥」与 `src/client/views/bridge.jsx`：左侧标准多选（默认常驻优先、上限 6、清空 / 常驻优先）、模式切换、轮次；右侧应用内自绘 SVG 拓扑（与 DSF 位置对应，边标签居中避让节点）、节点步骤提示词、WORKFLOW.md、预算 / 字符数 / 提示词摘要；140ms 防抖重编译 + request 令牌防竞态。
+- **导出**：复制或下载 `<flow-id>.json`（Blob 下载），内容为清洁 flow（无 `sessionId` / 本地路径 / revision / token）；可在 DeepSeek Flow 的 Studio 文件菜单导入。JSON 视图可展开检查、复制。
+- **真实 DSF 集成**：`src/client/entry.jsx` 将 `sessionId` 传入 App；流程桥直接调用 DSF 自己的 RPC：`dflow/allFlows({ sessionId })`、`dflow/put({ flow, sessionId })`、`dflow/activate({ request: { sessionId, flowId } })`。导入前重新读取当前会话已有流程与最新 `revision`，已有同 id 则原地更新，否则新建；`put` 成功后单独 `activate`，失败时显示「已保存到会话，尚未激活」并给出「重新激活」；成功后回执显示流程 id，并提示点会话顶部的「DeepSeek Flow」标签查看画布（不自动跳转标签页）。
+- **诚实状态**：DSF 不可用 / 没有 `sessionId` 时仍可预览、复制、导出；DSF 状态卡显示「已在当前会话激活 / 已在当前会话 · 未激活 / 尚未导入当前会话」，不可用 / 探测中时导入与重新激活按钮禁用并解释原因。再次导入可原地更新。
+- 响应式与可访问性：`styles-bridge.js` 新增第 8 个样式模块，容器查询覆盖 1180 / 1080 / 900 / 760 / 640 / 400px；≤900 单列、移动端操作条静态、步骤提示词与选择器不横向溢出；`aria-live` 计数、`aria-busy`、`aria-pressed`、键盘可操作的节点选择 / tabs，编排模式单选组支持方向键与 roving tabindex；命令面板新增「打开流程桥」动作；图标新增 bridge / download / code。≤560 的流程桥预览头取消 260px 文本 flex-basis，手机端不再出现约 120px 空白。
+
+### 验收与独立评审
+- `node --test test/*.test.mjs`：**96/96** 通过（新增 `test/flow-bridge.test.mjs` 15 项：确定性 id、默认选择、loop 结构 / 分支 / 反馈、linear、条件门提示词、预算超限、未知标准、轮次边界、非法模式、导出清洁、revision 稳定性、与真实 DSF 同构校验、大小写重复 id 归一、WORKFLOW.md 表格管道符转义、同优先级点击顺序稳定性）。
+- `scripts/client-smoke.mjs`：**842** 个字面 `ob-*` class + 12 动态前缀通过，覆盖流程桥视图、拓扑、DSF RPC 调用、导出、降级、`dsfReady` 导入门控与 `sessionId` 透传契约。
+- `scripts/e2e.mjs` 八视图矩阵：**81/81** 通过（8 视图 × 6 视口、抽屉与命令面板叠层、移动导航、剪贴板失败、焦点与 console）。
+- `scripts/e2e-authoring.mjs`：**34/34** 通过（v5 创作工坊全链路回归，含双窗口冲突与真模态）。
+- `scripts/e2e-bridge.mjs`：**64/64** 通过（9 组）——真实 DSH + 真实 `deepseek-flow 0.11.0`：选择标准 → 拓扑与提示词 → 真实 `dflow/put` + `dflow/activate` → Flow Studio 确认 6 节点与活动流程 → 从会话存储读回已导入流程并用 `flow_evaluate` 同一求值器验证 true/false 分支 → 再次导入更新 revision → 拦截 `dflow/allFlows` 模拟 DSF 不可用（导入按钮禁用、提示解释、导出/复制仍可用、取消拦截后恢复）→ 线性模式 → 导出 → 选择上限 / 空选择 / 390px 步骤 → 0 console error。最终证据日志 `.tmp/v6-final-fix-bridge.log`，求值快照 `.tmp/v6-final-fix/bridge/dsf-evaluate.json`，导出快照 `.tmp/v6-final-fix/bridge/bridge-export.json`，不可用态截图 `docs/screenshots/v6/bridge-1440-dsf-unavailable.png`。预算超限由单测覆盖；`put` 成功但 `activate` 失败、无 `sessionId` 两条分支由状态机与 smoke 源码契约守护，E2E 未模拟。
+- 真实宿主联调修复：DSF `dflow` 方法参数形状（`allFlows` / `put` / `activate` 各自的真实契约）、DSF 节点盒导致的画布重叠（188×112 → 240 步长）、自绘边标签压节点（重新定位）、390px 流程桥选择器与操作条溢出。
+- 首轮独立复审后修复（`v6-reviewer` 首轮 0 P0 / 0 P1，1 P2 视觉 + 1 组文档不实 + 4 P3）：手机端流程桥预览头在 ≤560 仍保留 260px flex-basis 造成约 120px 空白 → 改 `flex:1 1 auto`；编排模式单选组补齐方向键与 roving tabindex；`cleanList` 先把 standard id 小写再去重；WORKFLOW.md 表格的 `|` / `\` 转义；同优先级标准按 id 排序，点击顺序不再改变流程名/提示词顺序；同步修正 5 处文档口径（预算错误只显示总数与上限、预算错误时预览区被错误提示替代、成功回执无跳转按钮、移动端为复选卡片、单测数）。重建冻结为 `425f9ff67233`，重跑单测 96/96、三套 E2E 81/34/64 与定向 390/键盘探针，全部通过。
+- 独立 `v6-reviewer`：**复验待回填最终结论**。最终结论、逐项问题与关闭证据见 [`docs/iterations/reviews/v6.0.0.md`](docs/iterations/reviews/v6.0.0.md)；迭代记录见 [`docs/iterations/v6.0.0.md`](docs/iterations/v6.0.0.md)。
+
 ## v5.0.0 — 2026-12-21 — Authoring Studio
 
 主题：从「只读同步」走到「写回团队仓库，但只通过可评审的 Pull Request」。把一次踩坑沉淀成团队标准，不再要求开发者手写 frontmatter、记 manifest 或切到网页端；写、校验、预览、提交与追踪在一个原生工作台里完成。

@@ -99,6 +99,7 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
       ["setStandard", "setStandard"],
       ["resetOverrides", "resetOverrides"],
       ["preview", "preview"],
+      ["bridgePreview", "bridgePreview"],
       ["validateDraft", "validateDraft"],
       ["saveDraft", "saveDraft"],
       ["deleteDraft", "deleteDraft"],
@@ -136,6 +137,14 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
   /** Authoritative preview of the prompt that a session with request.cwd would receive. */
   async preview(request) {
     return this.host.preview(request?.cwd ?? "");
+  }
+
+  /**
+   * Compile selected standards into a DeepSeek Flow workflow preview.
+   * request: { standardIds: string[], mode: "loop" | "linear", maxIterations?: number }
+   */
+  async bridgePreview(request) {
+    return this.host.bridgePreview(request ?? {});
   }
 
   /** Check a draft without saving or touching GitHub. request: { draft } or the draft itself. */

@@ -24,6 +24,7 @@ import {
 import { OverviewView } from "./views/overview.jsx";
 import { StandardsView } from "./views/standards.jsx";
 import { AuthoringView } from "./views/authoring.jsx";
+import { BridgeView } from "./views/bridge.jsx";
 import { clientErrorCodeFor } from "../shared/remote-errors.js";
 import { InjectionView } from "./views/injection.jsx";
 import { FlowView } from "./views/flow.jsx";
@@ -38,6 +39,7 @@ const NAV_ITEMS = [
   { id: "overview", label: "总览", icon: "overview", hint: "Overview · 共识如何抵达" },
   { id: "standards", label: "规范库", icon: "library", hint: "Standards · 每一条团队共识" },
   { id: "authoring", label: "创作工坊", icon: "pen", hint: "Authoring Studio · 把经验写成团队的下一次默认" },
+  { id: "bridge", label: "流程桥", icon: "bridge", hint: "DeepSeek Flow Bridge · 把规范编译成可执行门禁" },
   { id: "injection", label: "注入实验室", icon: "injection", hint: "Injection Lab · 预览上下文注入" },
   { id: "flow", label: "标准流", icon: "flow", hint: "Standard Flow · 从仓库到上下文" },
   { id: "activity", label: "同步动态", icon: "activity", hint: "Activity · 每一次同步与覆盖" },
@@ -330,6 +332,7 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
       { key: "act:inject", group: "操作", icon: "injection", title: "打开注入实验室", desc: "预览常驻与场景提示词，调整上下文预算", keywords: "injection prompt 注入 预览 上下文 预算", run: () => { onNavigate("injection"); onClose(); } },
       { key: "act:flow", group: "操作", icon: "flow", title: "查看标准流", desc: "从 GitHub 到上下文的完整链路", keywords: "flow 流程 链路 标准流", run: () => { onNavigate("flow"); onClose(); } },
       { key: "act:authoring", group: "操作", icon: "pen", title: "打开创作工坊", desc: "起草与修订团队规范，提交可评审的 Pull Request", keywords: "authoring studio draft pr 创作 工坊 草稿 提交 修订 规范", run: () => { onNavigate("authoring"); onClose(); } },
+      { key: "act:bridge", group: "操作", icon: "bridge", title: "打开流程桥", desc: "把选中的团队规范编译成 DeepSeek Flow 工作流并导入当前会话", keywords: "bridge flow deepseek flow 流程 桥 门禁 工作流 编译 导入 激活", run: () => { onNavigate("bridge"); onClose(); } },
       { key: "act:settings", group: "操作", icon: "settings", title: "调整同步节奏与数据源", desc: "刷新间隔、暂停、仓库与本地覆盖", keywords: "settings 设置 间隔 仓库 覆盖", run: () => { onNavigate("settings"); onClose(); } }
     ].filter((item) => has(`${item.title} ${item.desc} ${item.keywords}`));
     actions.forEach((item) => result.push(item));
@@ -463,7 +466,7 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
 // ---------------------------------------------------------------------------
 // App
 // ---------------------------------------------------------------------------
-export function App({ connection }) {
+export function App({ connection, sessionId }) {
   const [theme, setTheme] = useState(detectTheme);
   const [now, setNow] = useState(() => Date.now());
   const [view, setView] = useState(readStoredView);
@@ -861,6 +864,8 @@ export function App({ connection }) {
     viewNode = <InjectionView data={data} now={now} saveSettings={saveSettings} preview={preview} pushToast={pushToast} />;
   } else if (view === "authoring") {
     viewNode = <AuthoringView data={data} now={now} call={call} mutate={mutate} pushToast={pushToast} openStandard={openStandard} registerLeaveGuard={registerAuthoringLeaveGuard} portalRootRef={rootRef} />;
+  } else if (view === "bridge") {
+    viewNode = <BridgeView data={data} now={now} connection={connection} sessionId={sessionId} navigate={navigate} pushToast={pushToast} />;
   } else if (view === "flow") {
     viewNode = <FlowView data={data} now={now} navigate={navigate} openStandard={openStandard} setFilter={setFilter} refresh={refresh} refreshing={refreshing} />;
   } else if (view === "activity") {

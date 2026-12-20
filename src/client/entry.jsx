@@ -7,7 +7,7 @@ import { styles } from "./styles.js";
 
 const inject = ["slots", "connection"];
 
-function OnboardSyncView({ connection }) {
+function OnboardSyncView({ connection, sessionId }) {
   const rootRef = useRef(null);
 
   // Match the native full-page behavior of the other workspace views: give the
@@ -63,7 +63,7 @@ function OnboardSyncView({ connection }) {
   return React.createElement(
     "div",
     { className: "ob-view-host", ref: rootRef, "data-ob-immersive-view": "true" },
-    React.createElement(App, { connection })
+    React.createElement(App, { connection, sessionId })
   );
 }
 

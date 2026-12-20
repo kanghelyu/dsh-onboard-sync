@@ -35,10 +35,11 @@ import {
   validateDraft as validateDraftContent
 } from "./authoring.js";
 import { describeSourceError } from "./github.js";
+import { previewBridgeFlow } from "./flow-bridge.js";
 import { normalizeStoredState } from "./store.js";
 import { DRAFT_CONFLICT_REMOTE_CODE } from "../shared/remote-errors.js";
 
-export const PLUGIN_VERSION = "5.0.0";
+export const PLUGIN_VERSION = "6.0.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
 const PROMPT_SECTION_ORDER = 610;
@@ -892,6 +893,21 @@ export class OnboardHost {
       contentRevision: this.cache?.contentRevision ?? null,
       generatedAt: nowIso()
     };
+  }
+
+  /**
+   * Compile a DeepSeek Flow preview from the current team standards. Pure data:
+   * no GitHub call, no DSF write. The client imports explicitly through DSF's
+   * own dflow/put + dflow/activate RPCs.
+   */
+  bridgePreview(request = {}) {
+    const effective = effectiveStandards(this.cache, this.settings);
+    return previewBridgeFlow({
+      standards: effective,
+      repository: this.cache?.repository,
+      revision: this.cache?.revision,
+      request: request ?? {}
+    });
   }
 
   // -------------------------------------------------------------------------
