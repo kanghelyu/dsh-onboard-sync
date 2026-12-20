@@ -1,0 +1,7 @@
+# Onboard Sync bundle patch — inserts the plugin into the active DSH profile.
+# `name` must match this package's npm name (dsh-onboard-sync).
+- insert:
+    - id: dsh-onboard-sync
+      name: dsh-onboard-sync
+      config:
+        dataDir: !!js dshHomePath('onboard-sync')

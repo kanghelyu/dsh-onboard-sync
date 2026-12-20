@@ -1,0 +1,109 @@
+// Local persistence for Onboard Sync: one atomic state file plus a read-only
+// bundled seed snapshot that makes first launch (and offline demos) useful.
+import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildSnapshotFromFiles, MANIFEST_PATH, normalizeSettings, nowIso } from "./core.js";
+
+export const SEED_DIR = fileURLToPath(new URL("../../seed", import.meta.url));
+
+export class OnboardStore {
+  constructor(root, { seedDir = SEED_DIR } = {}) {
+    this.root = resolve(root);
+    this.statePath = join(this.root, "state.json");
+    this.seedDir = resolve(seedDir);
+  }
+
+  async ensure() {
+    await mkdir(this.root, { recursive: true });
+  }
+
+  async readState() {
+    let raw;
+    try {
+      raw = await readFile(this.statePath, "utf8");
+    } catch (error) {
+      if (error?.code === "ENOENT") return null;
+      throw error;
+    }
+    try {
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("state root is not an object");
+      return data;
+    } catch (error) {
+      // Never lose settings/cache silently: keep a dated copy for inspection.
+      const backup = join(this.root, `state.corrupt-${Date.now()}.json`);
+      try {
+        await rename(this.statePath, backup);
+      } catch {
+        // ignore backup failure; the next write will replace it
+      }
+      return { __corrupt: String(error?.message ?? error), __backup: backup };
+    }
+  }
+
+  async writeState(state) {
+    await this.ensure();
+    const temp = `${this.statePath}.tmp-${process.pid}-${Date.now()}`;
+    const payload = JSON.stringify(state, null, 2);
+    await writeFile(temp, payload, "utf8");
+    await rename(temp, this.statePath);
+  }
+
+  async loadSeed(repository) {
+    let rawManifest;
+    try {
+      rawManifest = await readFile(join(this.seedDir, MANIFEST_PATH), "utf8");
+    } catch (error) {
+      if (error?.code === "ENOENT") return null;
+      throw error;
+    }
+    const files = { [MANIFEST_PATH]: rawManifest };
+    const standardsDir = join(this.seedDir, "standards");
+    let names = [];
+    try {
+      names = (await readdir(standardsDir, { withFileTypes: true }))
+        .filter((d) => d.isFile() && d.name.toLowerCase().endsWith(".md"))
+        .map((d) => d.name)
+        .sort((a, b) => a.localeCompare(b));
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+    for (const name of names) {
+      files[`standards/${name}`] = await readFile(join(standardsDir, name), "utf8");
+    }
+    let snapshot;
+    try {
+      snapshot = buildSnapshotFromFiles({
+        files,
+        repository,
+        treeSha: "seed",
+        etag: null,
+        fetchedAt: nowIso()
+      });
+    } catch {
+      return null;
+    }
+    snapshot.revision = "seed";
+    snapshot.treeSha = "seed";
+    snapshot.seed = true;
+    snapshot.sourceUrl = `https://github.com/${repository.owner}/${repository.repo}`;
+    return snapshot;
+  }
+}
+
+export function normalizeStoredState(raw, configured = {}) {
+  const root = raw && typeof raw === "object" ? raw : {};
+  const settings = normalizeSettings(
+    {
+      ...configured,
+      ...(root.settings ?? {})
+    },
+    normalizeSettings(configured)
+  );
+  const cache = root.cache && typeof root.cache === "object" && Array.isArray(root.cache.standards) ? root.cache : null;
+  const activity = Array.isArray(root.activity)
+    ? root.activity.filter((item) => item && typeof item === "object" && typeof item.message === "string").slice(0, 60)
+    : [];
+  return { settings, cache, activity };
+}

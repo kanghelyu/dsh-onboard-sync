@@ -1,0 +1,320 @@
+// GitHub reader for Onboard Sync.
+// Uses the Git Trees + Blobs API with a single ETag on the tree: unchanged
+// repositories cost one conditional request, changed ones download only the
+// files the manifest points at (or standards/**/*.md when there is no list).
+import { execFile as execFileCallback } from "node:child_process";
+import { promisify } from "node:util";
+import {
+  LIMITS,
+  MANIFEST_PATH,
+  ValidationError,
+  buildSnapshotFromFiles,
+  normalizeRepository,
+  parseManifest,
+  safeRepoPath
+} from "./core.js";
+
+const execFile = promisify(execFileCallback);
+const TOKEN_ENV_NAMES = ["ONBOARD_SYNC_GITHUB_TOKEN", "ONBOARD_SYNC_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"];
+const TOKEN_TTL_MS = 5 * 60_000;
+const REQUEST_TIMEOUT_MS = 20_000;
+
+export class GitHubSourceError extends Error {
+  constructor(code, message, { hint = "", status = 0, retryAfterSeconds = 0 } = {}) {
+    super(message);
+    this.name = "GitHubSourceError";
+    this.code = code;
+    this.hint = hint;
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+let cachedToken = { value: null, expiresAt: 0, checked: false };
+
+export function clearTokenCache() {
+  cachedToken = { value: null, expiresAt: 0, checked: false };
+}
+
+/**
+ * Resolve a read token without ever persisting it. Environment variables win;
+ * otherwise ask the GitHub CLI keyring through `gh auth token`.
+ */
+export async function resolveGitHubToken({
+  env = process.env,
+  execFileImpl = execFile,
+  now = Date.now(),
+  useCache = true
+} = {}) {
+  for (const name of TOKEN_ENV_NAMES) {
+    const value = env?.[name];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  if (useCache && cachedToken.checked && now < cachedToken.expiresAt) return cachedToken.value;
+  let token = null;
+  try {
+    const { stdout } = await execFileImpl("gh", ["auth", "token"], {
+      timeout: 6000,
+      windowsHide: true,
+      maxBuffer: 16 * 1024
+    });
+    const value = String(stdout ?? "").trim();
+    if (value) token = value;
+  } catch {
+    token = null;
+  }
+  if (useCache) cachedToken = { value: token, expiresAt: now + TOKEN_TTL_MS, checked: true };
+  return token;
+}
+
+export class GitHubClient {
+  constructor(options = {}) {
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    this.tokenProvider = options.tokenProvider ?? (() => resolveGitHubToken());
+    this.apiBase = String(options.apiBase ?? "https://api.github.com").replace(/\/+$/, "");
+    this.userAgent = options.userAgent ?? "dsh-onboard-sync";
+    this.timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : REQUEST_TIMEOUT_MS;
+  }
+
+  headers(token, extra = {}) {
+    const headers = {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": this.userAgent,
+      ...extra
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  }
+
+  async request(url, { token, etag, allow304 = false } = {}) {
+    if (typeof this.fetchImpl !== "function") {
+      throw new GitHubSourceError("network", "当前运行环境没有可用的 fetch，无法访问 GitHub。");
+    }
+    let response;
+    try {
+      const headers = this.headers(token, etag ? { "If-None-Match": etag } : {});
+      const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(this.timeoutMs)
+        : undefined;
+      response = await this.fetchImpl(url, { method: "GET", headers, signal });
+    } catch (error) {
+      const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+      throw new GitHubSourceError(
+        "network",
+        timedOut ? "连接 GitHub 超时，请检查网络或代理后重试。" : `无法连接 GitHub：${error?.message ?? error}`,
+        { hint: "已有缓存会继续生效；稍后会自动重试。" }
+      );
+    }
+    if (allow304 && response.status === 304) {
+      return { notModified: true, response };
+    }
+    if (!response.ok) {
+      throw await mapGitHubError(response, { url, tokenPresent: Boolean(token) });
+    }
+    return { response };
+  }
+
+  /**
+   * Fetch a snapshot. Returns `{ notModified: true, etag, checkedAt }` when the
+   * tree ETag still matches, otherwise a complete snapshot ready for the host.
+   */
+  async fetchSnapshot({ repository, etag = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const token = await this.tokenProvider();
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    const checkedAt = new Date().toISOString();
+    const treeUrl = `${base}/git/trees/${encodeURIComponent(repo.ref)}?recursive=1`;
+    const treeResult = await this.request(treeUrl, { token, etag: etag || undefined, allow304: true });
+    if (treeResult.notModified) {
+      return {
+        notModified: true,
+        etag: treeResult.response.headers?.get?.("etag") ?? etag,
+        checkedAt
+      };
+    }
+    const treeResponse = treeResult.response;
+    const tree = await safeJson(treeResponse, "读取仓库文件树");
+    if (!tree || typeof tree !== "object" || !Array.isArray(tree.tree)) {
+      throw new GitHubSourceError("invalid_response", "GitHub 文件树响应格式异常。");
+    }
+    if (tree.truncated === true) {
+      throw new GitHubSourceError(
+        "invalid",
+        "仓库文件树过大，GitHub 返回了截断结果，无法安全同步。",
+        { hint: "请把标准集中在 standards/ 目录，或拆分仓库。" }
+      );
+    }
+    const treeSha = String(tree.sha ?? "");
+    if (!treeSha) throw new GitHubSourceError("invalid_response", "GitHub 文件树缺少 sha。");
+    const treeEtag = treeResponse.headers?.get?.("etag") ?? null;
+    const entries = new Map();
+    for (const item of tree.tree) {
+      if (!item || typeof item.path !== "string" || item.type !== "blob") continue;
+      if (!safeRepoPath(item.path)) continue;
+      entries.set(item.path, item);
+    }
+
+    const files = {};
+    let totalBytes = 0;
+    const fetched = new Map();
+    const fetchBlob = async (path, reason) => {
+      if (fetched.has(path)) return fetched.get(path);
+      const item = entries.get(path);
+      if (!item) {
+        throw new ValidationError(`${reason}引用的文件不存在或不是普通文件：${path}`);
+      }
+      const size = Number(item.size ?? 0);
+      if (size > LIMITS.maxFileBytes) {
+        throw new ValidationError(`${path} 大小 ${size} 字节，超过单文件 ${LIMITS.maxFileBytes} 字节上限。`);
+      }
+      if (totalBytes + size > LIMITS.maxTotalBytes) {
+        throw new ValidationError(`标准文件总大小超过 ${LIMITS.maxTotalBytes} 字节上限，请精简仓库。`);
+      }
+      const blobUrl = `${base}/git/blobs/${encodeURIComponent(item.sha)}`;
+      const result = await this.request(blobUrl, { token });
+      const data = await safeJson(result.response, `读取 ${path}`);
+      if (!data || typeof data.content !== "string") {
+        throw new GitHubSourceError("invalid_response", `GitHub 没有返回 ${path} 的内容。`);
+      }
+      let text;
+      if (data.encoding === "base64") {
+        const normalized = data.content.replace(/\s+/g, "");
+        text = Buffer.from(normalized, "base64").toString("utf8");
+      } else {
+        text = data.content;
+      }
+      const bytes = Buffer.byteLength(text, "utf8");
+      if (bytes > LIMITS.maxFileBytes) {
+        throw new ValidationError(`${path} 解码后大小 ${bytes} 字节，超过单文件上限。`);
+      }
+      totalBytes += bytes;
+      files[path] = text;
+      fetched.set(path, text);
+      return text;
+    };
+
+    let manifestRaw = null;
+    if (entries.has(MANIFEST_PATH)) {
+      manifestRaw = await fetchBlob(MANIFEST_PATH, "清单");
+    }
+    let manifest = null;
+    if (manifestRaw !== null) {
+      // Parse early so errors point at the manifest, not at a missing file.
+      manifest = parseManifest(manifestRaw);
+    }
+    let paths;
+    if (manifest && manifest.entries.length > 0) {
+      paths = manifest.entries.map((entry) => entry.file);
+    } else {
+      paths = [...entries.keys()]
+        .filter((path) => path.startsWith("standards/") && path.toLowerCase().endsWith(".md") && !/(^|\/)readme\.md$/i.test(path))
+        .sort((a, b) => a.localeCompare(b));
+    }
+    if (paths.length > LIMITS.maxFiles) {
+      throw new ValidationError(`标准文件数量 ${paths.length} 超过上限 ${LIMITS.maxFiles}。`);
+    }
+    const dedupedPaths = [...new Set(paths)];
+    for (const path of dedupedPaths) {
+      if (!safeRepoPath(path)) throw new ValidationError(`清单中的标准路径非法：${path}`);
+      if (path === MANIFEST_PATH) continue;
+      if (!entries.has(path)) throw new ValidationError(`清单引用的文件不存在或不是普通文件：${path}`);
+      const item = entries.get(path);
+      if (Number(item.size ?? 0) > LIMITS.maxFileBytes) {
+        throw new ValidationError(`${path} 大小 ${item.size} 字节，超过单文件 ${LIMITS.maxFileBytes} 字节上限。`);
+      }
+    }
+    // Bounded concurrency keeps private-repo requests fast without abusing the API.
+    const queue = [...dedupedPaths];
+    const workers = Array.from({ length: Math.min(4, Math.max(1, queue.length)) }, async () => {
+      for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+        if (path === MANIFEST_PATH || files[path] !== undefined) continue;
+        await fetchBlob(path, "标准列表");
+      }
+    });
+    await Promise.all(workers);
+
+    const snapshot = buildSnapshotFromFiles({
+      files,
+      repository: repo,
+      treeSha,
+      etag: treeEtag,
+      fetchedAt: checkedAt
+    });
+    snapshot.treeEtag = treeEtag;
+    snapshot.sourceUrl = `https://github.com/${repo.owner}/${repo.repo}/tree/${repo.ref}`;
+    return snapshot;
+  }
+}
+
+async function safeJson(response, action) {
+  try {
+    return await response.json();
+  } catch (error) {
+    throw new GitHubSourceError("invalid_response", `${action}失败：GitHub 返回了无法解析的响应（${error?.message ?? error}）。`);
+  }
+}
+
+function secondsFromNow(unixSeconds) {
+  const t = Number(unixSeconds);
+  if (!Number.isFinite(t) || t <= 0) return 0;
+  return Math.max(0, t - Math.floor(Date.now() / 1000));
+}
+
+async function mapGitHubError(response, { tokenPresent }) {
+  const status = response.status;
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  const ghMessage = typeof payload?.message === "string" ? payload.message : "";
+  const rateRemaining = response.headers?.get?.("x-ratelimit-remaining");
+  const rateReset = response.headers?.get?.("x-ratelimit-reset");
+  const retryAfter = response.headers?.get?.("retry-after");
+  if (status === 429 || (status === 403 && (rateRemaining === "0" || /rate limit/i.test(ghMessage)))) {
+    const wait = /rate limit/i.test(ghMessage)
+      ? secondsFromNow(rateReset)
+      : Math.max(1, Number.parseInt(retryAfter ?? "60", 10) || 60);
+    return new GitHubSourceError(
+      "rate_limit",
+      wait > 0 ? `GitHub API 速率受限，约 ${Math.ceil(wait / 60)} 分钟后恢复。` : "GitHub API 速率受限，请稍后重试。",
+      { status, retryAfterSeconds: wait, hint: "已有缓存会继续生效；插件会按刷新周期自动重试。" }
+    );
+  }
+  if (status === 401) {
+    return new GitHubSourceError("auth", "GitHub 凭据无效或已过期，无法读取私有仓库。", {
+      status,
+      hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN 后重试。"
+    });
+  }
+  if (status === 403) {
+    return new GitHubSourceError("auth", "当前 GitHub 凭据没有权限读取该仓库。", {
+      status,
+      hint: tokenPresent ? "确认 token 具有 repo 读取权限、SSO 已授权，且仓库所有者正确。" : "运行 gh auth login 并授予 repo 权限。"
+    });
+  }
+  if (status === 404) {
+    return new GitHubSourceError("not_found", "找不到仓库或分支，或当前凭据无权访问。", {
+      status,
+      hint: tokenPresent
+        ? "检查 owner/repo/ref 是否拼写正确、仓库是否为私有且 token 有权限。"
+        : "私有仓库需要登录：在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN。"
+    });
+  }
+  if (status === 422) {
+    return new GitHubSourceError("invalid", "GitHub 拒绝了请求（422）：请检查分支或 tag 是否存在。", { status });
+  }
+  if (status >= 500) {
+    return new GitHubSourceError("server", `GitHub 服务暂时不可用（HTTP ${status}），请稍后重试。`, { status });
+  }
+  return new GitHubSourceError("http", `GitHub 请求失败（HTTP ${status}）${ghMessage ? `：${ghMessage}` : "。"}`, { status });
+}
+
+export function describeSourceError(error) {
+  const code = error?.code ?? "error";
+  const message = error?.message ?? String(error);
+  const hint = error?.hint ?? "";
+  return { code, message, hint, retryAfterSeconds: error?.retryAfterSeconds ?? 0 };
+}

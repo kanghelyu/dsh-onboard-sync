@@ -1,0 +1,782 @@
+// OnboardHost — sync scheduler, state owner and context renderer.
+// The UI, tools and system-prompt section all read from this one object.
+import {
+  ACTIVATIONS,
+  DEFAULT_SETTINGS,
+  LIMITS,
+  ValidationError,
+  clampInt,
+  diffSnapshots,
+  effectiveStandards,
+  matchWorkspaces,
+  normalizeCwd,
+  normalizeRepository,
+  normalizeSettings,
+  nowIso,
+  publicStandard,
+  renderAllStandardsPrompt,
+  renderCombinedPrompt,
+  renderContextualPrompt,
+  renderResidentPrompt,
+  repositoryKey,
+  searchStandards,
+  sortStandards,
+  standardMatchesQuery
+} from "./core.js";
+import { describeSourceError } from "./github.js";
+import { normalizeStoredState } from "./store.js";
+
+export const PLUGIN_VERSION = "2.0.0";
+
+const PROMPT_SECTION_NAME = "onboard-sync:standards";
+const PROMPT_SECTION_ORDER = 610;
+const PROMPT_REPLACEMENT = "Team onboarding standards were updated.";
+const PROMPT_RETIREMENT = "Team onboarding standards are no longer active.";
+
+export class OnboardHost {
+  constructor({ root, config = {}, store, client, logger = console, autoRefresh = true }) {
+    this.root = root;
+    this.store = store;
+    this.client = client;
+    this.logger = logger;
+    this.autoRefresh = autoRefresh;
+    this.configured = normalizeSettings({
+      repository: config.repository ?? config.repo,
+      refreshIntervalSeconds: config.refreshIntervalSeconds ?? config.intervalSeconds,
+      paused: config.paused,
+      injection: {
+        enabled: config.injectionEnabled,
+        maxChars: config.maxChars,
+        contextualMaxChars: config.contextualMaxChars
+      }
+    });
+    this.settings = this.configured;
+    this.cache = null;
+    this.activity = [];
+    this.status = {
+      state: "idle",
+      error: null,
+      syncing: false,
+      lastAttemptAt: null,
+      lastSuccessAt: null,
+      lastCheckedAt: null,
+      changed: false,
+      lastChange: null
+    };
+    this.meta = { lastAttemptAt: null, lastSuccessAt: null, lastCheckedAt: null };
+    this.nextSyncAt = null;
+    this.failures = 0;
+    this.timer = null;
+    this.syncing = null;
+    this.writeChain = Promise.resolve();
+    this.activitySeq = 0;
+    this.systemPrompt = null;
+    this.detachPrompt = null;
+    this.promptError = null;
+    this.ctx = null;
+  }
+
+  // -------------------------------------------------------------------------
+  // Lifecycle
+  // -------------------------------------------------------------------------
+
+  async init() {
+    await this.store.ensure();
+    const raw = await this.store.readState();
+    if (raw?.__corrupt) {
+      this.addActivity("error", `本地状态文件损坏，已备份并恢复默认配置（${raw.__backup ?? "未知路径"}）。`);
+    }
+    const stored = normalizeStoredState(raw && !raw.__corrupt ? raw : {}, this.configured);
+    this.settings = stored.settings;
+    this.cache = stored.cache;
+    this.activity = stored.activity;
+    this.meta = {
+      lastAttemptAt: typeof raw?.meta?.lastAttemptAt === "string" ? raw.meta.lastAttemptAt : null,
+      lastSuccessAt: typeof raw?.meta?.lastSuccessAt === "string" ? raw.meta.lastSuccessAt : null,
+      lastCheckedAt: typeof raw?.meta?.lastCheckedAt === "string" ? raw.meta.lastCheckedAt : null
+    };
+    const key = repositoryKey(this.settings.repository);
+    if (this.cache && this.cache.repositoryKey !== key) this.cache = null;
+    if (this.cache) {
+      this.cache.repositoryKey = key;
+      this.cache.seed = this.cache.revision === "seed" || this.cache.seed === true;
+      if (this.cache.seed) {
+        this.cache.revision = "seed";
+        this.meta.lastSuccessAt = null;
+      }
+    }
+    if (!this.cache) {
+      try {
+        this.cache = await this.store.loadSeed(this.settings.repository);
+      } catch (error) {
+        this.logger.warn?.(`[onboard-sync] seed load skipped: ${error?.message ?? error}`);
+      }
+      if (this.cache) {
+        this.cache.repositoryKey = key;
+        this.meta.lastSuccessAt = null;
+        if (!this.activity.some((a) => a.kind === "seed")) {
+          this.addActivity("seed", `首次启动：载入内置种子快照（${this.cache.standards.length} 条），等待连接 GitHub 获取最新版本。`);
+        }
+      }
+    }
+    const lastAttempt = Date.parse(this.meta.lastAttemptAt ?? "");
+    this.status.lastAttemptAt = Number.isFinite(lastAttempt) ? this.meta.lastAttemptAt : null;
+    this.status.lastSuccessAt = this.meta.lastSuccessAt ?? null;
+    this.status.lastCheckedAt = this.meta.lastCheckedAt ?? null;
+    this.status.state = "idle";
+    if (this.cache && !this.cache.seed && !this.settings.paused) {
+      this.nextSyncAt = Date.now() + this.settings.refreshIntervalSeconds * 1000;
+    } else {
+      this.nextSyncAt = this.settings.paused ? null : Date.now();
+    }
+    return this;
+  }
+
+  async start() {
+    if (this.timer) return;
+    this.timer = setInterval(() => {
+      if (!this.autoRefresh || this.settings.paused || this.syncing) return;
+      if (this.nextSyncAt != null && Date.now() >= this.nextSyncAt) void this.refresh("auto");
+    }, 1000);
+    if (typeof this.timer.unref === "function") this.timer.unref();
+    if (!this.settings.paused) void this.refresh("startup");
+  }
+
+  async stop() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    this.detachPrompt?.();
+    this.detachPrompt = null;
+    this.systemPrompt = null;
+    try {
+      await this.persist();
+    } catch {
+      // best-effort flush on shutdown
+    }
+  }
+
+  setContext(ctx) {
+    this.ctx = ctx;
+  }
+
+  // -------------------------------------------------------------------------
+  // Prompt integration
+  // -------------------------------------------------------------------------
+
+  attachPrompt(systemPrompt) {
+    if (!systemPrompt || typeof systemPrompt.section !== "function") {
+      this.promptError = "systemPrompt.section 不可用";
+      return null;
+    }
+    this.detachPrompt?.();
+    this.systemPrompt = systemPrompt;
+    try {
+      const dispose = systemPrompt.section({
+        name: PROMPT_SECTION_NAME,
+        order: PROMPT_SECTION_ORDER,
+        interpolate: false,
+        replacement: PROMPT_REPLACEMENT,
+        retirement: PROMPT_RETIREMENT,
+        text: (context) => this.renderPromptForContext(context)
+      });
+      this.promptError = null;
+      this.detachPrompt = () => {
+        try {
+          if (typeof dispose === "function") dispose();
+        } catch (error) {
+          this.logger.warn?.(`[onboard-sync] prompt dispose failed: ${error?.message ?? error}`);
+        }
+        if (this.systemPrompt === systemPrompt) this.systemPrompt = null;
+        if (this.detachPrompt === detach) this.detachPrompt = null;
+      };
+      const detach = this.detachPrompt;
+      return detach;
+    } catch (error) {
+      this.promptError = String(error?.message ?? error);
+      this.logger.error?.(`[onboard-sync] register prompt section failed: ${this.promptError}`);
+      return null;
+    }
+  }
+
+  renderPromptForContext(context) {
+    const cwd = normalizeCwd(context?.session?.header?.cwd);
+    return renderCombinedPrompt(this.cache, this.settings, cwd).text;
+  }
+
+  renderCombined(cwd) {
+    const combined = renderCombinedPrompt(this.cache, this.settings, cwd);
+    return { text: combined.text, chars: combined.chars, resident: combined.resident, contextual: combined.contextual };
+  }
+
+  activeAgentWorkspaces() {
+    const workspaces = [];
+    try {
+      const agents = this.ctx?.get?.("agents");
+      const list = agents?.list?.() ?? [];
+      for (const agent of list) {
+        const cwd = normalizeCwd(agent?.session?.header?.cwd);
+        if (cwd && !workspaces.includes(cwd)) workspaces.push(cwd);
+      }
+    } catch (error) {
+      this.logger.warn?.(`[onboard-sync] cannot inspect active agents: ${error?.message ?? error}`);
+    }
+    return workspaces.slice(0, 8);
+  }
+
+  // -------------------------------------------------------------------------
+  // Sync
+  // -------------------------------------------------------------------------
+
+  async refresh(reason = "manual") {
+    if (this.syncing) return this.syncing;
+    if (reason === "auto" && this.settings.paused) return { ok: true, skipped: true, paused: true };
+    const run = this.performRefresh(reason);
+    this.syncing = run;
+    try {
+      return await run;
+    } finally {
+      this.syncing = null;
+    }
+  }
+
+  async performRefresh(reason) {
+    const startedAt = nowIso();
+    const key = repositoryKey(this.settings.repository);
+    if (reason === "manual") this.failures = 0;
+    this.status.syncing = true;
+    this.status.state = "syncing";
+    this.status.lastAttemptAt = startedAt;
+    this.status.error = null;
+    this.meta.lastAttemptAt = startedAt;
+    const previous = this.cache;
+    const previousKey = previous?.repositoryKey ?? null;
+    const requestEtag = previous && !previous.seed && previousKey === key ? previous.etag ?? previous.treeEtag ?? null : null;
+    try {
+      const result = await this.client.fetchSnapshot({ repository: this.settings.repository, etag: requestEtag });
+      const finishedAt = nowIso();
+      let changed = false;
+      let diff = { added: [], updated: [], removed: [], changed: false };
+      let baseline = false;
+      let snapshot;
+      if (result?.notModified) {
+        snapshot = previous;
+        if (snapshot) {
+          snapshot.etag = result.etag ?? snapshot.etag;
+          snapshot.lastCheckedAt = finishedAt;
+        }
+      } else {
+        snapshot = result;
+        baseline = !previous || previousKey !== snapshot.repositoryKey || previous.seed === true;
+        diff = diffSnapshots(previous, snapshot);
+        changed = baseline ? true : diff.changed;
+      }
+      if (snapshot) {
+        snapshot.repositoryKey = key;
+        snapshot.seed = false;
+        snapshot.etag = snapshot.etag ?? snapshot.treeEtag ?? requestEtag;
+        snapshot.lastCheckedAt = finishedAt;
+        snapshot.savedAt = finishedAt;
+        snapshot.sourceUrl = snapshot.sourceUrl ?? `https://github.com/${this.settings.repository.owner}/${this.settings.repository.repo}/tree/${this.settings.repository.ref}`;
+        this.cache = snapshot;
+      }
+      this.failures = 0;
+      this.status.state = "ok";
+      this.status.error = null;
+      this.status.changed = changed;
+      this.status.lastChangedAt = changed ? finishedAt : this.status.lastChangedAt ?? null;
+      this.meta.lastCheckedAt = finishedAt;
+      this.meta.lastSuccessAt = finishedAt;
+      this.status.lastCheckedAt = finishedAt;
+      this.status.lastSuccessAt = finishedAt;
+      if (changed) {
+        this.status.lastChange = {
+          at: finishedAt,
+          baseline,
+          added: diff.added,
+          updated: diff.updated,
+          removed: diff.removed,
+          revision: snapshot?.revision ?? ""
+        };
+      }
+      const count = snapshot?.standards?.length ?? 0;
+      if (result?.notModified) {
+        if (reason === "manual") this.addActivity("info", "手动检查：远端没有变化，当前规范已是最新。");
+      } else if (baseline) {
+        this.addActivity(
+          "success",
+          `同步完成：从 ${this.settings.repository.owner}/${this.settings.repository.repo}@${this.settings.repository.ref} 载入 ${count} 条标准（rev ${snapshot?.revision ?? "?"}）。`,
+          { added: diff.added, updated: [], removed: [], baseline: true }
+        );
+      } else if (changed) {
+        const detail = [];
+        if (diff.added.length) detail.push(`新增 ${diff.added.length}`);
+        if (diff.updated.length) detail.push(`更新 ${diff.updated.length}`);
+        if (diff.removed.length) detail.push(`移除 ${diff.removed.length}`);
+        this.addActivity("success", `同步完成：${detail.join(" · ")}（共 ${count} 条，rev ${snapshot?.revision ?? "?"}）。`, diff);
+      } else if (reason === "manual") {
+        this.addActivity("info", `手动刷新完成：远端文件有更新，但标准内容无变化（rev ${snapshot?.revision ?? "?"}）。`);
+      }
+      this.scheduleNext();
+      await this.persist();
+      return {
+        ok: true,
+        changed,
+        baseline,
+        notModified: Boolean(result?.notModified),
+        revision: snapshot?.revision ?? "",
+        counts: this.counts(),
+        added: diff.added,
+        updated: diff.updated,
+        removed: diff.removed,
+        state: this.status.state,
+        at: finishedAt
+      };
+    } catch (error) {
+      this.failures += 1;
+      const info = error instanceof ValidationError
+        ? { code: "invalid", message: error.message, hint: "修正仓库内容后，下一次刷新会自动重试；旧缓存继续生效。", retryAfterSeconds: 0 }
+        : describeSourceError(error);
+      const at = nowIso();
+      this.status.state = "error";
+      this.status.error = { ...info, at };
+      this.status.changed = false;
+      this.meta.lastCheckedAt = at;
+      this.status.lastCheckedAt = at;
+      this.addActivity("error", `同步失败：${info.message}`, { code: info.code, hint: info.hint, keptCache: Boolean(this.cache) });
+      let delay;
+      const intervalMs = this.settings.refreshIntervalSeconds * 1000;
+      if (info.retryAfterSeconds > 0) {
+        delay = Math.max(intervalMs, info.retryAfterSeconds * 1000);
+      } else {
+        delay = Math.min(600_000, intervalMs * 2 ** Math.min(this.failures - 1, 3));
+      }
+      this.nextSyncAt = this.settings.paused ? null : Date.now() + Math.max(intervalMs, delay);
+      this.logger.warn?.(`[onboard-sync] refresh failed (${info.code}): ${info.message}`);
+      await this.persist();
+      return {
+        ok: false,
+        changed: false,
+        revision: this.cache?.revision ?? "",
+        state: this.status.state,
+        error: { ...info, at },
+        keptCache: Boolean(this.cache),
+        retryAt: this.nextSyncAt ? new Date(this.nextSyncAt).toISOString() : null
+      };
+    } finally {
+      this.status.syncing = false;
+    }
+  }
+
+  scheduleNext() {
+    if (this.settings.paused) {
+      this.nextSyncAt = null;
+      return;
+    }
+    this.nextSyncAt = Date.now() + this.settings.refreshIntervalSeconds * 1000;
+  }
+
+  // -------------------------------------------------------------------------
+  // Settings & overrides
+  // -------------------------------------------------------------------------
+
+  async saveSettings(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    let repoInput;
+    if (typeof input.repository === "string") {
+      repoInput = { ...this.settings.repository, slug: input.repository.trim() };
+    } else if (input.repository && typeof input.repository === "object") {
+      repoInput = { ...this.settings.repository, ...input.repository };
+    } else {
+      repoInput = this.settings.repository;
+    }
+    let nextRepo;
+    try {
+      nextRepo = normalizeRepository(repoInput);
+    } catch (error) {
+      throw new Error(error?.message ?? "仓库配置无效");
+    }
+    const candidate = normalizeSettings({
+      repository: nextRepo,
+      refreshIntervalSeconds: input.refreshIntervalSeconds ?? this.settings.refreshIntervalSeconds,
+      paused: input.paused ?? this.settings.paused,
+      injection: {
+        ...this.settings.injection,
+        ...(input.injection && typeof input.injection === "object" ? input.injection : {})
+      },
+      overrides: this.settings.overrides
+    });
+    if (input.refreshIntervalSeconds !== undefined) {
+      const n = Number(input.refreshIntervalSeconds);
+      if (!Number.isFinite(n) || n < LIMITS.refreshIntervalSeconds.min || n > LIMITS.refreshIntervalSeconds.max) {
+        throw new Error(`刷新间隔需在 ${LIMITS.refreshIntervalSeconds.min}–${LIMITS.refreshIntervalSeconds.max} 秒之间。`);
+      }
+    }
+    const prev = this.settings;
+    const prevKey = repositoryKey(prev.repository);
+    const nextKey = repositoryKey(candidate.repository);
+    const repoChanged = prevKey !== nextKey;
+    const wasPaused = prev.paused;
+    this.settings = candidate;
+    const notes = [];
+    if (repoChanged) {
+      notes.push(`数据源切换为 ${candidate.repository.owner}/${candidate.repository.repo}@${candidate.repository.ref}`);
+      this.cache = await this.store.loadSeed(candidate.repository);
+      if (this.cache) this.cache.repositoryKey = nextKey;
+      this.failures = 0;
+      this.status.error = null;
+      this.status.state = this.cache ? "ok" : "idle";
+      this.status.lastChange = null;
+      this.meta.lastSuccessAt = null;
+      this.status.lastSuccessAt = null;
+    }
+    if (prev.refreshIntervalSeconds !== candidate.refreshIntervalSeconds) {
+      notes.push(`刷新间隔 ${prev.refreshIntervalSeconds}s → ${candidate.refreshIntervalSeconds}s`);
+    }
+    if (prev.paused !== candidate.paused) notes.push(candidate.paused ? "已暂停自动刷新" : "已恢复自动刷新");
+    if (prev.injection.enabled !== candidate.injection.enabled) notes.push(candidate.injection.enabled ? "已开启上下文注入" : "已关闭上下文注入");
+    if (prev.injection.maxChars !== candidate.injection.maxChars) notes.push(`常驻预算 ${prev.injection.maxChars} → ${candidate.injection.maxChars} 字符`);
+    if (prev.injection.contextualMaxChars !== candidate.injection.contextualMaxChars) notes.push(`项目触发预算 ${prev.injection.contextualMaxChars} → ${candidate.injection.contextualMaxChars} 字符`);
+    if (notes.length) this.addActivity("setting", `设置已更新：${notes.join("；")}。`);
+    if (candidate.paused) {
+      this.nextSyncAt = null;
+    } else if (repoChanged || wasPaused) {
+      this.nextSyncAt = Date.now();
+    } else if (prev.refreshIntervalSeconds !== candidate.refreshIntervalSeconds) {
+      this.nextSyncAt = Date.now() + candidate.refreshIntervalSeconds * 1000;
+    }
+    await this.persist();
+    if (repoChanged && !candidate.paused) {
+      await this.refresh("settings");
+    } else if (wasPaused && !candidate.paused && !this.syncing) {
+      // Let the scheduler pick it up immediately; no need to block the save.
+      this.nextSyncAt = Date.now();
+    }
+    return this.getStatus();
+  }
+
+  async setStandard(request = {}) {
+    const id = typeof request.id === "string" ? request.id.trim() : "";
+    if (!id) throw new Error("缺少标准 id。");
+    const standard = (this.cache?.standards ?? []).find((s) => s.id === id);
+    if (!standard) throw new Error(`找不到标准「${id}」。`);
+    if (request.activation !== undefined && request.activation !== null && !ACTIVATIONS.includes(request.activation)) {
+      throw new Error(`生效方式必须是 ${ACTIVATIONS.join(" / ")}。`);
+    }
+    const next = { ...this.settings.overrides };
+    const current = { ...(next[id] ?? {}) };
+    let changed = false;
+    if (request.enabled !== undefined) {
+      if (request.enabled === null) {
+        if ("enabled" in current) {
+          delete current.enabled;
+          changed = true;
+        }
+      } else if (typeof request.enabled === "boolean") {
+        if (current.enabled !== request.enabled) {
+          current.enabled = request.enabled;
+          changed = true;
+        }
+      }
+    }
+    if (request.activation !== undefined) {
+      if (request.activation === null) {
+        if ("activation" in current) {
+          delete current.activation;
+          changed = true;
+        }
+      } else if (current.activation !== request.activation) {
+        current.activation = request.activation;
+        changed = true;
+      }
+    }
+    if (!changed) return this.getStatus();
+    if (Object.keys(current).length) next[id] = current;
+    else delete next[id];
+    this.settings = { ...this.settings, overrides: next };
+    const eff = effectiveStandards(this.cache, this.settings).find((s) => s.id === id);
+    const notes = [];
+    if (request.enabled === false) notes.push("已在本机停用");
+    else if (request.enabled === true) notes.push("已在本机启用");
+    if (request.activation) notes.push(`生效方式改为 ${request.activation}`);
+    else if (request.activation === null) notes.push("生效方式恢复仓库默认");
+    if (request.enabled === null) notes.push("启用状态恢复仓库默认");
+    this.addActivity("override", `本地覆盖：「${standard.title}」${notes.join("，") || "已更新"}。`, { id, override: next[id] ?? null });
+    await this.persist();
+    return { ...this.getStatus(), effectiveActivation: eff?.effectiveActivation ?? standard.activation };
+  }
+
+  async resetOverrides() {
+    if (Object.keys(this.settings.overrides).length === 0) return this.getStatus();
+    this.settings = { ...this.settings, overrides: {} };
+    this.addActivity("override", "已清空全部本地覆盖，恢复仓库默认。");
+    await this.persist();
+    return this.getStatus();
+  }
+
+  // -------------------------------------------------------------------------
+  // Read surfaces
+  // -------------------------------------------------------------------------
+
+  counts() {
+    const items = effectiveStandards(this.cache, this.settings);
+    return {
+      total: items.length,
+      enabled: items.filter((s) => s.enabled).length,
+      always: items.filter((s) => s.enabled && s.effectiveActivation === "always").length,
+      matching: items.filter((s) => s.enabled && s.effectiveActivation === "matching").length,
+      manual: items.filter((s) => s.enabled && s.effectiveActivation === "manual").length,
+      core: items.filter((s) => s.priority === "core").length,
+      recommended: items.filter((s) => s.priority === "recommended").length,
+      optional: items.filter((s) => s.priority === "optional").length,
+      overridden: items.filter((s) => s.overridden).length,
+      disabled: items.filter((s) => !s.enabled).length
+    };
+  }
+
+  getInjectionInfo() {
+    const resident = renderResidentPrompt(this.cache, this.settings);
+    const effective = effectiveStandards(this.cache, this.settings);
+    const contextualRules = sortStandards(effective.filter((s) => s.enabled && s.effectiveActivation === "matching")).map((s) => ({
+      id: s.id,
+      title: s.title,
+      rule: s.rule,
+      workspaces: s.match.workspaces,
+      priority: s.priority,
+      owner: s.owner
+    }));
+    const workspaces = this.activeAgentWorkspaces();
+    const activeSessions = workspaces.map((cwd) => {
+      const combined = this.renderCombined(cwd);
+      return {
+        cwd,
+        matched: combined.contextual.included,
+        text: combined.text,
+        chars: combined.chars,
+        resident: combined.resident,
+        contextual: combined.contextual
+      };
+    });
+    return {
+      enabled: this.settings.injection.enabled,
+      bound: Boolean(this.systemPrompt),
+      promptError: this.promptError,
+      resident,
+      contextualRules,
+      activeSessions,
+      all: renderAllStandardsPrompt(this.cache, this.settings)
+    };
+  }
+
+  getStatus() {
+    const key = repositoryKey(this.settings.repository);
+    const effective = effectiveStandards(this.cache, this.settings);
+    const standards = sortStandards(effective).map((standard) =>
+      publicStandard(standard, { repository: this.settings.repository, manifest: this.cache?.manifest })
+    );
+    return {
+      ok: true,
+      generatedAt: nowIso(),
+      version: PLUGIN_VERSION,
+      settings: this.settings,
+      repository: {
+        ...this.settings.repository,
+        key,
+        url: `https://github.com/${this.settings.repository.owner}/${this.settings.repository.repo}/tree/${this.settings.repository.ref}`
+      },
+      status: {
+        state: this.status.state,
+        paused: this.settings.paused,
+        syncing: Boolean(this.syncing),
+        lastAttemptAt: this.status.lastAttemptAt,
+        lastSuccessAt: this.status.lastSuccessAt,
+        lastCheckedAt: this.status.lastCheckedAt,
+        nextSyncAt: this.settings.paused ? null : this.nextSyncAt ? new Date(this.nextSyncAt).toISOString() : null,
+        error: this.status.error,
+        failures: this.failures,
+        source: this.cache?.seed ? "seed" : this.cache ? "github" : "none",
+        revision: this.cache?.revision ?? null,
+        treeSha: this.cache?.treeSha ?? null,
+        changed: this.status.changed,
+        lastChange: this.status.lastChange ?? null,
+        lastChangedAt: this.status.lastChangedAt ?? null
+      },
+      manifest: this.cache?.manifest ?? null,
+      manifestSource: this.cache?.manifestSource ?? "auto",
+      standards,
+      counts: this.counts(),
+      injection: this.getInjectionInfo(),
+      activity: this.activity,
+      warnings: this.cache?.warnings ?? [],
+      storage: { dataDir: this.root, statePath: this.store.statePath, seed: Boolean(this.cache?.seed) },
+      sourceUrl: this.cache?.sourceUrl ?? `https://github.com/${this.settings.repository.owner}/${this.settings.repository.repo}`
+    };
+  }
+
+  preview(cwd) {
+    const workspace = normalizeCwd(cwd);
+    const combined = this.renderCombined(workspace || null);
+    return {
+      workspace,
+      resident: combined.resident,
+      contextual: combined.contextual,
+      combined: combined.text,
+      chars: combined.chars,
+      repository: this.settings.repository,
+      revision: this.cache?.revision ?? null,
+      contentRevision: this.cache?.contentRevision ?? null,
+      generatedAt: nowIso()
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Tool handlers
+  // -------------------------------------------------------------------------
+
+  toolList(args = {}) {
+    const effective = effectiveStandards(this.cache, this.settings);
+    const query = typeof args.query === "string" ? args.query.trim() : "";
+    const activation = ACTIVATIONS.includes(args.activation) ? args.activation : null;
+    const includeDisabled = args.includeDisabled === true;
+    const cwd = normalizeCwd(args.cwd);
+    let items = effective.filter((s) => includeDisabled || s.enabled);
+    if (activation) items = items.filter((s) => s.effectiveActivation === activation);
+    if (query) items = items.filter((s) => standardMatchesQuery(s, query));
+    items = sortStandards(items);
+    const origin = this.cache?.repository;
+    return {
+      source: this.cache ? (this.cache.seed ? "seed" : "github") : "none",
+      repository: origin ? `${origin.owner}/${origin.repo}@${origin.ref}` : null,
+      revision: this.cache?.revision ?? null,
+      rulesRevision: this.cache?.contentRevision ?? null,
+      count: items.length,
+      standards: items.map((s) => ({
+        id: s.id,
+        title: s.title,
+        rule: s.rule,
+        priority: s.priority,
+        activation: s.effectiveActivation,
+        ...(s.effectiveActivation === "matching" ? { workspaces: s.match.workspaces, matched: cwd ? matchWorkspaces(s, cwd) : undefined } : {}),
+        tags: s.tags,
+        owner: s.owner,
+        ...(s.enabled ? {} : { enabled: false })
+      })),
+      ...(items.length
+        ? { hint: "Call onboard_get(id) for the full rule, checklist and guidance; onboard_search(query) ranks by relevance." }
+        : { hint: query ? "No standard matched. Call onboard_list without query to see all available standards." : "No enabled standards. The user can enable or sync them in Onboard Sync." })
+    };
+  }
+
+  toolGet(args = {}) {
+    const id = typeof args.id === "string" ? args.id.trim().toLowerCase() : "";
+    if (!id) throw new Error("缺少 id。请先调用 onboard_list 或 onboard_search。");
+    const effective = effectiveStandards(this.cache, this.settings);
+    const found = effective.find((s) => s.id === id) ?? effective.find((s) => s.title.trim().toLowerCase() === id);
+    if (!found) {
+      const ids = sortStandards(effective).map((s) => s.id).slice(0, 24).join(", ");
+      throw new Error(`找不到标准「${id}」。可用 id：${ids || "（当前没有标准）"}`);
+    }
+    const origin = this.cache?.repository;
+    return {
+      ...publicStandard(found, {}),
+      revision: this.cache?.revision ?? null,
+      source: this.cache ? (this.cache.seed ? "seed" : "github") : "none",
+      repository: origin ? `${origin.owner}/${origin.repo}@${origin.ref}` : null,
+      ...(found.enabled ? {} : { notice: "该标准已在本机停用，不会自动注入；如果用户需要，可在 Onboard Sync 面板中启用。" })
+    };
+  }
+
+  toolSearch(args = {}) {
+    const query = typeof args.query === "string" ? args.query.trim() : "";
+    if (!query) throw new Error("缺少 query。描述你想查的主题、技术栈或关键词。");
+    const limit = clampInt(args.limit, { min: 1, max: 10, fallback: 5 });
+    const matches = searchStandards(this.cache, this.settings, query, { limit });
+    const origin = this.cache?.repository;
+    return {
+      query,
+      source: this.cache ? (this.cache.seed ? "seed" : "github") : "none",
+      revision: this.cache?.revision ?? null,
+      rulesRevision: this.cache?.contentRevision ?? null,
+      count: matches.length,
+      matches: matches.map((s) => ({
+        id: s.id,
+        title: s.title,
+        rule: s.rule,
+        priority: s.priority,
+        activation: s.effectiveActivation,
+        tags: s.tags,
+        score: s.score
+      })),
+      hint: matches.length ? "Call onboard_get(id) to read the full standard before applying it." : "No match. Try onboard_list to see every available standard.",
+      ...(origin ? { repository: `${origin.owner}/${origin.repo}@${origin.ref}` } : {})
+    };
+  }
+
+  async toolSync() {
+    const result = await this.refresh("manual");
+    const cache = this.cache;
+    const origin = cache?.repository;
+    const currentKey = repositoryKey(this.settings.repository);
+    const summary = {
+      ok: result.ok !== false,
+      changed: Boolean(result.changed),
+      revision: result.revision ?? cache?.revision ?? null,
+      counts: result.counts ?? this.counts(),
+      added: result.added ?? [],
+      updated: result.updated ?? [],
+      removed: result.removed ?? [],
+      source: cache ? (cache.seed ? "seed" : "github") : "none",
+      repository: origin ? `${origin.owner}/${origin.repo}@${origin.ref}` : null,
+      ...(cache && origin && origin.key !== currentKey ? { stale: true } : {})
+    };
+    if (result.error) {
+      summary.error = { message: result.error.message, hint: result.error.hint ?? "" };
+      summary.keptCache = Boolean(result.keptCache);
+    }
+    return summary;
+  }
+
+  // -------------------------------------------------------------------------
+  // Activity & persistence
+  // -------------------------------------------------------------------------
+
+  addActivity(kind, message, detail = null) {
+    this.activitySeq += 1;
+    this.activity.unshift({
+      id: `act-${Date.now().toString(36)}-${this.activitySeq}`,
+      at: nowIso(),
+      kind,
+      message,
+      ...(detail ? { detail } : {})
+    });
+    if (this.activity.length > LIMITS.maxActivity) this.activity.length = LIMITS.maxActivity;
+  }
+
+  async persist() {
+    const state = {
+      version: 1,
+      savedAt: nowIso(),
+      settings: this.settings,
+      cache: this.cache,
+      activity: this.activity.slice(0, LIMITS.maxActivity),
+      meta: {
+        lastAttemptAt: this.status.lastAttemptAt ?? this.meta.lastAttemptAt ?? null,
+        lastSuccessAt: this.meta.lastSuccessAt ?? null,
+        lastCheckedAt: this.meta.lastCheckedAt ?? null
+      }
+    };
+    this.writeChain = this.writeChain
+      .catch(() => {})
+      .then(() => this.store.writeState(state));
+    return this.writeChain;
+  }
+}
+
+export function summarizeSyncResult(result) {
+  if (!result) return "没有返回同步结果。";
+  if (result.skipped) return "已暂停自动刷新，未执行同步。";
+  if (result.ok === false) return `同步失败：${result.error?.message ?? "未知错误"}`;
+  if (result.changed) return `同步完成（rev ${result.revision || "?"}）`;
+  return `检查完成，没有变化（rev ${result.revision || "?"}）`;
+}
