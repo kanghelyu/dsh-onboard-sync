@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.jsx";
 import {
   ACTIVITY_KINDS,
@@ -7,6 +7,7 @@ import {
   dayLabel,
   formatClockTime,
   formatRelative,
+  formatSeconds,
   syncInfo,
   shortSha
 } from "../ui.jsx";
@@ -54,6 +55,7 @@ export function ActivityView({ data, now, refresh, refreshing, pushToast }) {
   const { activity, status, repository, settings } = data;
   const [filter, setFilter] = useState("all");
   const [expanded, setExpanded] = useState({});
+  const tabRefs = useRef([]);
   const info = syncInfo(data);
 
   const filtered = useMemo(() => filterActivity(activity || [], filter), [activity, filter]);
@@ -82,6 +84,18 @@ export function ActivityView({ data, now, refresh, refreshing, pushToast }) {
   }, [activity]);
 
   const toggle = (id) => setExpanded((previous) => ({ ...previous, [id]: !previous[id] }));
+
+  function onTabKeyDown(event, index) {
+    let next = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % FILTERS.length;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + FILTERS.length) % FILTERS.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = FILTERS.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    setFilter(FILTERS[next].key);
+    tabRefs.current[next]?.focus();
+  }
 
   return (
     <div className="ob-page ob-activity">
@@ -114,7 +128,7 @@ export function ActivityView({ data, now, refresh, refreshing, pushToast }) {
           <span className={cx("ob-activity-stat__icon", `is-${info.tone}`)}><Icon name="repo" size={16} /></span>
           <div className="ob-activity-stat__repo">
             <strong>{repository.owner}/{repository.repo}</strong>
-            <span>{settings.paused ? "自动轮询已暂停" : "每 " + settings.refreshIntervalSeconds + " 秒自动校验"} · rev {shortSha(status.revision, 8) || "seed"}</span>
+            <span>{settings.paused ? "自动轮询已暂停" : "每 " + formatSeconds(settings.refreshIntervalSeconds) + "自动校验"} · rev {shortSha(status.revision, 8) || "seed"}</span>
           </div>
           <button type="button" className="ob-btn ob-btn--outline ob-btn--sm" onClick={refresh} disabled={refreshing || status.syncing}>
             <Icon name="refresh" size={14} className={refreshing || status.syncing ? "ob-spin" : ""} />
@@ -126,14 +140,19 @@ export function ActivityView({ data, now, refresh, refreshing, pushToast }) {
       <section className="ob-activity-card">
         <div className="ob-activity-card__bar">
           <div className="ob-activity-filters" role="tablist" aria-label="筛选活动">
-            {FILTERS.map((entry) => (
+            {FILTERS.map((entry, index) => (
               <button
                 key={entry.key}
+                ref={(node) => { tabRefs.current[index] = node; }}
+                id={`ob-activity-tab-${entry.key}`}
                 type="button"
                 role="tab"
                 aria-selected={filter === entry.key}
+                aria-controls="ob-activity-panel"
+                tabIndex={filter === entry.key ? 0 : -1}
                 className={cx("ob-activity-filter", filter === entry.key && "is-active")}
                 onClick={() => setFilter(entry.key)}
+                onKeyDown={(event) => onTabKeyDown(event, index)}
               >
                 {entry.label}
               </button>
@@ -142,6 +161,7 @@ export function ActivityView({ data, now, refresh, refreshing, pushToast }) {
           <span className="ob-activity-card__hint">时间为本地时区 · 按天分组</span>
         </div>
 
+        <div id="ob-activity-panel" role="tabpanel" aria-labelledby={`ob-activity-tab-${filter}`} tabIndex={0}>
         {groups.length === 0 ? (
           <div className="ob-activity-empty">
             <span className="ob-activity-empty__icon"><Icon name="activity" size={26} /></span>
@@ -214,6 +234,7 @@ export function ActivityView({ data, now, refresh, refreshing, pushToast }) {
             ))}
           </div>
         )}
+        </div>
       </section>
 
       <div className="ob-activity-foot">

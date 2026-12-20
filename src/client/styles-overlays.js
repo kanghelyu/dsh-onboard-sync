@@ -112,14 +112,21 @@ export const overlays = String.raw`
 /* ============================================================
    RESPONSIVE SHELL
    ============================================================ */
-@media (max-width:1080px){
+@container ob (max-width:1180px){
+  .ob-topbar__search{width:34px;padding:0;justify-content:center;gap:0}
+  .ob-topbar__search>span,.ob-topbar__search .ob-kbd{display:none}
+  .ob-repochip__copy strong{max-width:200px}
+}
+@container ob (max-width:1080px){
   .ob-sidebar{width:214px}
-  .ob-topbar__brand{width:200px}
-  .ob-topbar__search{width:136px}
+  .ob-topbar{gap:10px;padding:0 16px}
+  .ob-topbar__brand{width:190px}
+  .ob-repochip .ob-statuspill{display:none}
+  .ob-repochip__copy strong{max-width:180px}
   .ob-main__bar{padding:0 18px}
   .ob-main__inner{padding:18px 18px 30px;gap:13px}
 }
-@media (max-width:900px){
+@container ob (max-width:900px){
   .ob-topbar{height:58px;padding:0 12px;gap:8px}
   .ob-topbar__menu{display:inline-grid}
   .ob-topbar__brand{width:auto;flex:1;gap:8px}
@@ -148,8 +155,12 @@ export const overlays = String.raw`
   .ob-drawer__meta{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ob-toasts{right:10px;bottom:10px;left:10px;max-width:none;align-items:stretch}
 }
-@media (max-width:640px){
-  .ob-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container ob (max-width:640px){
+  .ob-topbar{gap:6px;padding:0 9px}
+  .ob-topbar__right{gap:5px}
+  .ob-topbar__countdown{display:none}
+  .ob-topbar__syncbtn{padding:0 8px;height:32px}
+  .ob-topbar__syncbtn span{display:none}
   .ob-toolbar{gap:7px}
   .ob-search{flex-basis:100%}
   .ob-pagehead{margin-bottom:2px}

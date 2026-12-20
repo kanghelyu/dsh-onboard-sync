@@ -117,11 +117,36 @@ const openBraces = (css.match(/\{/g) || []).length;
 const closeBraces = (css.match(/\}/g) || []).length;
 assert.equal(openBraces, closeBraces, "CSS braces are balanced");
 assert.ok(!/\/\*(?![\s\S]*?\*\/)/.test(css), "no unterminated CSS comments");
-assert.match(css, /@media\s*\(max-width:\s*\d+px\)/, "responsive breakpoints present");
+assert.match(css, /container-type:\s*inline-size/, "root is an inline-size query container");
+assert.match(css, /@container\s+ob\s*\(max-width:\s*\d+px\)/, "responsive container breakpoints present");
+assert.match(css, /@container\s+ob\s*\(max-width:\s*900px\)/, "compact navigation breakpoint present");
+assert.ok(!/@media[^{}]*max-width/.test(css), "no viewport max-width media queries; layout follows its own container");
 assert.match(css, /prefers-reduced-motion/, "reduced-motion support present");
 assert.match(css, /\.ob-root\[data-theme=["']?light["']?\]/, "light theme override present");
 assert.match(css, /\.ob-root\{[\s\S]*?--ob-bg:/, "dark theme is the design baseline on .ob-root");
 assert.match(css, /\[data-theme=["']?light["']?\]|prefers-color-scheme:\s*light/, "theme adaptation present");
+
+// 5b) v4 architecture contracts that previously regressed in the real host:
+// - React 19 drops `inert=""`; host runs React 19, so inert must be boolean.
+// - The compact-nav observer must re-run when the app shell first appears.
+// - Several modals may stack; only the top entry may own Escape / Tab.
+const appSource = readFileSync(path.join(root, "src", "client", "app.jsx"), "utf8");
+assert.ok(!/inert=\{[^}\n]*\?\s*""/.test(appSource), "inert flags are boolean/undefined, not empty strings");
+assert.match(appSource, /inert=\{backgroundInert \|\| undefined\}/, "topbar/main inert is driven by modal state");
+assert.match(appSource, /const hasData = Boolean\(data\);/, "shell readiness is tracked explicitly");
+assert.match(appSource, /\}, \[hasData\]\);/, "compact-nav ResizeObserver attaches once the shell exists");
+assert.match(appSource, /width <= 900/, "JS compact threshold matches the 900px container query");
+assert.match(appSource, /modalStack\[modalStack\.length - 1\] !== entry/, "only the topmost modal handles keys");
+assert.match(appSource, /function isUsableFocusTarget/, "focus restore checks connected, visible and non-inert targets");
+assert.match(appSource, /!node\.closest\("\[inert\]"\)/, "focus restore skips openers hidden behind another modal");
+assert.match(appSource, /lastOpener = previous/, "logical opener survives modal-to-modal hand-offs");
+assert.match(appSource, /restoreFallbackFocus\(\)/, "closing the last modal falls back to a visible trigger");
+assert.match(appSource, /role="option"\s*\n\s*tabIndex=\{-1\}/, "combobox options use activedescendant, not the Tab order");
+assert.match(appSource, /node\.tabIndex >= 0/, "modal focus trap tracks only genuinely tabbable elements");
+assert.match(appSource, /!nodes\.includes\(current\)/, "modal focus trap redirects focus that lands on a non-tab-stop");
+assert.match(appSource, /ob-cmd__list[^\n]*tabIndex=\{-1\}/, "palette scroll list is not a native Tab stop");
+assert.match(css, /\.ob-pulse\{[^}]*flex:none/, "sidebar sync pulse keeps its intrinsic height inside the scroll area");
+assert.match(css, /@container ob \(max-width:1060px\)/, "four-up stat cards collapse before their footers get clipped");
 
 // 6) Literal class audit: every ob-* class emitted by JSX/JS should exist in CSS.
 function walk(dir, out = []) {
@@ -142,7 +167,8 @@ const used = new Map(); // class -> first file
 const dynamicPrefixes = new Set();
 const nonClassIds = new Set([
   "ob-ring-grad", "ob-edge-mint", "ob-edge-cyan", "ob-edge-amber", // SVG paint ids
-  "ob-budget-resident", "ob-budget-contextual", "ob-std-search" // input ids / label targets
+  "ob-budget-resident", "ob-budget-contextual", "ob-std-search", // input ids / label targets
+  "ob-cmd-listbox", "ob-activity-panel" // ARIA relationship ids
 ]);
 for (const file of sources) {
   const text = readFileSync(file, "utf8");

@@ -310,17 +310,17 @@ export const flow = String.raw`
 .ob-prompt__empty p{margin:0;font-size:10px;line-height:1.65;color:var(--ob-ink-3);max-width:330px}
 .ob-prompt__empty.is-disabled{opacity:.7}
 
-@media (max-width:1180px){
+@container ob (max-width:1180px){
   .ob-inj-grid{grid-template-columns:minmax(0,320px) minmax(0,1fr)}
   .ob-flow .ob-toolbelt{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media (max-width:960px){
+@container ob (max-width:960px){
   .ob-inj-grid{grid-template-columns:1fr}
   .ob-inj-controls{position:static}
   .ob-flow-summary{grid-template-columns:1fr}
   .ob-flow-canvas:not(.is-mobile){grid-template-columns:minmax(0,1fr) 16px minmax(0,.95fr) 16px minmax(0,1.15fr) 16px minmax(0,.9fr);padding:16px 10px}
 }
-@media (max-width:640px){
+@container ob (max-width:640px){
   .ob-flow-card__bar{padding:10px 12px}
   .ob-flow-summary{grid-template-columns:1fr}
   .ob-layer{padding:13px 12px 11px}

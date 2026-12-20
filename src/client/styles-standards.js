@@ -168,7 +168,7 @@ export const standards = String.raw`
 .ob-timeline-row__ids code{font:550 10px/1.5 var(--ob-mono);padding:2px 5px;border-radius:5px;background:var(--ob-panel-2);color:var(--ob-ink-2);border:1px solid var(--ob-border);word-break:break-all}
 .ob-activity-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:13px;padding-top:11px;border-top:1px dashed var(--ob-border);font-size:10px;color:var(--ob-ink-3)}
 .ob-activity-foot code{font:500 10px var(--ob-mono);color:var(--ob-ink-2);background:var(--ob-panel-2);padding:2px 5px;border-radius:5px;border:1px solid var(--ob-border)}
-@media (max-width:640px){
+@container ob (max-width:640px){
   .ob-activity-stat{flex:1 1 calc(50% - 5px)}
   .ob-activity-stat--grow{flex-basis:100%}
   .ob-stdgrid{grid-template-columns:1fr}

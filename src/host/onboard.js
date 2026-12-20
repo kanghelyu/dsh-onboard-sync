@@ -26,7 +26,7 @@ import {
 import { describeSourceError } from "./github.js";
 import { normalizeStoredState } from "./store.js";
 
-export const PLUGIN_VERSION = "3.0.0";
+export const PLUGIN_VERSION = "4.0.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
 const PROMPT_SECTION_ORDER = 610;

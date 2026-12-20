@@ -32,7 +32,26 @@
 | **同步动态** | 每次启动、手动、自动刷新以及新增 / 更新 / 移除的记录；失败时保留上一版缓存并明确标注 |
 | **设置** | 切换数据源仓库与分支、调整刷新间隔（15 秒–24 小时 / 手输秒数）、暂停轮询、修改注入预算、查看 Agent 工具带、隐私与数据目录 |
 
-全局还提供：`Ctrl / ⌘ + K` 命令面板、明暗主题切换、规范详情抽屉、Toast 反馈、响应式布局与减弱动效适配。
+全局还提供：`Ctrl / ⌘ + K` 命令面板、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。
+
+---
+
+## 界面预览
+
+![总览：团队共识，无声抵达](docs/screenshots/v4/1440-overview.png)
+
+![注入实验室：预算、命中与真实提示词预览](docs/screenshots/v4/1440-injection.png)
+
+<table>
+<tr>
+<td><img src="docs/screenshots/v4/390-overview.png" width="230" alt="390px 总览"></td>
+<td><img src="docs/screenshots/v4/390-nav-open.png" width="230" alt="390px 导航抽屉"></td>
+<td><img src="docs/screenshots/v4/a11y-drawer.png" width="420" alt="规范详情抽屉"></td>
+</tr>
+<tr><td align="center">390px 总览</td><td align="center">紧凑导航</td><td align="center">规范详情抽屉</td></tr>
+</table>
+
+更多 6 个视图 × 桌面 / 平板 / 手机截图见 [docs/screenshots/README.md](docs/screenshots/README.md)。
 
 ---
 
@@ -55,7 +74,7 @@
   └───────────────────────────────────────────────────────────────────┘
               │
               ▼
-  客户端「同频 Onboard」原生工作台（React 18）
+  客户端「同频 Onboard」原生工作台（React，运行于 DSH 宿主）
 ```
 
 一个关键设计：**客户端 UI、四个工具和 system prompt 段读取同一个 `OnboardHost` 状态**。你在注入实验室看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停，下一次组装立即生效。
@@ -208,7 +227,7 @@ node scripts/client-smoke.mjs # 真实客户端 bundle 渲染烟雾测试
 node scripts/e2e.mjs         # Playwright 端到端验收（需独立验证实例）
 ```
 
-`npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。验收范围、证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
+`npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
 
 ---
 

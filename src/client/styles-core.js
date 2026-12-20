@@ -58,6 +58,7 @@ export const core = String.raw`
   --ob-hero-ink-2:rgba(230,244,255,.86);
   --ob-hero-ink-3:rgba(214,234,252,.76);
   position:relative;width:100%;height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+  container-type:inline-size;container-name:ob;
   background:
     radial-gradient(1100px 600px at 78% -10%,rgba(48,196,180,.09),transparent 62%),
     radial-gradient(900px 600px at 5% 108%,rgba(72,128,255,.1),transparent 64%),
@@ -272,7 +273,7 @@ export const core = String.raw`
 .ob-nav__live{font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--ob-mint);border:1px solid color-mix(in srgb,var(--ob-mint) 34%,transparent);background:var(--ob-mint-soft);padding:2px 5px;border-radius:6px}
 .ob-nav__live.is-off{color:var(--ob-ink-3);border-color:var(--ob-border);background:var(--ob-panel-2)}
 .ob-nav__warn{width:7px;height:7px;border-radius:50%;background:var(--ob-rose);box-shadow:0 0 0 3px var(--ob-rose-soft);flex:none}
-.ob-pulse{position:relative;border:1px solid var(--ob-border);border-radius:16px;padding:11px 12px 10px;background:linear-gradient(160deg,color-mix(in srgb,var(--ob-panel-3) 75%,transparent),var(--ob-panel) 70%);overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.045)}
+.ob-pulse{position:relative;flex:none;border:1px solid var(--ob-border);border-radius:16px;padding:11px 12px 10px;background:linear-gradient(160deg,color-mix(in srgb,var(--ob-panel-3) 75%,transparent),var(--ob-panel) 70%);overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.045)}
 .ob-pulse::after{content:"";position:absolute;right:-34px;top:-38px;width:100px;height:100px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--ob-mint) 20%,transparent),transparent);pointer-events:none}
 .ob-pulse__head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;position:relative;z-index:1}
 .ob-pulse__label{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:750;letter-spacing:.15em;color:var(--ob-ink-3)}
@@ -289,7 +290,7 @@ export const core = String.raw`
 .ob-pulse__link{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--ob-mint);font-size:10px;font-weight:650;padding:2px 3px;border-radius:5px;white-space:nowrap}
 .ob-pulse__link:hover{background:var(--ob-mint-soft)}
 .ob-pulse__link:disabled{opacity:.5}
-.ob-sideblock{padding:2px 5px 0}
+.ob-sideblock{flex:none;padding:2px 5px 0}
 .ob-sideblock__title{display:flex;align-items:baseline;justify-content:space-between;font-size:10px;font-weight:750;letter-spacing:.14em;color:var(--ob-ink-3);margin-bottom:7px}
 .ob-sideblock__title i{font-style:normal;font-size:10px;letter-spacing:.16em;color:var(--ob-ink-4)}
 .ob-toolbelt{display:flex;flex-wrap:wrap;gap:4px}

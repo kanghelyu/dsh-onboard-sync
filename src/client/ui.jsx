@@ -147,16 +147,23 @@ export function refLabel(repository) {
   return repository?.resolvedRef ? `auto → ${repository.resolvedRef}` : "auto · 默认分支";
 }
 
-export function copyText(text) {
+/** Copy text and resolve to whether the browser actually accepted it. */
+export async function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) {
-    return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Permission denied or an embedded webview restriction: try the legacy path.
+    }
   }
-  return Promise.resolve(fallbackCopy(text));
+  return fallbackCopy(text);
 }
 
 function fallbackCopy(text) {
+  let area = null;
   try {
-    const area = document.createElement("textarea");
+    area = document.createElement("textarea");
     area.value = text;
     area.setAttribute("readonly", "");
     area.style.position = "fixed";
@@ -164,10 +171,13 @@ function fallbackCopy(text) {
     area.style.pointerEvents = "none";
     document.body.append(area);
     area.select();
-    document.execCommand("copy");
-    area.remove();
+    const accepted = typeof document.execCommand === "function" && document.execCommand("copy");
+    return Boolean(accepted);
   } catch {
     // Clipboard permissions are best-effort in embedded webviews.
+    return false;
+  } finally {
+    area?.remove();
   }
 }
 
@@ -177,7 +187,15 @@ export function CopyButton({ text, label = "复制", onToast, className = "", ic
   useEffect(() => () => clearTimeout(timer.current), []);
   async function handleClick(event) {
     if (stopPropagation) event.stopPropagation();
-    await copyText(text || "");
+    const accepted = await copyText(text || "");
+    if (!accepted) {
+      if (onToast) onToast({
+        kind: "error",
+        title: "复制失败",
+        message: "浏览器没有授予剪贴板权限，请手动选择文本复制。"
+      });
+      return;
+    }
     setCopied(true);
     if (onToast) onToast({ kind: "success", title: label === "复制" ? "已复制到剪贴板" : label });
     clearTimeout(timer.current);

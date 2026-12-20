@@ -146,12 +146,12 @@ export const settings = String.raw`
 .ob-seg--sm{padding:1px}
 .ob-seg--sm .ob-seg__btn{height:21px;font-size:10px;padding:0 6px}
 
-@media (max-width:1080px){
+@container ob (max-width:1080px){
   .ob-settings-grid{grid-template-columns:1fr}
   .ob-settings-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   .ob-settings-side .ob-aboutcard{grid-column:1/-1}
 }
-@media (max-width:760px){
+@container ob (max-width:760px){
   .ob-injectcfg{grid-template-columns:1fr}
   .ob-interval__presets{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ob-settings-side{grid-template-columns:1fr}

@@ -113,6 +113,122 @@ function detectTheme() {
 }
 
 // ---------------------------------------------------------------------------
+// Modal focus & escape stack
+// ---------------------------------------------------------------------------
+// Every open dialog registers itself here. Only the topmost dialog reacts to
+// Escape / Tab, so a command palette opened over a detail drawer closes alone,
+// and focus can never tab into an inert background.
+const modalStack = [];
+// The last real trigger (outside every open dialog) is remembered across a
+// modal-to-modal hand-off: palette Enter → drawer, or mobile nav → palette.
+// If the immediately previous focus target is unusable when the last dialog
+// closes, this trigger (then a visible topbar control) gets focus back.
+let lastOpener = null;
+
+function isUsableFocusTarget(node) {
+  return Boolean(
+    node &&
+    node !== document.body &&
+    node !== document.documentElement &&
+    node.isConnected &&
+    typeof node.focus === "function" &&
+    !node.closest("[inert]") &&
+    node.getClientRects().length > 0
+  );
+}
+
+function restoreFallbackFocus() {
+  const candidates = [
+    lastOpener,
+    ...document.querySelectorAll('[data-ob-focus-fallback="search"], [data-ob-focus-fallback="menu"]'),
+  ];
+  for (const node of candidates) {
+    if (!isUsableFocusTarget(node)) continue;
+    try {
+      node.focus({ preventScroll: true });
+      if (document.activeElement === node) return true;
+    } catch { /* try the next candidate */ }
+  }
+  return false;
+}
+
+function useModalFocus({ containerRef, initialFocusRef, onClose, active = true, id }) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const entry = { id, containerRef, initialFocusRef };
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Remember only triggers outside all currently open dialogs; focus inside
+    // a dialog belongs to that dialog and must not replace the real opener.
+    if (previous && !modalStack.some((item) => item.containerRef?.current?.contains(previous)) && isUsableFocusTarget(previous)) {
+      lastOpener = previous;
+    }
+    modalStack.push(entry);
+    const container = containerRef.current;
+    const focusable = () => Array.from(
+      container?.querySelectorAll('a[href], button, input, select, textarea, [tabindex]') || []
+    ).filter((node) => node.tabIndex >= 0 && !node.hasAttribute("disabled") && node.getAttribute("aria-hidden") !== "true" && node.getClientRects().length > 0);
+    const firstTarget = () => initialFocusRef?.current || focusable()[0] || container;
+    firstTarget()?.focus?.({ preventScroll: true });
+
+    function onKeyDown(event) {
+      if (modalStack[modalStack.length - 1] !== entry) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current?.();
+        return;
+      }
+      if (event.key !== "Tab" || !container) return;
+      const nodes = focusable();
+      if (!nodes.length) {
+        event.preventDefault();
+        container.focus?.({ preventScroll: true });
+        return;
+      }
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      const current = document.activeElement;
+      // Only elements that are genuinely in the native tab order count as
+      // tab stops. Scrollable regions, tabindex=-1 options and the container
+      // itself are skipped; focus landing on any of them is redirected back
+      // into the tracked ring instead of being allowed to escape the dialog.
+      if (!nodes.includes(current)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && current === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && current === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      const index = modalStack.indexOf(entry);
+      if (index !== -1) modalStack.splice(index, 1);
+      // Restore focus to the opener unless it now lives inside an inert
+      // background or was unmounted by a modal hand-off.
+      if (isUsableFocusTarget(previous)) {
+        try { previous.focus({ preventScroll: true }); } catch { /* noop */ }
+      }
+      if (document.activeElement === previous && isUsableFocusTarget(previous)) return;
+      if (modalStack.length) {
+        const top = modalStack[modalStack.length - 1];
+        (top.initialFocusRef?.current || top.containerRef?.current)?.focus?.({ preventScroll: true });
+      } else if (!isUsableFocusTarget(previous)) {
+        restoreFallbackFocus();
+      }
+    };
+  }, [active, containerRef, initialFocusRef, id]);
+}
+
+// ---------------------------------------------------------------------------
 // Toasts
 // ---------------------------------------------------------------------------
 function ToastViewport({ toasts, onDismiss }) {
@@ -137,31 +253,15 @@ function ToastViewport({ toasts, onDismiss }) {
 // ---------------------------------------------------------------------------
 // Detail drawer
 // ---------------------------------------------------------------------------
-function DetailDrawer({ standard, now, onClose, setStandard, pushToast }) {
+function DetailDrawer({ standard, now, onClose, setStandard, pushToast, hidden = false }) {
   const [busy, setBusy] = useState(false);
   const closeRef = useRef(null);
+  const drawerRef = useRef(null);
   const lane = laneOf(standard);
   const workspaces = standard.match?.workspaces || [];
+  const titleId = `ob-drawer-title-${standard.id}`;
 
-  useEffect(() => {
-    const previous = document.activeElement;
-    closeRef.current?.focus?.();
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur?.();
-    closeRef.current?.focus?.();
-    function onKeyDown(event) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      if (previous && typeof previous.focus === "function") {
-        try { previous.focus(); } catch { /* noop */ }
-      }
-    };
-  }, [onClose]);
+  useModalFocus({ containerRef: drawerRef, initialFocusRef: closeRef, onClose, active: true, id: "detail" });
 
   async function update(patch) {
     if (busy) return;
@@ -174,8 +274,8 @@ function DetailDrawer({ standard, now, onClose, setStandard, pushToast }) {
   }
 
   return (
-    <div className="ob-drawer-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <aside className="ob-drawer" role="dialog" aria-modal="true" aria-label={`规范详情：${standard.title}`}>
+    <div className="ob-drawer-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }} inert={hidden || undefined} aria-hidden={hidden ? "true" : undefined}>
+      <aside ref={drawerRef} className="ob-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <header className="ob-drawer__hero">
           <div className="ob-drawer__topline">
             <div className="ob-drawer__badges">
@@ -188,7 +288,7 @@ function DetailDrawer({ standard, now, onClose, setStandard, pushToast }) {
               <Icon name="close" size={18} />
             </button>
           </div>
-          <h2 className="ob-drawer__title">{standard.title}</h2>
+          <h2 className="ob-drawer__title" id={titleId}>{standard.title}</h2>
           <p className="ob-drawer__summary">{standard.summary}</p>
           <div className="ob-drawer__rule">
             <span className="ob-drawer__rulelabel"><Icon name="shield" size={13} />核心规则</span>
@@ -308,6 +408,7 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
   const listRef = useRef(null);
+  const containerRef = useRef(null);
   const standards = data.standards || [];
   const settings = data.settings || {};
 
@@ -375,9 +476,7 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
 
   const safeActive = flat.length ? Math.min(active, flat.length - 1) : -1;
 
-  useEffect(() => {
-    inputRef.current?.focus?.();
-  }, []);
+  useModalFocus({ containerRef, initialFocusRef: inputRef, onClose, active: true, id: "palette" });
 
   useEffect(() => {
     setActive(0);
@@ -398,15 +497,12 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
     } else if (event.key === "Enter") {
       event.preventDefault();
       flat[safeActive]?.run?.();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
     }
   }
 
   return (
     <div className="ob-cmd-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="ob-cmd" role="dialog" aria-modal="true" aria-label="命令面板">
+      <div ref={containerRef} className="ob-cmd" role="dialog" aria-modal="true" aria-label="命令面板" tabIndex={-1}>
         <div className="ob-cmd__search">
           <span className="ob-cmd__searchicon"><Icon name="search" size={18} /></span>
           <input
@@ -417,12 +513,18 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
             onKeyDown={handleKeyDown}
             placeholder="搜索规范、页面或操作… 例如「交付」「注入」「间隔」"
             aria-label="搜索规范、页面或操作"
+            role="combobox"
+            aria-expanded="true"
+            aria-haspopup="listbox"
+            aria-autocomplete="list"
+            aria-controls="ob-cmd-listbox"
+            aria-activedescendant={safeActive >= 0 ? `ob-cmd-option-${safeActive}` : undefined}
             autoComplete="off"
             spellCheck={false}
           />
           <Kbd>ESC</Kbd>
         </div>
-        <div className="ob-cmd__list" role="listbox" aria-label="命令与规范" ref={listRef}>
+        <div className="ob-cmd__list" id="ob-cmd-listbox" role="listbox" aria-label="命令与规范" ref={listRef} tabIndex={-1}>
           {flat.length === 0 ? (
             <div className="ob-cmd__empty">
               <span><Icon name="search" size={22} /></span>
@@ -433,11 +535,13 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
             flat.map((item, index) => (
               <React.Fragment key={item.key}>
                 {(index === 0 || flat[index - 1].group !== item.group) && (
-                  <div className="ob-cmd__group"><span>{item.group}</span><i /></div>
+                  <div className="ob-cmd__group" role="presentation"><span>{item.group}</span><i /></div>
                 )}
                 <button
+                  id={`ob-cmd-option-${index}`}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={index === safeActive}
                   data-active={index === safeActive ? "true" : "false"}
                   className={cx("ob-cmd__item", index === safeActive && "is-active", item.tone && `is-${item.tone}`)}
@@ -479,6 +583,7 @@ export function App({ connection }) {
   const [selectedId, setSelectedId] = useState(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
+  const [compactNav, setCompactNav] = useState(false);
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -491,6 +596,12 @@ export function App({ connection }) {
   const refreshingRef = useRef(false);
   const toastTimers = useRef(new Map());
   const callRef = useRef(null);
+  const rootRef = useRef(null);
+  const menuButtonRef = useRef(null);
+  const sidebarRef = useRef(null);
+  const sidebarCloseRef = useRef(null);
+  const mainScrollRef = useRef(null);
+  const hasData = Boolean(data);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -500,6 +611,29 @@ export function App({ connection }) {
       toastTimers.current.clear();
     };
   }, []);
+
+  // Track the plugin's own container width (not the window) so the JS-managed
+  // inert / dialog semantics stay in lockstep with the CSS container queries.
+  // DSH can host this panel beside its own sidebar, so viewport width alone is
+  // not a reliable proxy for the space available to the plugin.
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node) return undefined;
+    function measure() {
+      if (!node.isConnected) return;
+      const compact = node.getBoundingClientRect().width <= 900;
+      setCompactNav(compact);
+      if (!compact) setSidebarOpen(false);
+    }
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(measure);
+      observer.observe(node);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [hasData]);
 
   // Clock (drives the countdown ring and relative times).
   useEffect(() => {
@@ -734,6 +868,28 @@ export function App({ connection }) {
     if (selectedId && data && !standards.some((standard) => standard.id === selectedId)) setSelectedId(null);
   }, [data, selectedId, standards]);
 
+  // One source of truth for modal / inert layering. `dialogOpen` covers the
+  // detail drawer and command palette (which can be stacked); `mobileNavOpen`
+  // covers the off-canvas navigation at the compact breakpoint.
+  const dialogOpen = Boolean(selectedStandard || paletteOpen);
+  const mobileNavOpen = compactNav && sidebarOpen && !dialogOpen;
+  const backgroundInert = dialogOpen || mobileNavOpen;
+
+  useModalFocus({
+    containerRef: sidebarRef,
+    initialFocusRef: sidebarCloseRef,
+    onClose: () => setSidebarOpen(false),
+    active: mobileNavOpen,
+    id: "mobile-nav"
+  });
+
+  useEffect(() => {
+    const node = mainScrollRef.current;
+    if (!node) return;
+    if (typeof node.scrollTo === "function") node.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    else node.scrollTop = 0;
+  }, [view]);
+
   const retryInitial = useCallback(() => {
     setLoading(true);
     setLoadError("");
@@ -807,10 +963,10 @@ export function App({ connection }) {
   }
 
   return (
-    <div className={`ob-root ob-theme-${theme}`} data-theme={theme}>
+    <div ref={rootRef} className={`ob-root ob-theme-${theme}`} data-theme={theme}>
       <div className="ob-aurora" aria-hidden="true"><i /><i /><i /></div>
 
-      <header className="ob-topbar">
+      <header className="ob-topbar" inert={backgroundInert || undefined}>
         <div className="ob-topbar__brand">
           <BrandMark size={36} />
           <div className="ob-topbar__brandtext">
@@ -819,7 +975,16 @@ export function App({ connection }) {
           </div>
         </div>
 
-        <button type="button" className="ob-iconbtn ob-topbar__menu" onClick={() => setSidebarOpen(true)} aria-label="打开导航">
+        <button
+          ref={menuButtonRef}
+          type="button"
+          className="ob-iconbtn ob-topbar__menu"
+          onClick={() => setSidebarOpen(true)}
+          aria-label="打开导航"
+          aria-expanded={mobileNavOpen}
+          aria-controls="ob-sidebar"
+          data-ob-focus-fallback="menu"
+        >
           <Icon name="menu" size={19} />
         </button>
 
@@ -850,12 +1015,12 @@ export function App({ connection }) {
             </div>
           </div>
 
-          <button type="button" className={cx("ob-btn ob-btn--sm ob-btn--mint", "ob-topbar__syncbtn")} onClick={refresh} disabled={refreshing || Boolean(status.syncing)} title="立即从 GitHub 同步（旧缓存始终可用）">
+          <button type="button" className={cx("ob-btn ob-btn--sm ob-btn--mint", "ob-topbar__syncbtn")} onClick={refresh} disabled={refreshing || Boolean(status.syncing)} title="立即从 GitHub 同步（旧缓存始终可用）" aria-label={syncing ? "正在同步" : "立即同步"}>
             <Icon name="refresh" size={15} className={syncing ? "ob-spin" : ""} />
             <span>{syncing ? "同步中" : "立即同步"}</span>
           </button>
 
-          <button type="button" className="ob-topbar__search" onClick={() => setPaletteOpen(true)} aria-label="搜索规范与操作">
+          <button type="button" className="ob-topbar__search" onClick={() => setPaletteOpen(true)} aria-label="搜索规范与操作" data-ob-focus-fallback="search">
             <Icon name="search" size={15} />
             <span>搜索规范</span>
             <Kbd>Ctrl K</Kbd>
@@ -864,20 +1029,30 @@ export function App({ connection }) {
       </header>
 
       {staleError && (
-        <div className="ob-offlinebar" role="status">
+        <div className="ob-offlinebar" role="status" inert={backgroundInert || undefined}>
           <Icon name="alert" size={13} />
           与宿主的连接暂时中断，正在重试并保留当前视图…{staleError}
         </div>
       )}
 
-      <div className="ob-shell">
+      <div className="ob-shell" inert={dialogOpen || undefined}>
         {sidebarOpen && <div className="ob-scrim" onClick={() => setSidebarOpen(false)} aria-hidden="true" />}
 
-        <aside className={cx("ob-sidebar", sidebarOpen && "is-open")} aria-label="同频导航">
+        <aside
+          ref={sidebarRef}
+          id="ob-sidebar"
+          className={cx("ob-sidebar", sidebarOpen && "is-open")}
+          aria-label="同频导航"
+          role={compactNav ? "dialog" : undefined}
+          aria-modal={mobileNavOpen ? "true" : undefined}
+          aria-hidden={compactNav && !sidebarOpen ? "true" : undefined}
+          inert={(compactNav && !sidebarOpen) || undefined}
+          tabIndex={-1}
+        >
           <div className="ob-sidebar__scroll">
             <div className="ob-sidebar__mobilehead">
               <div className="ob-topbar__name">同频 <span>Onboard Sync</span></div>
-              <button type="button" className="ob-iconbtn" onClick={() => setSidebarOpen(false)} aria-label="关闭导航"><Icon name="close" size={17} /></button>
+              <button ref={sidebarCloseRef} type="button" className="ob-iconbtn" onClick={() => setSidebarOpen(false)} aria-label="关闭导航"><Icon name="close" size={17} /></button>
             </div>
 
             <nav className="ob-nav" aria-label="工作台">
@@ -982,7 +1157,7 @@ export function App({ connection }) {
           </div>
         </aside>
 
-        <main className="ob-main" id="ob-main">
+        <main className="ob-main" id="ob-main" inert={backgroundInert || undefined}>
           <div className="ob-main__bar">
             <div className="ob-main__crumb">
               <span className="ob-main__crumbroot"><Icon name="orbit" size={13} />同频</span>
@@ -996,14 +1171,14 @@ export function App({ connection }) {
               <span className="ob-main__datapill ob-main__datapill--muted">已启用 {counts.enabled ?? "—"} / {counts.total ?? "—"}</span>
             </div>
           </div>
-          <div className="ob-main__scroll">
+          <div className="ob-main__scroll" ref={mainScrollRef}>
             <div className="ob-main__inner">{viewNode}</div>
           </div>
         </main>
       </div>
 
-      {selectedStandard && !paletteOpen && (
-        <DetailDrawer standard={selectedStandard} now={now} onClose={closeDrawer} setStandard={setStandard} pushToast={pushToast} />
+      {selectedStandard && (
+        <DetailDrawer standard={selectedStandard} now={now} onClose={closeDrawer} setStandard={setStandard} pushToast={pushToast} hidden={paletteOpen} />
       )}
       {paletteOpen && (
         <CommandPalette

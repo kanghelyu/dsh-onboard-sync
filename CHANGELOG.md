@@ -2,6 +2,30 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v4.0.0 — 2026-12-21 — Accessible & Responsive Shell
+
+主题：把「装得上」变成「在真实 DSH 宿主里对每个人都好用」。围绕容器级响应式、键盘与读屏、模态叠层、浅色主题和真实浏览器验收做一次外壳级重构。
+
+### 响应式与布局
+- `.ob-root` 成为 inline-size 容器，布局断点全部改用 `@container ob (...)`；顶栏/侧栏/主区跟随宿主面板的真实宽度，不再依赖视口 media query。
+- 新增 1180 / 1080 / 900 / 640px 断点；900px 以下侧栏变为真正的模态导航抽屉（`role=dialog`、背景 `inert`、焦点陷阱、遮罩点击、Esc 与菜单按钮 `aria-expanded` 同步）。
+- 修复侧栏 `SYNC PULSE` 在 1180–1366px 与 390px 导航内被 flex 压缩裁切：`.ob-pulse/.ob-sideblock` `flex:none`，内容区可滚动；统计四列阈值提高到容器 1060px，1080 以下折叠 2×2，脚注换行、窄卡隐藏英文小标、图标收缩。
+- 低高度/窄容器下 `.ob-root` 与滚动区完整贴合宿主高度，滚动不再被裁切。
+
+### 可访问性与模态
+- `modalStack` 管理可叠加的抽屉、命令面板与移动导航；只有栈顶响应 Esc / Tab，背景 `inert` 使用 React 19 布尔语义。
+- 新增 `isUsableFocusTarget` / `lastOpener` / `restoreFallbackFocus`：跨模态交接（面板 Enter → 抽屉、导航 → 面板）关闭后焦点回到真实触发点或可见的搜索/菜单按钮，不再落到 `body`。
+- 命令面板选项 `role=option` + `aria-activedescendant`，但全部 `tabIndex=-1`、滚动列表 `tabIndex=-1`；焦点陷阱只把 `tabIndex >= 0` 的真实 Tab 停靠点纳入循环，Tab / Shift+Tab 始终停在搜索框，既不落到选项，也不会跳到宿主按钮。
+- 移动端 Tab 循环不逃逸；同步动态筛选 Tab 支持左右方向键并同步 `aria-selected` / 面板标签。
+- 详情抽屉的复制按钮在剪贴板 API 缺失或被拒绝时明确提示失败，不再误报「已复制」。
+- 暗色为设计基线，浅色跟随 DSH 主题 token；`prefers-reduced-motion` 下动效一帧完成、滚动即时。
+
+### 验收与独立评审
+- 独立 `v4-reviewer` 在真实 DSH 实例中以真实键鼠复测；首轮 **PASS WITH FIXES**（0 P0 / 1 P1 / 3 P2 / 1 P3），全部修复；复核发现命令面板焦点陷阱回归（新 P1），再次修复并复验。逐项证据见 [`docs/iterations/reviews/v4.0.0.md`](docs/iterations/reviews/v4.0.0.md)。
+- 新增 `scripts/e2e.mjs`：对真实 DSH 实例执行响应式矩阵（6 视图 × 6 视口）、模态叠层、焦点归还、命令面板 Tab 循环、移动导航、复制失败、滚动复位、筛选键盘操作与 console 断言；**69/69 通过**。
+- `client-smoke` 新增 v4 源码契约（容器查询、布尔 inert、`hasData` 观察器、模态栈、焦点回退、panel/option `tabIndex`、统计断点/脉冲规则）；`tests` 52/52。
+- 新增 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md) 可复跑验收门禁与真实宿主证据；新增 v4 真机截图（`docs/screenshots/v4/`）及 README 界面预览。
+
 ## v3.0.0 — 2026-12-20 — Reliability & Resilience
 
 主题：把「能用」变成「敢长期挂着」。集中修复独立宿主评审发现的竞态、限流、默认分支与输入边界问题，并首次为宿主/网络层补齐自动化集成测试。

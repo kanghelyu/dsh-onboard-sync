@@ -97,10 +97,12 @@ state.json       settings + cache + activity + meta（原子写；损坏时备�
 
 ## 客户端
 
-- 入口 `src/client/entry.jsx` 通过 DSH slots 注册会话级标签页；在 viewArea 之上做一次最小高度适配（`flex:1 1 0; height:100%; min-height:0`），卸载时恢复，避免 DSH 外层布局变化导致滚动裁切。
-- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、轮询刷新（本地 status 每 15s 对齐一次，未到自动同步时间不触发 GitHub 请求）、命令面板、主题与 Toast。
-- 视图均为无状态展示组件；所有写操作（暂停、预算、覆盖、切换仓库）经 RPC 落到 Host 后重新读取 `status`。
-- 样式分 6 个文件，全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持 1440/1180/960/720 断点、明暗主题与 `prefers-reduced-motion`。
+- 入口 `src/client/entry.jsx` 通过 DSH slots 注册会话级标签页；在 viewArea 之上做一次最小高度适配（`flex:1 1 0; height:100%; min-height:0`），卸载时恢复，避免 DSH 外层布局变化导致滚动裁切。布局以 `.ob-root` 为 **inline-size 容器**，所有响应式规则使用 `@container ob (...)`，不依赖浏览器视口宽度，因此嵌入 DSH 侧栏旁时仍按实际可用宽度排版。
+- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、状态轮询（页面可见时每 3s 读一次 `status` 对齐倒计时；GitHub 轮询完全由 Host 调度器负责，客户端只负责显示与手动触发）、命令面板、规范抽屉、Toast 与主题探测。应用通过 `ResizeObserver` 观察根节点宽度：`<=900px` 进入紧凑导航，`hasData` 变化时重新观察。
+- 导航抽屉、规范抽屉、命令面板可以叠层，统一登记在 **modal 栈**：只有最上层响应 Esc / Tab，Tab 在层内循环；打开期间背景 `inert`（布尔值 / `undefined` —— React 19 不再把空字符串当作 `inert` 真值），关闭后焦点归还到仍然可见的触发按钮。
+- 复制按钮调用异步剪贴板并检查 Promise；失败时保留原文、Toast 提示「复制失败」，不会把按钮改成「已复制」。亮色/暗色跟随 DSH 的 `data-theme` / `prefers-color-scheme`，通过 `--ob-*` 令牌与 DSH `--dsw-*` 变量对齐。
+- 视图均为无状态展示组件；所有写操作（暂停、预算、覆盖、切换仓库）经 RPC 落到 Host 后重新读取 `status`。Host 返回新对象后，状态较旧的子视图通过 `key={u}` 重挂，避免尺寸/局部状态残留。
+- 样式分 7 个模块（`styles-core` 令牌与布局、`styles-overview`、`styles-standards`、`styles-flow`、`styles-settings`、`styles-overlays` 与聚合入口 `styles.js`），全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持容器查询（约 1180 / 960 / 900 / 720 等宽度带）、明暗主题与 `prefers-reduced-motion`。
 
 ## 扩展点
 
@@ -118,3 +120,6 @@ state.json       settings + cache + activity + meta（原子写；损坏时备�
 5. 本地覆盖在远端刷新后继续生效；清空覆盖后恢复仓库默认。
 6. ETag/304 路径不重下 blob，仍更新检查时间且不产生误报 diff。
 7. 所有入口（prompt / 工具 / UI RPC）对同一条标准给出一致的 `activation` 与 `enabled`。
+8. 客户端不得再用视口 `@media (max-width)` 决定布局；响应式只服从 `.ob-root` 容器宽度，`app.jsx` 的 900px 断点与 CSS 的 `@container ob (max-width: 900px)` 必须一致（`client-smoke` 守护）。
+9. 任一时刻只有 modal 栈顶拥有 Esc / Tab；背景 `inert` 使用布尔/undefined 表达（React 19 契约），关闭后焦点必须回到可见的打开者（端到端脚本守护）。
+10. 复制失败不得改变按钮为成功态；命令面板与抽屉叠层时 Esc 只关闭最上层（端到端脚本守护）。

@@ -66,13 +66,14 @@ export const overview = String.raw`
 .ob-stat[data-tone="amber"]{--tone:var(--ob-amber);--tone-soft:var(--ob-amber-soft)}
 .ob-stat::after{content:"";position:absolute;right:-30px;top:-42px;width:120px;height:120px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--tone) 16%,transparent),transparent);pointer-events:none}
 .ob-stat__head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-.ob-stat__label{display:inline-flex;align-items:baseline;gap:6px;font-size:10.5px;font-weight:600;color:var(--ob-ink-2);white-space:nowrap}
+.ob-stat__label{display:inline-flex;align-items:baseline;gap:6px;min-width:0;font-size:10.5px;font-weight:600;color:var(--ob-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ob-stat__label em{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.14em;color:var(--ob-ink-4)}
 .ob-stat__icon{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--tone-soft);color:var(--tone);border:1px solid color-mix(in srgb,var(--tone) 16%,transparent);flex:none}
 .ob-stat__value{display:flex;align-items:baseline;gap:4px;font-size:31px;font-weight:760;letter-spacing:-.045em;line-height:1.1;color:var(--ob-ink);font-variant-numeric:tabular-nums}
 .ob-stat__value small{font-size:10px;font-weight:550;color:var(--ob-ink-3);letter-spacing:0;margin-left:1px}
 .ob-stat__side{margin-left:auto;font-size:10px;font-weight:550;letter-spacing:0;color:var(--ob-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ob-stat__foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px;font-size:10px;color:var(--ob-ink-3);white-space:nowrap;overflow:hidden}
+.ob-stat__foot{display:flex;align-items:center;gap:4px 6px;flex-wrap:wrap;margin-top:7px;font-size:10px;line-height:1.5;color:var(--ob-ink-3);white-space:normal;overflow:visible}
+.ob-stat__foot>span{min-width:0;overflow-wrap:anywhere}
 .ob-stat__foot i{width:2.5px;height:2.5px;border-radius:50%;background:var(--ob-ink-4);flex:none}
 .ob-stat__accent{color:var(--ob-violet)}
 
@@ -146,4 +147,22 @@ export const overview = String.raw`
 .ob-live-dot.is-error{background:var(--ob-rose);box-shadow:0 0 0 3px var(--ob-rose-soft)}
 .ob-recent__sep{width:1px;height:10px;background:var(--ob-border-2);margin:0 2px}
 .ob-recent__foot .ob-textbtn{display:inline-flex;align-items:center;gap:3px;font-size:10px;padding:1px 3px;margin-left:auto}
+@container ob (max-width:1080px){
+  .ob-ov-grid,.ob-ov-grid--lower{grid-template-columns:1fr}
+  .ob-hero{grid-template-columns:1fr;padding:26px 24px 24px;min-height:0}
+  .ob-hero__art{order:-1;margin-bottom:-10px}
+}
+/* Four columns only when a card really has room for its label and footer. At
+   1080px the sidebar switches to 214px, so the 4-col floor is 1060px root. */
+@container ob (max-width:1060px){
+  .ob-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container ob (max-width:480px){
+  .ob-stat{padding:12px 12px 11px}
+  .ob-stat__label em{display:none}
+  .ob-stat__icon{width:27px;height:27px;border-radius:8px}
+}
+@container ob (max-width:640px){
+  .ob-budget__meters{grid-template-columns:1fr;gap:15px}
+}
 `;
