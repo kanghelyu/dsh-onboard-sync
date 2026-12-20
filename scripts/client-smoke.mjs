@@ -259,7 +259,9 @@ const nonClassIds = new Set([
   "ob-category-options", "ob-draft-owner", "ob-draft-version", "ob-draft-tags", "ob-draft-rule",
   "ob-draft-workspaces", "ob-draft-body", "ob-activation-label", "ob-priority-label",
   "ob-pr-title", "ob-pr-desc", // authoring form ids / label targets
-  "ob-bridge-arrow", "ob-bridge-config-title", "ob-bridge-preview-title" // bridge SVG marker id / heading ids
+  "ob-bridge-arrow", "ob-bridge-config-title", "ob-bridge-preview-title", // bridge SVG marker id / heading ids
+  "ob-review-queue-title", "ob-review-gates-title", "ob-review-manifest-title",
+  "ob-review-changes-title", "ob-review-confirm-title", "ob-review-confirm-desc" // review heading / aria ids
 ]);
 for (const file of sources) {
   const text = readFileSync(file, "utf8");

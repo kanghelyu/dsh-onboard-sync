@@ -1,0 +1,26 @@
+{
+  "repo": "kanghelyu/dsh-onboard-sync-standards",
+  "baseSha": "f5615aa0e9f51cfec14c6224c164e47d49f240ad",
+  "created": "2026-12-20T23:20:42.784Z",
+  "baseline": {
+    "total": 8,
+    "open": 2,
+    "merged": 4,
+    "closed": 2
+  },
+  "mergeable": {
+    "number": 7,
+    "branch": "onboard/review-loop-signoff-20261220232034-e5f6",
+    "title": "docs(onboard): 评审闭环补充 (review-before-merge)",
+    "titlePart": "评审闭环补充",
+    "bodySnippet": "复核意见要闭环",
+    "url": "https://github.com/kanghelyu/dsh-onboard-sync-standards/pull/7"
+  },
+  "blocked": {
+    "number": 8,
+    "branch": "onboard/blocked-loop-signoff-20261220232034-a7b8",
+    "title": "docs: 修改 README 的复盘探针（应由审阅室门禁拦截）",
+    "titlePart": "复盘探针",
+    "url": "https://github.com/kanghelyu/dsh-onboard-sync-standards/pull/8"
+  }
+}

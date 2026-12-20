@@ -1,8 +1,63 @@
-# 界面截图（v6.0.0）
+# 界面截图（v7.0.0）
+
+`v7/` 下 14 张截图来自**真实 DSH Web GUI**（`onboard-verify` profile，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准；同时装载真实 `deepseek-flow 0.11.0`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自最终冻结构建 `lib/client.rev = 7f2a0e71c7fe`（`lib/client.js` 924,600 字节，sha256 `35830520aa733c2d0e41abf9e6c95c2f5db5aa8182d8b4c7f26479d7ba89c147`；`lib/index.js` 239,039 字节，sha256 `4d4591fff0e5fca7473ba0eb842d2d07a21dedf51c94c39a466df8e2d3ce26a1`），验证实例 PID 42796；采集时 DSH 宿主为浅色主题（`data-theme="light"`）。真实 GitHub 写操作只在独立验证 profile 上执行；桌面 profile 未参与真实合并 / 关闭。`v6/`、`v5/`、`v4/` 保留上一版截图作为对照。
+
+## v7.0.0 · 审阅室 Review Room
+
+真实 PR 夹具（最终轮）：PR #7（可合并，修改 `review-before-merge` 正文）、PR #8（README 越界，四道门禁阻断）。最终一轮由 `e2e-review.mjs` 经真实审阅室 UI 合并 #7、关闭 #8；最终队列 8 个 PR：**5 merged / 3 closed / 0 open**，远程仅剩 `main`（`bb852c20ad3eea5465ac1db7680272f5a6f4f95e`），`onboard/*` 受管分支全部清理。更早的 #3/#5 合并与 #4/#6 关闭是同一套真实路径的前序验证。
+
+证据生成命令：
+
+```powershell
+$env:ONBOARD_E2E_URL = "http://127.0.0.1:56873/?token=..."
+$env:PLAYWRIGHT_PATH = "D:/agent working/dsh-deepseek-flow/node_modules/playwright"
+$env:ONBOARD_E2E_SHOTS = ".tmp/v7-e2e"
+$env:ONBOARD_E2E_REVIEW_PRS = ".tmp/v7-prs.json"   # 归档副本：docs/iterations/evidence/v7/fixture-pr7-pr8.json
+$env:ONBOARD_E2E_REVIEW_WRITE = "1"     # 显式 opt-in；允许真实合并一个、关闭一个一次性 PR
+node scripts/e2e-review.mjs             # 50 项：队列 / 门禁 / diff / 模态 / 真实合并 / 真实关闭 / 归档 / 响应式
+```
+
+> `e2e-review.mjs` **默认拒绝运行**；它合并一个、关闭一个真实 PR，只能对一次性夹具仓库使用。01–09 来自最终冻结构建上的 `e2e-review.mjs` 运行（`.tmp/v7-e2e-run4.log` → 截图 `.tmp/v7-e2e-fix2/`）；`all-archive-1440/1080.png` 为 0 open 终态下、等待 8 张归档卡与详情加载完成后补采（`.tmp/v7-shots-final2/`）。夹具 PR #7/#8 已终态，不能原样重跑。
+
+### 桌面：1440 × 1000（审阅室关键状态）
+
+| 开放队列 · 阻塞 PR（README 越界，合并禁用） | 开放队列 · 可合并 PR（四道门禁通过） |
+| --- | --- |
+| ![阻塞 PR 详情](v7/01-open-blocked-1440.png) | ![可合并 PR 详情](v7/02-open-ready-1440.png) |
+| **合并前确认 · Portal `alertdialog`（初始焦点在取消）** | **真实 squash 合并后的归档状态** |
+| ![合并确认模态](v7/03-merge-confirm-1440.png) | ![合并后归档](v7/04-merged-1440.png) |
+| **关闭前确认 · 明确不可合并 / 不改变默认分支** | **真实关闭后的归档状态（终态，动作禁用）** |
+| ![关闭确认模态](v7/05-close-confirm-1440.png) | ![关闭后归档](v7/06-closed-1440.png) |
+| **全部归档（0 open：5 merged / 3 closed，8 张卡）** | **全部归档 · 1080px（无横向溢出）** |
+| ![1440 全部归档](v7/all-archive-1440.png) | ![1080 全部归档](v7/all-archive-1080.png) |
+
+### 平板与手机：1180 / 900 / 768 / 390
+
+| 1180px 全部归档 | 900px 全部归档 | 768px 全部归档 |
+| --- | --- | --- |
+| ![1180 归档](v7/07-all-1180.png) | ![900 归档](v7/07-all-900.png) | ![768 归档](v7/07-all-768.png) |
+
+| 390px 全部归档 · 顶部 | 390px 全部归档 · 详情 | 390px 全部归档 · 列表 |
+| --- | --- | --- |
+| ![390 归档顶部](v7/08-all-390-top.png) | ![390 归档详情](v7/09-all-390-detail.png) | ![390 归档列表](v7/07-all-390.png) |
+
+### 自动断言覆盖的尺寸矩阵（v7）
+
+| 视口 | 1440×1000 | 1180×860 | 1080×860 | 900×800 | 768×900 | 390×844 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9 个视图横向溢出 / 顶栏裁切 / 越界元素 | 全查 | 全查 | 全查 | 全查 | 全查 | 全查 |
+| 审阅室归档 / 详情横向溢出 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 保留 v7 截图 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+量测的是 `.ob-root` 容器自身的宽度（侧栏存在时小于视口）。所有布局断点都基于容器查询，不依赖视口宽度。v7 截图为浅色 DSH 宿主（`data-theme="light"`）；深色主题仍只做令牌与构建契约级验证。
+
+---
+
+## v6.0.0 存档
 
 `v6/` 下 47 张截图来自**真实 DSH Web GUI**（`onboard-verify` profile，真实私有标准仓库，11 条标准；同时装载真实 `deepseek-flow 0.11.0`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自冻结构建 `lib/client.rev = 425f9ff67233`（`lib/client.js` 788,994 字节，sha256 `FCF2F595…7AA7`；`lib/index.js` 188,070 字节，sha256 `EAE878F8…A60B`），验证实例 PID 4740；采集时 DSH 宿主为浅色主题（`data-theme="light"`）。`v5/`、`v4/` 保留上一版截图作为对照。
 
-## v6.0.0 · 流程桥 DeepSeek Flow Bridge
+### v6.0.0 · 流程桥 DeepSeek Flow Bridge
 
 证据生成命令：
 

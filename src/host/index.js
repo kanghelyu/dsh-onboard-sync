@@ -104,7 +104,11 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
       ["saveDraft", "saveDraft"],
       ["deleteDraft", "deleteDraft"],
       ["submitDraft", "submitDraft"],
-      ["refreshProposal", "refreshProposal"]
+      ["refreshProposal", "refreshProposal"],
+      ["reviewList", "reviewList"],
+      ["reviewDetail", "reviewDetail"],
+      ["reviewMerge", "reviewMerge"],
+      ["reviewClose", "reviewClose"]
     ]);
   }
 
@@ -171,6 +175,27 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
   async refreshProposal(request) {
     return this.host.refreshProposal(request ?? {});
   }
+
+  /** List PRs in the configured standards repository with compact gate summaries for open ones. */
+  async reviewList(request) {
+    return this.host.reviewList(request ?? {});
+  }
+
+  /** Full review detail for one PR: diffs, manifest, checks and verdict. request: { number }. */
+  async reviewDetail(request) {
+    return this.host.fetchReviewDetail(request ?? {});
+  }
+
+  /** Re-validate against GitHub, then squash-merge with the reviewed headSha. request: { number, headSha }. */
+  async reviewMerge(request) {
+    return this.host.reviewMerge(request ?? {});
+  }
+
+  /** Re-validate against GitHub, close an open PR and clean up its managed branch. request: { number, headSha }. */
+  async reviewClose(request) {
+    return this.host.reviewClose(request ?? {});
+  }
+
 }
 
 export async function apply(ctx, config = {}) {

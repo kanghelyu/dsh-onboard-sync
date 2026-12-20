@@ -38,6 +38,10 @@ function detailChips(item) {
   if (Array.isArray(detail.removed) && detail.removed.length) chips.push({ tone: "red", label: `移除 ${detail.removed.length}` });
   if (detail.keptCache) chips.push({ tone: "amber", label: "已保留旧缓存" });
   if (detail.code) chips.push({ tone: "amber", label: detail.code });
+  if (detail.refreshOk === false) chips.push({ tone: "amber", label: "同步刷新失败 · 待重试" });
+  if (detail.branchCleanup && typeof detail.branchCleanup === "object" && detail.branchCleanup.ok === false) {
+    chips.push({ tone: "amber", label: "受管分支未清理" });
+  }
   return chips.length ? chips : null;
 }
 

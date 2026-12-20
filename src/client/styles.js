@@ -7,8 +7,9 @@ import { standards } from "./styles-standards.js";
 import { authoring } from "./styles-authoring.js";
 import { bridge } from "./styles-bridge.js";
 import { flow } from "./styles-flow.js";
+import { review } from "./styles-review.js";
 import { settings } from "./styles-settings.js";
 import { overlays } from "./styles-overlays.js";
 
-export const styles = [core, overview, standards, authoring, bridge, flow, settings, overlays].join("\n");
+export const styles = [core, overview, standards, authoring, bridge, flow, review, settings, overlays].join("\n");
 export const STYLES = styles;

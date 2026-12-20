@@ -5,17 +5,17 @@
 ```text
 GitHub 私有仓库（可能有写权限的贡献者）
         │  拉取快照；内容视为不可信数据
-        │  写回：只允许「新分支 → 提交 → Pull Request」，不直写默认分支
+        │  写回：新分支 → 提交 → Pull Request；合并 / 关闭仅限受管分支与显式确认
         ▼
 DSH Host 插件（本机用户权限；草稿与校验在本机完成）
         │  system prompt / 工具结果 / RPC / UI
         ▼
-DSH Agent 与会话；GitHub 上的评审者只看到 Pull Request
+DSH Agent 与会话；PR 上的评审者只看到 Pull Request；合并后默认分支改变，下一次同步生效
 ```
 
 - 仓库内容**不会被执行**：只做 YAML frontmatter 与纯文本 Markdown 解析；不 `eval`、不载入远端 JS、不运行仓库脚本、不跟随恶意路径。
 - 远端内容进入 system prompt 前会经过：纯文本化（压缩空白/换行）、单行 rule 限制、字符预算截断、固定模板包裹。它可能影响模型回答（这是产品目的），但不能单独授予工具权限或改变插件代码；敏感操作仍受 DSH 自身工具权限控制。
-- 本地 UI 不直接访问 GitHub 或文件系统；所有写设置/覆盖/草稿/提交都经 Typert RPC 校验。草稿不是标准，不会进入提示词、工具或团队仓库，直到用户显式提 PR 且被合并。
+- 本地 UI 不直接访问 GitHub 或文件系统；所有写设置/覆盖/草稿/提交/审阅动作都经 Typert RPC 校验。草稿不是标准，不会进入提示词、工具或团队仓库，直到用户显式提 PR 且被合并。审阅室的合并 / 关闭也需要用户在 Portal 模态里二次确认。
 
 ## 令牌
 
@@ -29,8 +29,8 @@ DSH Agent 与会话；GitHub 上的评审者只看到 Pull Request
 
 - 令牌只用于 HTTPS 请求 `Authorization: Bearer` 头与 `gh auth token` 子进程；不写入 `state.json`、日志、UI、活动时间线或错误消息。
 - UI 只展示来源类型（例如 `gh auth token`）与是否已配置，展示前不回显值。
-- 最小权限：只同步标准只需 fine-grained PAT 的 `Contents: Read`；创作工坊提 PR 需要目标私有仓库的 `Contents: Read and write` + `Pull requests: Read and write`。只读 token 仍可浏览、写草稿、校验；点「创建 Pull Request」时会收到明确的权限错误，不会伪报成功。
-- 写权限只在 `submitDraft` 调用的 `proposeChange` 路径使用；同步、预览、工具和状态刷新始终只读。插件不合并、不关闭、不批准 PR，也不直写默认分支。
+- 最小权限：只同步标准只需 fine-grained PAT 的 `Contents: Read`；审阅室读取 PR 与 diff 还需要 `Pull requests: Read`（以及实际仓库权限模型允许读取 PR 的权限）；创作工坊提 PR 需要 `Contents: Read and write` + `Pull requests: Read and write`；审阅室合并 / 关闭还需要 `Contents: Read and write`（清理受管分支）与 `Pull requests: Read and write`。只读 token 仍可浏览、写草稿、校验、查看门禁；合并按钮在没有写权限时会在提交后收到明确错误，不会伪报成功。
+- 写权限只用于三条受控路径：`submitDraft` 的 `proposeChange`（建分支 / 提交 / 开 PR）、`reviewMerge` 的 `mergePullRequest`（squash + sha）与分支清理、`reviewClose` 的 `closePullRequest` 与分支清理。同步、预览、工具、状态刷新、审阅列表与详情始终只读。插件不批准 PR、不修改分支保护、不 force push，也不会自动合并或自动关闭任何 PR——每个写动作都必须由用户显式触发。
 - 默认只请求 `https://api.github.com`（`apiBase` 为 Host 内部配置，不暴露给 UI 设置）；跨源重定向时 `fetch` 会移除 `Authorization` 头，令牌不会被发往其他主机；请求超时 20 秒。
 - 撤销：取消环境变量或 `gh auth logout` 后，内存缓存最长 5 分钟过期；重启 DSH 立即失效。
 
@@ -50,6 +50,7 @@ DSH Agent 与会话；GitHub 上的评审者只看到 Pull Request
 | 草稿数量 | 每仓库最多 20 篇 |
 | 草稿字段 | id 2–63 位小写字母/数字/连字符，且不能是保留 id（`readme`、`onboard`、`onboard-sync`、`team-onboarding`、Windows 设备名等）；title ≤ 120、rule ≤ 240、summary ≤ 400、description ≤ 3000、owner ≤ 80、category ≤ 60、version ≤ 24、正文 ≤ 20,000、tags ≤ 12（每个 ≤ 32）、workspaces ≤ 24（每个 ≤ 160）、checks ≤ 24（每个 ≤ 180） |
 | PR 提交 | 标题 ≤ 200、说明 ≤ 20,000、单文件 ≤ 256 KiB；文件路径白名单且禁止 `.git/`；禁止客户端直接提交 `.onboard-sync.json`（仅 Host 通过固定 transform 登记） |
+| 审阅列表 / 详情 | 最多 40 个 PR；开放 PR 摘要最多 8 个；单 PR ≤ 40 个文件；单文件正文 ≤ 20,000 字符；PR body 行级 diff ≤ 700 行 / 160k 矩阵；正文 diff ≤ 400 行 / 700 行 / 160k 矩阵；展示侧再裁剪 |
 
 YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 frontmatter 的单条标准被跳过并进入 `warnings`，不会拖垮整次同步；**manifest 明确列出的文件缺失**则整次拒绝，避免静默丢标准。
 
@@ -64,8 +65,20 @@ YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 fr
 - **只走 PR 分支**：`proposeChange` 读取默认分支（或配置分支）最新 head → 创建 `onboard/<id>-<时间>` 临时分支 → 写标准文件（及必要的 manifest 登记）→ 创建 Pull Request。写请求 `write: true`，只针对目标仓库 API；不调用本地 git，不修改工作区，不使用 force push。
 - **失败清理**：建分支后任一步失败（写文件、manifest、开 PR）都会 best-effort 删除临时分支；清理失败不掩盖原始错误。失败时不会把草稿标记为已提交；已成功创建的 PR 只在 GitHub 侧可见。
 - **manifest 最小改动**：只有仓库存在非空显式 `standards` 清单时才登记新路径，幂等（已存在则不改）；自动扫描模式完全不动 manifest；manifest 只能由固定 `appendManifestPath` 变换写入，不接受客户端任意内容。
-- **不越权合并**：插件没有合并、关闭、批准 PR、修改分支保护的 API 调用；PR 的评审、CI 与合并全部留在 GitHub 治理流程里。同步只读默认分支的合并结果。
+- **v5 阶段不越权合并**：v5 自身没有合并、关闭、批准 PR、修改分支保护的 API 调用，PR 的评审、CI 与合并全部留在 GitHub 治理流程里。v7 新增的受控合并 / 关闭见下一节；它仍然不批准 PR、不改分支保护，也不绕过 GitHub 权限模型。
 - **状态刷新**：`refreshProposal` 只读 PR 状态（open/merged/closed），不修改草稿内容；PR 关闭后草稿仍可继续修改并重新提交。
+
+## 审阅与合并安全（v7）
+
+- **最小写面**：审阅室只允许两种 GitHub 写动作——合并一个符合全部门禁的开放 PR（`PUT /pulls/:n/merge`，`merge_method: "squash"`，携带审阅时的 `sha` 与 `title`），或关闭一个同仓受管分支的开放 PR（`PATCH /pulls/:n`，`state: "closed"`）；两者都会 best-effort 删除对应的 `onboard/*` 受管分支。不提供 approve、dismiss review、修改分支保护、reopen、revert 或任意 ref 操作。
+- **受管范围白名单**：只有 `standards/<合法 id>.md` 与 `.onboard-sync.json` 是受管文件；PR 文件数 ≤ 40；出现 README、CI、脚本、`.git/`、重命名、子模块等任何越界变更时门禁阻断合并。`onboard/*` 分支名必须匹配 `^onboard/[a-z0-9][a-z0-9-]{0,62}-[0-9]{14}-[0-9a-f]{4}$`；fork PR、非受管分支、非默认 base、draft、`mergeable === false`、缺少 headSha 阻断**合并**。GitHub 尚未返回可合并性（`mergeable` 为 `null` / 未知）时不阻断，但门禁给出警告「合并请求时由 GitHub 复核 headSha 与可合并状态」，最终以 GitHub 合并响应为准；`undefined` 不再被当成可合并。
+- **四道门禁**：① 范围；② 新增 / 修改标准必须能解析并通过 schema 与 id/路径一致性校验，removed 只要求旧版本可读；③ 显式 manifest 必须登记新增标准、清单变更需可解析、删除标准需同时移除登记；④ 合并条件（open、同仓、受管分支、默认 base、非 draft、`mergeable !== false`、headSha 存在）。任一阻断时 Host 与 UI 都不允许合并。**关闭**只要求开放、同仓、`onboard/*` 受管分支且有 headSha；draft 或非默认 base 的受管 PR 不可合并但可由作者显式关闭（GitHub 本身也不允许把 draft 合入）。`closed`/`merged` 终态不再提供任何写动作。
+- **不信任客户端**：`mergeReady` / `closeReady` 只是展示；Host 在写队列内重新拉取 PR 与全部受管文件、重新计算门禁，并要求客户端传入的 `headSha` **必填**（`/^[0-9a-f]{7,64}$/i`，合并与关闭都校验）且等于最新 head。PR 在审阅后被更新、或门禁结论变化，会被拒绝为「审阅内容已变化」，不会用过期快照放行；空串、缺省或非法的 `headSha` 直接拒绝。合并响应必须是 `merged === true` 且返回 sha，否则报错。
+- **写队列与失败语义**：合并 / 关闭与提 PR、刷新、切换仓库共用 `enqueueMutation` 串行队列，避免交错写与刷新。合并成功后清理受管分支失败只影响分支清理，不让已发生的合并显示为失败；活动记录 `branchCleanup`，合并 toast 与归档头图追加「受管分支未能自动清理，可在 GitHub 手动删除」，不承诺已清理；关闭清理失败时 error toast 标题为「PR 已关闭，但受管分支未清理」。合并后 `refresh("manual")` 失败时返回 `refresh.ok=false`，活动记录 `refreshOk:false`，toast 为 error / `role=alert`「已合并，但同步刷新失败」并提示将按间隔重试或手动同步，归档头图变为「已合并，但规范尚未刷新到本地」且只保留「刷新快照」动作，活动 chip 显示「同步刷新失败 · 待重试」；由调度器按间隔重试（无额外立即重试）。关闭不触发刷新，清理失败同样只在活动 / toast 中如实呈现，不自动重试。活动时间线记录 PR 编号、标题、合并 sha / 关闭结果、`refreshOk` 与 `branchCleanup`（不含 token）。
+- **合并即受控写默认分支**：合并是唯一会改变默认分支的路径，也是 v7 最大的权限升级；它只接受用户在已读门禁与 diff 后的显式确认，没有自动合并、定时合并、Agent 工具或 RPC 批量合并。团队仍应通过 GitHub 分支保护、CODEOWNERS、CI 与最小写权限治理；私有仓库 Free 计划的分支保护限制同样适用。
+- **列表 / 详情的只读边界**：`reviewList` 只返回 PR 元数据与门禁摘要（最多 8 个开放 PR 摘要）；`reviewDetail` 只读取 PR 自身的文件、base/head 内容与默认分支树，不读取任意仓库路径；请求失败保留上一次展示并提示，不把错误数据当成「无风险」。缓存只在 Host 进程内存中，不写入 `state.json`。
+- **内容渲染**：PR 标题、正文、标准字段与 diff 都经纯文本转义；Markdown 预览只用 `escapeHtml` 后的白名单元素；diff 渲染不做 HTML 注入；超长正文退回字段级对比并明确提示。合并 / 关闭确认是 App 级 Portal `alertdialog`，背景 `inert`、初始焦点在取消、Tab 循环、Esc 取消并归还焦点。
+- **降级**：无写权限、无仓库、读取失败、PR 不存在或已关闭时，浏览与门禁仍只读可用；写操作返回脱敏错误并保留本地状态。合并 / 关闭的成功以 GitHub 响应与乐观归档为准，再由真实列表 / 详情刷新覆盖；不伪造「已合并」。合并成功后的刷新失败、分支清理失败均不伪报为全部完成。
 
 ## 流程桥（v6）
 
@@ -85,12 +98,13 @@ YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 fr
 - 切换仓库后拉取失败：旧仓库缓存失效，只加载新仓库可用的 seed；不会把旧仓库内容冒充新仓库内容。
 - 预算不足：优先保留 core，省略项明确告知并可被工具取回；不会无界注入。
 - 提交 PR 失败（权限不足、分支已存在、网络/限流、校验失败）：草稿保留，错误脱敏后回显并记录活动；不创建虚假的 `proposal`，不把失败当成已提交。
+- 审阅室合并 / 关闭失败（权限不足、PR 已变化、合并冲突、分支清理失败、合并后刷新失败）：区分「未写入」「写入成功但后续失败」——前者不改本地归档，后者保留真实成功状态并如实提示；不把合并失败显示为成功，也不把刷新失败显示为合并失败。
 - 仓库缓存来自 v5 之前的旧版本、缺少 `manifestFiles`：先强制完整刷新再决定 manifest 为显式登记还是自动扫描，避免把显式清单误判为自动扫描。
 
 ## 隐私
 
 - 默认采集：无遥测、无分析上报；只访问配置的 GitHub 仓库。
-- 本机落盘：`dataDir/state.json` 保存设置、最新标准缓存、活动、草稿与 PR 提案元数据（编号、URL、状态、分支、标题）；不保存令牌、会话内容、工作区文件或 GitHub 响应头。
+- 本机落盘：`dataDir/state.json` 保存设置、最新标准缓存、活动、草稿与 PR 提案元数据（编号、URL、状态、分支、标题）；v7 审阅室列表与详情仅缓存在进程内存，不写入 `state.json`。不保存令牌、会话内容、工作区文件或 GitHub 响应头；活动时间线会记录审阅动作的 PR 编号、标题与合并 sha。
 - 面板「隐私」卡片展示当前 `dataDir`、`state.json` 路径与令牌来源，便于审计与清理。
 - 卸载/清理：删除 profile 依赖并删除 `dataDir` 即可；不修改 DSH 全局配置或其他插件。
 
@@ -99,6 +113,6 @@ YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 fr
 - 任何能改写团队仓库默认分支的人都能影响所有客户端下一次同步的提示词——这正是产品能力，因此仓库写权限、PR 评审与分支保护是团队治理的一部分。私有仓库在 GitHub Free 计划下无法强制分支保护，需通过评审文化、CODEOWNERS 与 CI 校验补足。
 - 提示注入无法被完全「消毒」：团队标准本身即被信任的指令源。不要把不可信外部内容直接转贴进标准仓库。
 - 创作工坊的写回以当前登录者的 GitHub 身份进行：谁持有写权限，谁就能开分支与 PR；插件不提供匿名或机器人账号，也不替代 GitHub 的权限模型。PR 未合并前不会影响任何人的标准库；合并权限完全由 GitHub 决定。
-- 「提 PR」是显式用户动作（表单确认），不是自动发布；插件不会自动合并、自动关闭 PR 或自动改写默认分支。若未来加入更强的发布/审批能力，需单独威胁建模并升级评审门禁。
+- 「提 PR」「合并」「关闭 PR」都是显式用户动作（表单 / 审阅室确认模态），不是自动发布；插件不会自动合并、自动关闭 PR，也不会在无人确认的情况下改写默认分支。v7 的合并路径只覆盖受管文件与受管分支，并受四道门禁、Host 重校验与 `headSha` 保护；GitHub 上仍可直接操作的合并 / 强制推送 / 分支保护变更不在本插件控制内。
 - 草稿与提案元数据保存在本机 `state.json` 中；共享电脑上的其他本机用户可能读到草稿与 PR 标题，但读不到令牌。需要隔离时请使用独立的 DSH profile / 系统账户。
 - 流程桥导入的流程保存在 DeepSeek Flow 的当前会话存储中，不随 `onboard-verify` 回滚或卸载本插件自动删除；它包含所选标准的短规则与检查点（不含正文）。同一台机器的其他本机用户若可读该 DSH profile 的存储，也可能读到这些流程内容。DSF 自身的权限、模型凭据与执行行为不在本插件信任边界内。

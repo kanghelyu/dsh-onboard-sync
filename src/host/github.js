@@ -13,6 +13,7 @@ import {
   parseManifest,
   safeRepoPath
 } from "./core.js";
+import { isAllowedReviewPath, isManagedReviewBranch } from "./review.js";
 
 const execFile = promisify(execFileCallback);
 const TOKEN_ENV_NAMES = ["ONBOARD_SYNC_GITHUB_TOKEN", "ONBOARD_SYNC_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"];
@@ -381,6 +382,222 @@ export class GitHubClient {
       mergedAt: pr.merged_at ?? null,
       closedAt: pr.closed_at ?? null
     };
+  }
+
+  // -----------------------------------------------------------------------
+  // Review Room — read PRs/diffs, and the two confirmed write actions.
+  // Every method validates its target so a fork, non-managed branch or
+  // non-default base can never be merged/closed/deleted from this client.
+  // -----------------------------------------------------------------------
+
+  async listPullRequests({ repository, state = "all", limit = 50, signal = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const token = await this.tokenProvider();
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    const queryState = ["open", "closed", "all"].includes(state) ? state : "all";
+    const perPage = Math.max(1, Math.min(100, Number(limit) || 50));
+    const result = await this.request(`${base}/pulls?state=${queryState}&sort=updated&direction=desc&per_page=${perPage}`, {
+      token,
+      signal,
+      action: "读取 Pull Requests"
+    });
+    if (!Array.isArray(result.payload)) {
+      throw new GitHubSourceError("invalid_response", "GitHub 返回了无法识别的 Pull Request 列表。");
+    }
+    return result.payload;
+  }
+
+  /**
+   * Fetch everything the pure review builder needs: PR metadata, changed
+   * files, head tree, and base/head text of the allowed files plus the
+   * manifest. No decision is made here; see review.js buildReviewDetail().
+   */
+  async fetchReviewDetail({ repository, number, signal = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const prNumber = Number(number);
+    if (!Number.isInteger(prNumber) || prNumber <= 0) throw new GitHubSourceError("invalid", "Pull Request 编号不合法。");
+    const token = await this.tokenProvider();
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    const prResult = await this.request(`${base}/pulls/${prNumber}`, { token, signal, action: `读取 PR #${prNumber}` });
+    const pr = prResult.payload;
+    if (!pr || typeof pr !== "object") throw new GitHubSourceError("invalid_response", "GitHub 返回了无法识别的 Pull Request。");
+    const headSha = String(pr.head?.sha ?? "");
+    const baseSha = String(pr.base?.sha ?? "");
+    let defaultBranch = null;
+    try {
+      defaultBranch = await this.resolveDefaultBranch(base, token, signal);
+    } catch (error) {
+      if (error?.code === "aborted") throw error;
+      defaultBranch = null;
+    }
+    const filesResult = await this.request(`${base}/pulls/${prNumber}/files?per_page=100`, {
+      token,
+      signal,
+      action: `读取 PR #${prNumber} 的文件`
+    });
+    const files = Array.isArray(filesResult.payload) ? filesResult.payload : null;
+    if (!files) throw new GitHubSourceError("invalid_response", "GitHub 返回了无法识别的 PR 文件列表。");
+
+    let headTree = null;
+    let treeTruncated = false;
+    if (headSha) {
+      try {
+        const treeResult = await this.request(`${base}/git/trees/${encodeURIComponent(headSha)}?recursive=1`, {
+          token,
+          signal,
+          action: "读取 PR 文件树"
+        });
+        if (Array.isArray(treeResult.payload?.tree)) {
+          headTree = treeResult.payload.tree.map((item) => ({ path: String(item?.path ?? ""), type: String(item?.type ?? "") }));
+          treeTruncated = Boolean(treeResult.payload.truncated);
+        }
+      } catch (error) {
+        if (error?.code === "aborted") throw error;
+        headTree = null;
+      }
+    }
+
+    const readContentAt = async (path, ref) => {
+      const encoded = path.split("/").map(encodeURIComponent).join("/");
+      const url = `${base}/contents/${encoded}?ref=${encodeURIComponent(ref)}`;
+      try {
+        const result = await this.request(url, { token, signal, action: `读取 ${path}` });
+        const payload = result.payload;
+        if (!payload || typeof payload?.content !== "string") return undefined;
+        return Buffer.from(payload.content.replace(/\s+/g, ""), "base64").toString("utf8");
+      } catch (error) {
+        if (error?.code === "not_found") return null;
+        if (error?.code === "aborted") throw error;
+        return undefined;
+      }
+    };
+
+    const wanted = new Set([MANIFEST_PATH]);
+    const fileByPath = new Map();
+    for (const file of files) {
+      const path = String(file?.filename ?? "").replace(/\\/g, "/");
+      const status = String(file?.status ?? "modified");
+      if (!path || status === "renamed" || !isAllowedReviewPath(path)) continue;
+      wanted.add(path);
+      fileByPath.set(path, file);
+    }
+    const contents = { base: {}, head: {} };
+    for (const path of wanted) {
+      const file = fileByPath.get(path);
+      const status = file ? String(file.status ?? "modified") : null;
+      if (status === "removed") {
+        contents.base[path] = baseSha ? await readContentAt(path, baseSha) : undefined;
+        contents.head[path] = null;
+      } else if (status === "added") {
+        contents.base[path] = null;
+        contents.head[path] = headSha ? await readContentAt(path, headSha) : undefined;
+      } else {
+        contents.base[path] = baseSha ? await readContentAt(path, baseSha) : undefined;
+        contents.head[path] = headSha ? await readContentAt(path, headSha) : undefined;
+      }
+    }
+    return {
+      repository: { owner: repo.owner, repo: repo.repo },
+      pr,
+      defaultBranch,
+      files,
+      contents,
+      headTree,
+      treeTruncated
+    };
+  }
+
+  async mergePullRequest({ repository, number, sha, title = "", message = "", signal = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const prNumber = Number(number);
+    if (!Number.isInteger(prNumber) || prNumber <= 0) throw new GitHubSourceError("invalid", "Pull Request 编号不合法。");
+    const headSha = String(sha ?? "").trim();
+    if (!/^[0-9a-f]{7,64}$/i.test(headSha)) throw new GitHubSourceError("invalid", "合并需要锁定 PR 的 headSha，当前值不合法。");
+    const token = await this.tokenProvider();
+    if (!token) {
+      throw new GitHubSourceError("auth", "合并 PR 需要已登录且具备写权限的 GitHub 凭据。", {
+        hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN（需要 repo 权限）。"
+      });
+    }
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    const prTitle = String(title ?? "").trim().slice(0, 200) || "docs(onboard): merge standards PR";
+    const commitTitle = `${prTitle} (#${prNumber})`.slice(0, 240);
+    const commitMessage = String(message ?? "").trim().slice(0, 2000) || "Merged from DSH Review Room (squash).";
+    const result = await this.request(`${base}/pulls/${prNumber}/merge`, {
+      token,
+      signal,
+      method: "PUT",
+      write: true,
+      action: `合并 PR #${prNumber}`,
+      body: { sha: headSha, merge_method: "squash", commit_title: commitTitle, commit_message: commitMessage }
+    });
+    const payload = result.payload;
+    if (!payload || payload.merged !== true || !payload.sha) {
+      throw new GitHubSourceError("invalid_response", "GitHub 没有确认合并成功，请刷新 PR 状态后再确认。");
+    }
+    return {
+      number: prNumber,
+      merged: true,
+      sha: String(payload.sha),
+      message: String(payload.message ?? ""),
+      url: `https://github.com/${repo.owner}/${repo.repo}/pull/${prNumber}`
+    };
+  }
+
+  async closePullRequest({ repository, number, signal = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const prNumber = Number(number);
+    if (!Number.isInteger(prNumber) || prNumber <= 0) throw new GitHubSourceError("invalid", "Pull Request 编号不合法。");
+    const token = await this.tokenProvider();
+    if (!token) {
+      throw new GitHubSourceError("auth", "关闭 PR 需要已登录且具备写权限的 GitHub 凭据。", {
+        hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN（需要 repo 权限）。"
+      });
+    }
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    const result = await this.request(`${base}/pulls/${prNumber}`, {
+      token,
+      signal,
+      method: "PATCH",
+      write: true,
+      action: `关闭 PR #${prNumber}`,
+      body: { state: "closed" }
+    });
+    const pr = result.payload;
+    return {
+      number: Number(pr?.number ?? prNumber),
+      state: "closed",
+      url: String(pr?.html_url ?? `https://github.com/${repo.owner}/${repo.repo}/pull/${prNumber}`),
+      title: String(pr?.title ?? ""),
+      branch: String(pr?.head?.ref ?? ""),
+      base: String(pr?.base?.ref ?? ""),
+      closedAt: pr?.closed_at ?? new Date().toISOString()
+    };
+  }
+
+  async deleteBranch({ repository, branch, signal = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const cleanBranch = String(branch ?? "").trim();
+    if (!isManagedReviewBranch(cleanBranch)) {
+      throw new GitHubSourceError("invalid", "只允许清理审阅室受管的 onboard/… 分支。");
+    }
+    const token = await this.tokenProvider();
+    if (!token) throw new GitHubSourceError("auth", "清理分支需要 GitHub 写权限。");
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    const encoded = cleanBranch.split("/").map(encodeURIComponent).join("/");
+    try {
+      await this.request(`${base}/git/refs/heads/${encoded}`, {
+        token,
+        signal,
+        method: "DELETE",
+        write: true,
+        action: `清理分支 ${cleanBranch}`
+      });
+      return true;
+    } catch (error) {
+      if (error?.code === "not_found") return false;
+      throw error;
+    }
   }
 
   /**

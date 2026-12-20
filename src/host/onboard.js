@@ -36,12 +36,28 @@ import {
 } from "./authoring.js";
 import { describeSourceError } from "./github.js";
 import { previewBridgeFlow } from "./flow-bridge.js";
+import {
+  buildReviewDetail,
+  normalizeReviewItem,
+  summarizeReview
+} from "./review.js";
 import { normalizeStoredState } from "./store.js";
 import { DRAFT_CONFLICT_REMOTE_CODE } from "../shared/remote-errors.js";
 
-export const PLUGIN_VERSION = "6.0.0";
+export const PLUGIN_VERSION = "7.0.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
+
+// Review Room reads PRs straight from GitHub. Listing evaluates at most this
+// many open PRs in full; each detail is three extra requests, so the cap keeps
+// a noisy repository from burning the hourly rate limit just to draw cards.
+const REVIEW_LIST_DETAIL_LIMIT = 8;
+
+function parseReviewNumber(value) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number <= 0 || number > 99999999) throw new Error("PR 编号不合法。");
+  return number;
+}
 const PROMPT_SECTION_ORDER = 610;
 const PROMPT_REPLACEMENT = "Team onboarding standards were updated.";
 const PROMPT_RETIREMENT = "Team onboarding standards are no longer active.";
@@ -450,7 +466,10 @@ export class OnboardHost {
         }
       } else {
         snapshot = result;
-        baseline = !previous || previousKey !== snapshot.repositoryKey || previous.seed === true;
+        // fetchSnapshot() returns a fresh snapshot without repositoryKey; the
+        // host assigns it below. Compare the cache's key with this run's key,
+        // otherwise every revalidation would be misread as a new baseline.
+        baseline = !previous || previousKey !== key || previous.seed === true;
         diff = diffSnapshots(previous, snapshot);
         changed = baseline ? true : diff.changed;
       }
@@ -1136,6 +1155,241 @@ export class OnboardHost {
       throw new Error(`无法获取 PR #${draft.proposal.number} 状态：${error?.message ?? error}`);
     }
     return this.persistProposalState(index, info);
+  }
+
+  // -------------------------------------------------------------------------
+  // Review Room — read PRs, merge or close them after a fresh server-side gate.
+  // Nothing here trusts the client's copy of the verdict or headSha: both are
+  // recomputed from GitHub inside the same serialized mutation that writes.
+  // -------------------------------------------------------------------------
+
+  reviewExistingStandards() {
+    const key = repositoryKey(this.settings.repository);
+    if (!this.cache || this.cache.seed || this.cache.repositoryKey !== key) return [];
+    return this.cache.standards ?? [];
+  }
+
+  async fetchReviewDetail(request = {}) {
+    const number = parseReviewNumber(request?.number);
+    if (typeof this.client.fetchReviewDetail !== "function") {
+      throw new Error("当前 GitHub 客户端不支持审阅室读取 PR 详情。");
+    }
+    const raw = await this.client.fetchReviewDetail({ repository: this.settings.repository, number });
+    // A merged/closed PR keeps its local outcome so the archive view can tell
+    // the truth about the follow-up refresh and branch cleanup (the GitHub PR
+    // itself has no idea whether this client managed to sync afterwards).
+    const outcomeEntry = this.activity.find(
+      (entry) =>
+        entry?.kind === "review" &&
+        entry.detail?.number === number &&
+        (entry.detail?.action === "merged" || entry.detail?.action === "closed")
+    );
+    const reviewOutcome = outcomeEntry
+      ? {
+          action: outcomeEntry.detail.action,
+          refreshOk: outcomeEntry.detail.refreshOk,
+          branchCleanup: outcomeEntry.detail.branchCleanup ?? null,
+          at: outcomeEntry.at
+        }
+      : null;
+    return buildReviewDetail({
+      ...raw,
+      repository: this.settings.repository,
+      existingStandards: this.reviewExistingStandards(),
+      reviewOutcome
+    });
+  }
+
+  async reviewList(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    if (typeof this.client.listPullRequests !== "function") {
+      throw new Error("当前 GitHub 客户端不支持审阅室列出 PR。");
+    }
+    const wantedState = input.state === "open" ? "open" : "all";
+    const raw = await this.client.listPullRequests({
+      repository: this.settings.repository,
+      state: wantedState,
+      limit: 40
+    });
+    const repository = this.settings.repository;
+    const items = [];
+    let evaluated = 0;
+    let attempted = 0;
+    let skipped = 0;
+    for (const pr of raw) {
+      const item = normalizeReviewItem(pr, repository);
+      item.summary = null;
+      item.summaryError = null;
+      if (item.state === "open" && item.sameRepo) {
+        if (attempted >= REVIEW_LIST_DETAIL_LIMIT) {
+          skipped += 1;
+          item.summarySkipped = true;
+        } else {
+          attempted += 1;
+          try {
+            const detail = await this.fetchReviewDetail({ number: item.number });
+            item.summary = summarizeReview(detail);
+            evaluated += 1;
+          } catch (error) {
+            item.summaryError = String(error?.message ?? error);
+          }
+        }
+      }
+      items.push(item);
+    }
+    return {
+      ok: true,
+      generatedAt: nowIso(),
+      repository: { ...repository },
+      items,
+      total: items.length,
+      openCount: raw.filter((pr) => pr?.state === "open").length,
+      evaluated,
+      attempted,
+      skipped,
+      detailLimit: REVIEW_LIST_DETAIL_LIMIT
+    };
+  }
+
+  reviewMerge(request = {}) {
+    return this.enqueueMutation(() => this.applyReviewMerge(request));
+  }
+
+  async cleanupReviewBranch(branch) {
+    if (typeof this.client.deleteBranch !== "function") return { ok: false, deleted: false, skipped: true };
+    try {
+      const deleted = await this.client.deleteBranch({ repository: this.settings.repository, branch });
+      return { ok: true, deleted: Boolean(deleted) };
+    } catch (error) {
+      return { ok: false, deleted: false, message: String(error?.message ?? error) };
+    }
+  }
+
+  async applyReviewDraftState(number, info) {
+    let updated = 0;
+    for (let index = 0; index < this.drafts.length; index += 1) {
+      const draft = this.drafts[index];
+      if (draft?.proposal?.number !== number) continue;
+      if (info.state === "merged" && draft.proposal.state === "merged" && draft.sourcePath) continue;
+      if (info.state === "closed" && draft.proposal.state === "closed") continue;
+      await this.persistProposalState(index, info);
+      updated += 1;
+    }
+    return updated;
+  }
+
+  async applyReviewMerge(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    const number = parseReviewNumber(input.number);
+    const expectedSha = typeof input.headSha === "string" ? input.headSha.trim() : "";
+    if (!/^[0-9a-f]{7,64}$/i.test(expectedSha)) {
+      throw new Error("缺少审阅快照 headSha，请刷新审阅详情后重新确认。");
+    }
+    const detail = await this.fetchReviewDetail({ number });
+    if (expectedSha !== detail.headSha) {
+      throw new Error("PR 在审阅后有了新提交，请刷新审阅详情后重新确认。");
+    }
+    if (!detail.verdict?.mergeReady) {
+      const blockers = Array.isArray(detail.verdict?.blockers) && detail.verdict.blockers.length
+        ? detail.verdict.blockers.join("；")
+        : "存在未通过的审阅门禁";
+      throw new Error(`审阅门禁未通过：${blockers}`);
+    }
+    const merged = await this.client.mergePullRequest({
+      repository: this.settings.repository,
+      number,
+      sha: detail.headSha,
+      title: detail.title,
+      message: "Reviewed via DSH Onboard Sync Review Room; gate checks passed before merge."
+    });
+    const branchCleanup = await this.cleanupReviewBranch(detail.branch);
+    let refresh;
+    try {
+      refresh = await this.refresh("manual");
+    } catch (error) {
+      refresh = { ok: false, error: { message: String(error?.message ?? error) } };
+    }
+    const draftUpdated = await this.applyReviewDraftState(number, {
+      state: "merged",
+      url: merged.url || detail.url,
+      title: detail.title,
+      branch: detail.branch,
+      base: detail.base
+    });
+    this.addActivity("review", `审阅室已合并 PR #${number}：「${detail.title}」`, {
+      number,
+      url: merged.url || detail.url,
+      sha: merged.sha,
+      action: "merged",
+      refreshOk: refresh?.ok !== false,
+      branchCleanup
+    });
+    await this.persist();
+    return {
+      ok: true,
+      action: "merge",
+      number,
+      merged: true,
+      sha: merged.sha,
+      url: merged.url || detail.url,
+      title: detail.title,
+      branchCleanup,
+      refresh: {
+        ok: refresh?.ok !== false,
+        error: refresh?.error
+          ? String(typeof refresh.error === "string" ? refresh.error : refresh.error.message ?? refresh.error)
+          : null
+      },
+      draftUpdated,
+      status: this.getStatus()
+    };
+  }
+
+  reviewClose(request = {}) {
+    return this.enqueueMutation(() => this.applyReviewClose(request));
+  }
+
+  async applyReviewClose(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    const number = parseReviewNumber(input.number);
+    const expectedSha = typeof input.headSha === "string" ? input.headSha.trim() : "";
+    if (!/^[0-9a-f]{7,64}$/i.test(expectedSha)) {
+      throw new Error("缺少审阅快照 headSha，请刷新审阅详情后重新确认。");
+    }
+    const detail = await this.fetchReviewDetail({ number });
+    if (expectedSha !== detail.headSha) {
+      throw new Error("PR 在审阅后有了新提交，请刷新审阅详情后重新确认。");
+    }
+    if (!detail.verdict?.closeReady) {
+      throw new Error("这个 PR 当前不能从审阅室关闭：仅支持关闭当前仓库、受管分支上开放中的 PR。");
+    }
+    const closed = await this.client.closePullRequest({ repository: this.settings.repository, number });
+    const branchCleanup = await this.cleanupReviewBranch(detail.branch);
+    const draftUpdated = await this.applyReviewDraftState(number, {
+      state: "closed",
+      url: closed.url || detail.url,
+      title: detail.title,
+      branch: detail.branch,
+      base: detail.base
+    });
+    this.addActivity("review", `审阅室已关闭 PR #${number}：「${detail.title}」（未合并）`, {
+      number,
+      url: closed.url || detail.url,
+      action: "closed",
+      branchCleanup
+    });
+    await this.persist();
+    return {
+      ok: true,
+      action: "close",
+      number,
+      closed: true,
+      url: closed.url || detail.url,
+      title: detail.title,
+      branchCleanup,
+      draftUpdated,
+      status: this.getStatus()
+    };
   }
 
   async persistProposalState(index, info) {

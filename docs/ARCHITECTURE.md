@@ -2,7 +2,7 @@
 
 ## 一句话
 
-**一个 Host 状态机，三种出口（system prompt / tools / RPC），一条受 PR 约束的写回路径，一座把规范编译成 DeepSeek Flow 的流程桥，一块原生可视化工作台。**
+**一个 Host 状态机，三种出口（system prompt / tools / RPC），一条受 PR 约束的写回路径，一座把规范编译成 DeepSeek Flow 的流程桥，一张带门禁的审阅台，一块原生可视化工作台。**
 
 ## 模块图
 
@@ -12,8 +12,9 @@ GitHub (private repo)
    │     GET /git/trees/{ref}?recursive=1 + blobs + manifest
    │ 写：GitHubClient.proposeChange(...)（仅创作工坊提交时）
    │     默认分支 head → 新分支 → 提交文件 → 创建 Pull Request
+   │     fetchReviewDetail / mergePullRequest(squash) / closePullRequest / deleteBranch（审阅室）
    ▼
-core.js + authoring.js + flow-bridge.js ── 解析/校验/优先级/预算/检索/匹配/diff/作者域/流程编译纯函数
+core.js + authoring.js + flow-bridge.js + review.js ── 解析/校验/优先级/预算/检索/匹配/diff/作者域/流程编译/审阅门禁纯函数
    │
    ▼
 OnboardHost (onboard.js) ── 唯一状态所有者
@@ -24,11 +25,13 @@ OnboardHost (onboard.js) ── 唯一状态所有者
    ├─ RPC           同步与调音：status / refresh / saveSettings / setStandard / resetOverrides / preview
    │                作者域：validateDraft / saveDraft / deleteDraft / submitDraft / refreshProposal
    │                流程桥：bridgePreview（纯编译，不写任何状态）
-   └─ GitHubClient  读快照（ETag） + 提 PR（Git Data API）
+   │                审阅室：reviewList / reviewDetail / reviewMerge / reviewClose（写操作进串行队列）
+   └─ GitHubClient  读快照（ETag） + 提 PR（Git Data API） + PR 审阅 / squash merge / close / 分支清理
    │
    ▼
-client (React 19 / DSH slots) ── 8 个视图 + 命令面板 + 详情抽屉 + Toast
+client (React 19 / DSH slots) ── 9 个视图 + 命令面板 + 详情抽屉 + Toast
    └─ 流程桥 UI ──显式点击──▶ DeepSeek Flow 自己的 dflow RPC（put / activate / allFlows）
+   └─ 审阅室 UI ──显式确认──▶ onsync/reviewMerge | reviewClose（Host 重读 PR + 门禁复核后写 GitHub）
 ```
 
 ## 文件职责
@@ -38,14 +41,15 @@ client (React 19 / DSH slots) ── 8 个视图 + 命令面板 + 详情抽屉 +
 | `src/host/core.js` | 纯函数：frontmatter、manifest、校验、生效方式、glob 匹配、提示渲染、检索、diff、默认设置与限制 | 不做 I/O，不访问网络 |
 | `src/host/authoring.js` | 作者域纯函数：草稿净化与合并、Markdown 序列化、目标路径决策、字段校验、显式 manifest 登记、PR 元数据归一化 | 不做 I/O，不直接访问 GitHub |
 | `src/host/flow-bridge.js` | 流程桥纯函数：选择标准、优先级排序、预算检查、生成合法 DSF flow（节点 / 边 / STEP 提示词 / WORKFLOW.md）、确定性流程 id、默认选择 | 不读写文件、不访问网络、不调用 DSF、不写本地状态 |
+| `src/host/review.js` | 审阅域纯函数：受管分支 / 路径白名单、PR 归一化、标准字段 diff、LCS 行级 diff、四道门禁（范围 / 标准 / 清单 / 合并条件）、`mergeReady` / `closeReady`、阻塞 / 提醒、队列摘要 | 不做 I/O、不访问网络、不调用 GitHub 写接口 |
 | `src/shared/bridge-contract.js` | 无依赖的共享契约：模式标签与说明、上下限（最多 6 条标准、反馈 1–5 轮、规则块 2400、步骤提示词 4200、每标准最多 4 个检查点） | 不含业务算法 |
-| `src/host/github.js` | 令牌解析（环境变量 → `gh auth token`）、GitHub Trees/Blobs 拉取、ETag/304、错误归一化、大小上限；`proposeChange` 建分支 / 提交 / 开 PR，`fetchPullRequest` 查状态 | 不写缓存，不决定重试节奏，不直写默认分支 |
+| `src/host/github.js` | 令牌解析（环境变量 → `gh auth token`）、GitHub Trees/Blobs 拉取、ETag/304、错误归一化、大小上限；`proposeChange` 建分支 / 提交 / 开 PR，`fetchPullRequest` 查状态；`listPullRequests` / `fetchReviewDetail` / `mergePullRequest`（要求 `sha` 为 7–64 位十六进制、squash，响应必须 `merged === true` 且有 sha）/ `closePullRequest` / `deleteBranch`（仅受管分支） | 不写缓存，不决定重试节奏，不直写默认分支；合并 / 关闭只由 Host 状态机调用 |
 | `src/host/store.js` | `state.json` 原子写、读取容错与损坏备份、`seed/` 载入 | 不理解业务字段 |
-| `src/host/onboard.js` | 状态机、调度、设置/覆盖、草稿与提交编排（服务端重校验、并发保护、提案状态）、提示绑定、工具处理、活动时间线 | 不直接渲染 UI |
-| `src/host/index.js` | DSH 入口：装配、注册 4 个工具、Typert RPC（5 个作者域方法 + `bridgePreview`）、响应式绑定 `systemPrompt` | 不含业务算法；不注册 DSF RPC |
+| `src/host/onboard.js` | 状态机、调度、设置/覆盖、草稿与提交编排（服务端重校验、并发保护、提案状态）、审阅编排（列表 / 详情 / 合并 / 关闭、写队列、`headSha` 复核、分支清理、刷新、草稿回写）、提示绑定、工具处理、活动时间线 | 不直接渲染 UI |
+| `src/host/index.js` | DSH 入口：装配、注册 4 个工具、Typert RPC（5 个作者域方法 + `bridgePreview` + 4 个审阅方法）、响应式绑定 `systemPrompt` | 不含业务算法；不注册 DSF RPC |
 | `src/shared/remote-errors.js` | RPC 错误契约：构造带业务 `code` 的 `RemoteError`（用于 `draft-conflict` 等），与宿主错误类型对齐 | 不存放业务校验逻辑 |
 | `src/client/modal.js` | 可复用的模态焦点 hook `useModalFocus`：Esc / Tab 循环 / 背景 inert / 焦点归还（含等待 inert 解除的 `restoreWhenReady`） | 不渲染具体 UI |
-| `src/client/*` | React 工作台（8 个视图、命令面板、抽屉、Toast、创作工坊 Portal 模态、流程桥）；同步 / 创作 / 设置的写操作经 RPC 回到 Host；流程桥只在用户点击后调用 DSF 自己的 `dflow/*` RPC | 不直接访问文件系统或 GitHub；流程桥不写本地状态 |
+| `src/client/*` | React 工作台（9 个视图、命令面板、抽屉、Toast、创作工坊 / 审阅室 Portal 模态、流程桥、审阅室）；同步 / 创作 / 审阅 / 设置的写操作经 RPC 回到 Host；流程桥只在用户点击后调用 DSF 自己的 `dflow/*` RPC | 不直接访问文件系统或 GitHub；流程桥不写本地状态；审阅室不自行判定可合并 |
 | `scripts/build.mjs` | 构建 `lib/index.js` 与 `lib/client.js`；存在同级标准仓库时同步 `seed/` | 不产生网络请求 |
 
 ## 单一事实来源
@@ -135,6 +139,41 @@ UI 流程桥（React）
 - **不自动运行**：导入并激活只让流程出现在当前会话的 DeepSeek Flow 标签页并成为活动流程；后续通过 `flow_use` / 对话 / 用户手动启动运行。流程桥本身不执行任何 Agent 步骤；E2E 的求值步骤只读回已导入流程并调用 DSF 求值器，不执行节点。
 - **降级**：当前 profile 未安装 `deepseek-flow`、或没有 `sessionId` 时，预览、导出、复制、查看提示词仍可用；DSF 状态显示不可用，导入按钮禁用并解释原因。同步 / 注入 / 创作工坊不受影响。
 
+## 审阅室（v7）
+
+```text
+GitHub Pull Requests（真实、实时）
+      │  reviewList({ state })  → 最近 ≤40 个 PR；前 8 个开放同仓 PR 计算摘要
+      │  reviewDetail({ number }) → PR + files + base/head 内容 + 默认分支
+      ▼
+review.js（无 I/O 纯函数）
+  ├─ scope      仅 standards/<id>.md + .onboard-sync.json；≤40 文件；README/CI/脚本越界
+  ├─ standards  新增/修改标准解析 + schema + id/路径一致 + 规则长度；removed 只要求原本可读
+  ├─ manifest   显式清单必须登记新增标准；清单本身可解析；删除标准要有清单同步变更
+  ├─ gate       open + 同仓 + 受管 onboard/* 分支 + base=默认分支 + 非草稿 + 可合并
+  ├─ changes    13 字段 diff + 检查项 diff + 正文 LCS 行级 diff（≤400 行，大文回退）
+  └─ verdict    mergeReady / closeReady / blockers / warnings / summary
+      │
+      ▼
+OnboardHost 写队列（与提 PR / 刷新 / 切换仓库共用）
+  ├─ reviewMerge({ number, headSha })：重读详情 → 校验 headSha → 再跑四道门禁
+  │     → PUT /pulls/:n/merge { sha, merge_method: "squash" } → 校验 merged===true
+  │     → 清理受管分支（失败只提示） → refresh("manual") → 回写关联草稿 → activity → persist
+  │     → 返回 { merged, sha, branchCleanup, refresh: { ok, error }, draftUpdated }
+  └─ reviewClose({ number, headSha })：重读 → 校验 headSha → closeReady
+        → PATCH /pulls/:n {state:"closed"} → 清理分支 → 回写草稿 → activity → persist
+      │
+      ▼
+React 审阅室（队列 + 详情 + 四道门禁 + diff + Portal 确认模态 + 乐观归档）
+```
+
+- **不信任客户端**：`mergeReady` / `closeReady` 只是展示结论；真正写入前 Host 总是重新拉取 PR 与内容、重新计算门禁并校验审阅时的 `headSha`（必填，7–64 位十六进制），旧快照、空 sha 或并发新提交会被拒绝，而不是用过期结论放行。GitHub 客户端自身再校验一次 sha 与合并响应。
+- **最小权限**：合并要求 open、同仓、`onboard/<id>-<14位时间>-<4位hex>` 受管分支、默认 base、非 draft、`mergeable !== false` 且 headSha 有效；fork、非默认 base、draft、`mergeable === false`、缺少 headSha 或越界文件都让合并不可用。GitHub 可合并性未知（`mergeable` 为 null / 尚未计算）不阻断但明确警告，合并时由 GitHub 自行复核；`undefined` 不再被当成可合并。关闭只要求开放、同仓、受管分支与 headSha——draft 或非默认 base 的受管 PR 不可合并但可显式关闭。README、CI、脚本与其它目录的改动必须走 GitHub 常规流程，这是刻意设计。
+- **写队列与状态一致**：`enqueueMutation` 串行化所有写操作；合并成功后先乐观归档本地详情与队列（避免旧「开放 / 可合并」闪现），再用服务端 `reviewList` / `reviewDetail` 结果覆盖。合并后若 `refresh("manual")` 失败，GitHub 合并已经发生，不会被说成失败；toast 为 error（`role=alert`）「已合并，但同步刷新失败」并说明按间隔重试 / 手动同步，归档头图显示「已合并，但规范尚未刷新到本地」且只保留「刷新快照」动作，活动 chip 为「同步刷新失败 · 待重试」，`reviewOutcome` 持久化在 `review` 活动记录并由 `fetchReviewDetail` 重建。分支清理失败时 toast / 归档头图追加「受管分支未能自动清理，可在 GitHub 手动删除」（关闭为 error toast「PR 已关闭，但受管分支未清理」），不自动重试。Host 返回值与活动重建由 Host 单测覆盖，UI 失败态由 reviewer 的浏览器层 RPC 拦截探针（probe9）验证；smoke 未新增 v7 源码契约。
+- **归档而非逆转**：`merged` / `closed` 是终态；不提供 revert、reopen 或删除历史。已关闭 PR 可查看原 diff 与原因；合并后的规范回到同步快照，下一次 system prompt 组装直接生效。
+- **限额与性能**：队列最多 40 个 PR；开放 PR 摘要最多 8 个（其余按需点开详情）；单 PR ≤40 文件；正文行级 diff ≤400 行 / 700 行 / 160k 矩阵，超限标记回退而不拖垮页面；列表每 30 秒静默刷新，详情不自动刷新，避免打断正在阅读的 diff。
+- **降级**：无仓库 / 同步未完成 / GitHub 读取失败时显示空状态或保留上次结果并提示；无写权限时浏览与门禁仍可用，合并 / 关闭返回明确错误；写操作均在 `onboard-verify` 真实仓库验证（PR #3–#8，最终轮 #7 合并 / #8 关闭）。
+
 ## 注入分层与预算
 
 `renderResidentPrompt(cache, settings)`：
@@ -175,11 +214,11 @@ state.json       settings + cache + activity + meta + drafts + proposals
 ## 客户端
 
 - 入口 `src/client/entry.jsx` 通过 DSH slots 注册会话级标签页；在 viewArea 之上做一次最小高度适配（`flex:1 1 0; height:100%; min-height:0`），卸载时恢复，避免 DSH 外层布局变化导致滚动裁切。布局以 `.ob-root` 为 **inline-size 容器**，所有响应式规则使用 `@container ob (...)`，不依赖浏览器视口宽度，因此嵌入 DSH 侧栏旁时仍按实际可用宽度排版。
-- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、状态轮询（页面可见时每 3s 读一次 `status` 对齐倒计时；GitHub 轮询完全由 Host 调度器负责，客户端只负责显示与手动触发）、命令面板（含「写一条新标准」「打开流程桥」动作）、规范抽屉、Toast 与主题探测。应用通过 `ResizeObserver` 观察根节点宽度：`<=900px` 进入紧凑导航，`hasData` 变化时重新观察；`sessionId` 从 `entry.jsx` 透传给流程桥。
-- 导航抽屉、规范抽屉、命令面板与创作工坊的删除确认 / PR 表单可以叠层，统一登记在 **modal 栈**：只有最上层响应 Esc / Tab，Tab 在层内循环；打开期间背景 `inert`（布尔值 / `undefined` —— React 19 不再把空字符串当作 `inert` 真值），关闭后焦点归还到仍然可见的触发按钮。创作工坊的两个对话框经 `createPortal` 渲染到 `.ob-root` 顶层（不在会被 `inert` 的 `.ob-shell` 内），共享 `src/client/modal.js` 的 `useModalFocus`；焦点归还等待关闭中的子树解除 `inert` 后重试（`restoreWhenReady`），PR 对话框通过 `returnFocusRef` 记住提交按钮，即使它在准备提交时被暂时禁用也能准确归还。正文 Markdown 编辑器有显式 `:focus-visible` 环。
+- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、状态轮询（页面可见时每 3s 读一次 `status` 对齐倒计时；GitHub 轮询完全由 Host 调度器负责，客户端只负责显示与手动触发）、命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」动作）、规范抽屉、Toast 与主题探测。应用通过 `ResizeObserver` 观察根节点宽度：`<=900px` 进入紧凑导航，`hasData` 变化时重新观察；`sessionId` 从 `entry.jsx` 透传给流程桥。审阅室接入同一 `call` / `mutate` / `pushToast`，写请求一律发送 `{ request: { ... } }`（Typert RPC 约定）。
+- 导航抽屉、规范抽屉、命令面板、创作工坊的删除确认 / PR 表单与审阅室的合并 / 关闭确认可以叠层，统一登记在 **modal 栈**：只有最上层响应 Esc / Tab，Tab 在层内循环；打开期间背景 `inert`（布尔值 / `undefined` —— React 19 不再把空字符串当作 `inert` 真值），关闭后焦点归还到仍然可见的触发按钮。创作工坊与审阅室的对话框都经 `createPortal` 渲染到 `.ob-root` 顶层（不在会被 `inert` 的 `.ob-shell` 内），共享 `src/client/modal.js` 的 `useModalFocus`；焦点归还等待关闭中的子树解除 `inert` 后重试（`restoreWhenReady`），PR 对话框通过 `returnFocusRef` 记住提交按钮，即使它在准备提交时被暂时禁用也能准确归还。正文 Markdown 编辑器有显式 `:focus-visible` 环。
 - 复制按钮调用异步剪贴板并检查 Promise；失败时保留原文、Toast 提示「复制失败」，不会把按钮改成「已复制」。亮色/暗色跟随 DSH 的 `data-theme` / `prefers-color-scheme`，通过 `--ob-*` 令牌与 DSH `--dsw-*` 变量对齐。
-- 视图主体为展示组件；所有写操作（暂停、预算、覆盖、切换仓库、草稿保存/删除、提交与刷新 PR）经 RPC 落到 Host 后重新读取 `status`。Host 返回新对象后，状态较旧的子视图通过 `key={u}` 重挂，避免尺寸/局部状态残留。创作工坊的本地表单态专门处理脏状态、跨视图修订跳转与离开确认。
-- 样式分 8 个模块（`styles-core` 令牌与布局、`styles-overview`、`styles-standards`、`styles-flow`、`styles-settings`、`styles-overlays`、`styles-authoring`、`styles-bridge`，由聚合入口 `styles.js` 引入），全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持容器查询（1180 / 1080 / 900 / 760 / 640 / 400 等宽度带）、明暗主题与 `prefers-reduced-motion`。
+- 视图主体为展示组件；所有写操作（暂停、预算、覆盖、切换仓库、草稿保存/删除、提交与刷新 PR、审阅合并 / 关闭）经 RPC 落到 Host 后重新读取 `status`。Host 返回新对象后，状态较旧的子视图通过 `key={u}` 重挂，避免尺寸/局部状态残留。创作工坊的本地表单态专门处理脏状态、跨视图修订跳转与离开确认。审阅室在 `mutate` 成功后先乐观归档详情与队列（终态、禁用动作、切换筛选），再以 `reviewList` / `reviewDetail` 的实时结果覆盖；详情加载带序号令牌，快速切换 PR 时旧响应不会覆盖新选择；列表每 30 秒静默刷新，详情仅按需 / 显式刷新。
+- 样式分 9 个模块（`styles-core` 令牌与布局、`styles-overview`、`styles-standards`、`styles-flow`、`styles-settings`、`styles-overlays`、`styles-authoring`、`styles-bridge`、`styles-review`，由聚合入口 `styles.js` 引入），全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持容器查询（1180 / 1080 / 900 / 760 / 640 / 400 等宽度带）、明暗主题与 `prefers-reduced-motion`。
 
 ## 扩展点
 
@@ -188,7 +227,8 @@ state.json       settings + cache + activity + meta + drafts + proposals
 - **切换团队/分支**：设置页切换 owner/repo/ref；缓存重置后立即拉取新源，失败时回退到该源 seed（如有）。
 - **自定义呈现**：`core.js` 的渲染函数是纯函数，可单测与替换；UI 只消费 `status` 结构。
 - **流程桥扩展点**：`flow-bridge.js` 的 prompt 生成、节点布局、模式与预算都是纯函数；新增节点类型或门型时同步更新单测与 `docs/SECURITY.md` 的信任边界，并在真实 DSF Studio 中复验。
-- **后续路线**：评审/发布协作、诊断与时间机器、团队洞察与多仓订阅，见 `CHANGELOG.md` 与 `docs/iterations/`（v7–v10）。
+- **审阅室扩展点**：`review.js` 的路径白名单、分支正则、字段对比、行级 diff 与四道门禁都是纯函数；新增受管文件类型或合并策略时，必须同时更新白名单、门禁、单测、`docs/SECURITY.md` 与真实 E2E 夹具。写动作只应在 `enqueueMutation` 内、重读并重校验之后发生。
+- **后续路线**：v8 诊断与时间机器、v9 团队洞察、v10 场景配方与交付，见 `CHANGELOG.md` 与 `docs/ROADMAP.md`。
 
 ## 不变量（测试守护）
 
@@ -210,3 +250,7 @@ state.json       settings + cache + activity + meta + drafts + proposals
 16. 流程桥编译是纯函数且确定性：同一仓库 / 标准集合 / 模式 / 轮次得到同一 flow id；输出只含短规则与有限检查点，不含正文、本机路径、会话 id、token 或 revision；超预算、未知标准、超 6 条、非法模式 / 轮次必须失败且不产出半成品（单测守护）。
 17. 生成的 loop flow 必须是 DSF 合法图（条件门分支 true → output / false → fix、`fix → verify` feedback、无环且全部可达），且 `flow_evaluate` 的求值器对 true / false 的 `activeTargets` 分别为 `output` / `fix`；`linear` 只有 input / execute / output 三节点（单测 + 真实 DSF 导入 + 对会话存储中导入流程的真实求值 E2E 守护）。
 18. 流程桥不得在预览时调用 `dflow/put` / `dflow/activate` 或写 `state.json`；只有用户显式点击导入 / 更新 / 重新激活才调用 DSF RPC；DSF 不可用时预览、导出与其它视图保持可用（smoke / E2E 守护）。
+19. 审阅室门禁只由 Host 纯函数判定；`mergeReady` 必须同时满足开放 + 同仓 + 受管分支 + base 为默认分支 + 非草稿 + 可合并且四道门禁全过；fork / 非受管分支 / 越界文件 / 未登记显式清单 / 坏 schema 一律阻断（单测守护）。
+20. 合并 / 关闭前 Host 必须重新拉取 PR 并复核门禁与 `headSha`；`headSha` 不一致、门禁未通过或非开放状态时不得调用 GitHub 写接口；合并必须携带审阅 sha、`squash`，且校验响应 `merged===true`（单测 + 真实 GitHub 合并 E2E 守护）。
+21. 审阅室写操作与提 PR / 同步切换共用串行写队列；合并后必须尝试清理受管分支（失败仅提示）并触发 `refresh("manual")`；合并成功而刷新失败不得把合并说成失败或把刷新说成成功；已合并 / 已关闭 PR 不提供合并 / 关闭动作（Host 单测 + 真实浏览器 E2E 守护）。
+22. 审阅室合并 / 关闭确认必须是 App 级 Portal `alertdialog`，背景 `inert`、初始焦点在取消、Tab 不逃逸、Escape 取消并归还焦点；归档状态切换后列表计数与详情一致；390px 下无横向溢出且 Toast 不遮挡模态按钮（smoke + 真实浏览器 E2E 守护）。

@@ -2,6 +2,31 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v7.0.0 — 2026-12-21 — Review Room
+
+主题：把 PR 审阅从 GitHub 搬回 DSH。新增第 9 个视图**审阅室**：列出团队仓库的 Pull Request，逐字段、逐行查看受管标准变更，由 Host 纯函数核验「改动范围 / 标准校验 / 清单与同步 / 合并条件」四道门禁；带必填 `headSha` 前置条件地 squash 合并或关闭受管 PR，合并后清理分支、刷新同步并把新标准带进团队上下文。只读、有门禁、有边界、有复核。
+
+### 审阅域与 GitHub 写路径
+- 新增纯函数模块 `src/host/review.js`：`isManagedReviewBranch`（`onboard/<id>-<14位时间>-<4位hex>`）、`isAllowedReviewPath`（仅 `standards/<id>.md` 与 `.onboard-sync.json`，README / CI / 脚本越界）、`normalizePullRequest`（open / merged / closed，fork、草稿、base、headSha、合并者）、`diffStandardFields`（13 个字段，`rule` 标关键）、`lineDiff`（带旧/新行号与 hunk header 的自有 LCS 行级 diff）、`buildReviewDetail`（范围 / 标准 schema / 显式清单 / 合并条件四道门禁，`mergeReady` / `closeReady` / blockers / warnings / changes / manifest 变更）、`normalizeReviewItem` / `summarizeReview` / `buildReviewList`。限额：单 PR 最多 40 文件、diff 最多 400 行、正文 700 行 / 160k 矩阵、说明 6000 字符。
+- `src/host/github.js` 新增：`listPullRequests`（state=all，≤40）、`fetchReviewDetail`（PR + files + 默认分支 + base/head 内容 + head tree；逐文件失败不误报）、`mergePullRequest`（PUT merge，必须带审阅时 `sha`、`merge_method: "squash"`、校验响应 `merged===true`）、`closePullRequest`、`deleteBranch`（仅受管分支；404 视为已清理）。
+- `src/host/onboard.js` 新增 RPC：`reviewList`（前 8 个开放 PR 计算摘要，其余基础展示；失败不拖垮队列）、`reviewDetail`、`reviewMerge`、`reviewClose`。合并 / 关闭进入串行写队列，先重读 PR、复核 `headSha` 与门禁；`headSha` 必填并校验为 7–64 位十六进制；合并要求可合并性未被 GitHub 明确否定（未知时警告、由 GitHub 合并时复核），响应必须 `merged === true` 且有合并 sha。通过后执行动作、尝试清分支、合并后 `refresh("manual")`、回写关联草稿状态、写 review 活动并持久化。刷新失败时 Host 返回 `refresh.ok=false` 与归一化错误文本，合并结果仍保留 `merged:true / sha / branchCleanup`；分支清理失败返回 `branchCleanup.ok=false`，不自动重试。客户端据此以 error / `role=alert` toast 明确提示「已合并，但同步刷新失败」或「已合并并同步」（清理失败附加「受管分支未能自动清理，可在 GitHub 手动删除」），不伪报生效。`src/host/index.js` 注册 4 个 RPC；仍只有 4 个 `onboard_*` 工具。
+
+### 审阅室界面
+- 新增第 9 个视图「审阅室」与 `src/client/views/review.jsx`（约 1200 行）：全部 / 开放 / 已合并 / 已关闭筛选与计数；PR 卡编号、标题、作者、分支、更新时间、状态、受管旗标、门禁摘要；空状态与查看全部；每 30 秒静默刷新队列。命令面板新增「打开审阅室」；图标新增 gitPull。
+- 详情：五种 hero 状态（OPEN / READY TO MERGE / BLOCKED / MERGED / CLOSED 归档）、分支 / `headSha` / base / 更新时间 / GitHub 外链 / 刷新快照；四道门禁通过或阻塞说明；阻塞 / 提醒列表；元信息字段级 diff（关键 `rule` 高亮、检查项逐条、新增/删除/重命名）；正文逐行 diff（行号 + hunk header，大文件回退为说明）；清单变化；PR 标题 / 说明变更。
+- 真模态与保护：合并 / 关闭确认复用 App 级 Portal `alertdialog`、背景 `inert`、初始焦点取消、Tab 循环、Escape 取消并归还焦点；合并模态展示 squash、目标分支、`headSha` 与门禁；关闭模态说明不合入变更。提交后按钮禁用并显示「合并中… / 关闭中…」；成功后立即乐观归档（状态、动作、筛选、toast）再用服务端实时结果覆盖，修复真实合并后旧状态长时间闪现；刷新失败以 error / `role=alert` toast 显示「已合并，但同步刷新失败」（正文说明合并成功事实与刷新失败原因，保留自动重试 / 手动同步提示），归档头图显示「已合并，但规范尚未刷新到本地」且动作只保留「刷新快照」；活动记录显示「同步刷新失败 · 待重试」；分支清理失败时 toast / 归档头图追加「受管分支未能自动清理，可在 GitHub 手动删除」；关闭清理失败以 error toast「PR 已关闭，但受管分支未清理」提示；权限错误 / `headSha` 过期 / 门禁阻塞以明确 toast 与错误提示呈现。
+- 新样式模块 `src/client/styles-review.js`：容器查询覆盖 1180 / 1080 / 900 / 760 / 640 / 400；≥1081 队列 + 详情双列，≤1080 单列堆叠；390 下队列与已打开详情均可读、不成为窄条；长标题 / 分支 / diff 行不撑破容器（超长行在 diff 内横向滚动）；`aria-pressed`、`aria-current`、`aria-live`、`role="alert"`、减弱动效适配；390 视口只验证了归档与详情阅读，未量测模态内 Toast 遮挡。
+
+### 真实 GitHub 验收与修复
+- 真实团队仓库 v7 期间共 8 个 PR（5 merged / 3 closed / 0 open）：#1 回滚路径先于发布、#2 依赖升级先读变更日志（v5 创作工坊）、#3 审阅室合并前检查补充（第一轮真实合并）、#4 README 探针（门禁拦截、关闭、分支清理）、#5 审阅室收尾检查补充（第一轮收尾真实合并）、#6 README 收尾探针（scope 阻断、真实关闭）、#7 评审闭环补充（`review-before-merge`，最终构建真实合并）、#8 README 终态探针（scope 阻断、真实关闭、分支清理）。终态远程仅剩 `main`（`bb852c20ad3eea5465ac1db7680272f5a6f4f95e`，即 #7 的 merge commit），无残留 `onboard/*` 分支；合并后同步刷新已把新规范带入本地上下文。
+- 真实 E2E 发现并修复：① 合并 / 关闭 RPC 误传 `{ number, headSha }` 未包 `request`，第一次真实合并卡在「确认合并中…」30 秒；② 合并成功后列表 / 详情刷新慢导致旧状态闪现，改为乐观归档 + 服务端覆盖；③ E2E `noOverflow` 漏取 `rootLeft` 造成假失败。
+
+### 验收与独立评审
+- `node --test test/*.test.mjs`：**129/129** 通过（新增 `test/review.test.mjs`、`test/github-review.test.mjs`、`test/review-host.test.mjs` 共 33 项：门禁矩阵、diff、摘要、清单 / schema 错误、fork / 非受管、GitHub 写路径参数与响应、`headSha` 必填 / 非法 / 过期、可合并性未知不阻断、合并 / 刷新 / 分支清理失败语义、Host 写队列 / 草稿回写 / 活动）。
+- `scripts/client-smoke.mjs`：PASS，**988** 字面 `ob-*` class + **13** 动态前缀；只增 class 覆盖，未新增 v7 源码契约。审阅室 RPC 形状由 `test/review-host.test.mjs` 覆盖；合并成功但刷新失败、清理失败、`mergeable` 未知等 UI 分支由 `v7-reviewer` 的浏览器层 RPC 拦截探针（probe9，合成数据、零真实写入）与代码审阅核对，不计作 smoke / E2E 自动覆盖。
+- 四套真实浏览器 E2E 全部基于最终冻结构建：`scripts/e2e.mjs` 九视图矩阵 **81/81**；`scripts/e2e-authoring.mjs` **34/34**；`scripts/e2e-bridge.mjs`（含真实 DSF `flow_evaluate` 双分支）**64/64**；`scripts/e2e-review.mjs` **50/50**（真实合并 PR #7、关闭 PR #8；队列、门禁、diff、模态、焦点、乐观归档、六视口、0 console error）。审阅室 E2E 默认读取夹具 PR 编号并在写入前要求 `ONBOARD_E2E_REVIEW_WRITE=1` 守卫，防止误写真实私库；本轮 CLI 显式设置守卫后执行。最终日志 `.tmp/v7-e2e-final/{e2e,e2e-authoring,e2e-bridge}.log`、`.tmp/v7-e2e-run4.log`（关键日志归档 `docs/iterations/evidence/v7/`）；截图归档 `docs/screenshots/v7/`（14 张，最终构建重拍）。
+- 冻结构建（`onboard-verify` profile，PID 42796，DSH + `deepseek-flow@0.11.0`）：`lib/client.rev = 7f2a0e71c7fe`，`lib/index.js` 239,039 B / sha256 `4d4591fff0e5fca7473ba0eb842d2d07a21dedf51c94c39a466df8e2d3ce26a1`，`lib/client.js` 924,600 B / sha256 `35830520aa733c2d0e41abf9e6c95c2f5db5aa8182d8b4c7f26479d7ba89c147`。独立 `v7-reviewer` 首轮 **PASS WITH FIXES**（0 P0 / 1 P1 / 4 P2 / 4 P3），最终复核运行态 0 P0 / 0 P1，P2-1…P2-4 已关闭（P2-4 为文档口径修正）；P3-1/P3-2 已处理，P3-3 保留为已知边界，P3-4 的 8 份脱敏证据已归档至 `docs/iterations/evidence/v7/` 并附哈希。复审记录见 [v7 复审记录](docs/iterations/reviews/v7.0.0.md)，证据与边界见 [v7 迭代记录](docs/iterations/v7.0.0.md)。
+
 ## v6.0.0 — 2026-12-21 — DeepSeek Flow Bridge
 
 主题：从「把规范读进上下文」走到「让规范成为可执行的流程」。新增第 8 个视图**流程桥**：选择 1–6 条标准与检查点，编译成合法的 DeepSeek Flow 工作流（门禁闭环或线性直通），预览拓扑与步骤提示词，导出 JSON，并在同一 profile 装载真实 `deepseek-flow` 时**导入当前会话并激活**，提示到会话顶部的 Flow Studio 查看画布；条件门是 DSF 原生 `ifElse` 数据门，由 DSF 求值器按 JSON 布尔值分流，不是口头约定。

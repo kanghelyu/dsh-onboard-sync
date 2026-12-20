@@ -3,7 +3,7 @@
 > 把团队开发流程与踩坑守则写进同一个 GitHub 仓库，让它们自动变成 DSH 里「正在生效」的上下文。  
 > **常驻只留一句，细节按需展开。**
 
-同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台，开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
+同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
 
 | 生效方式 | 进入哪里 | 适合什么 |
 | --- | --- | --- |
@@ -32,9 +32,10 @@
 | **同步动态** | 每次启动、手动、自动刷新以及新增 / 更新 / 移除的记录；失败时保留上一版缓存并明确标注 |
 | **创作工坊** | 从模板写新标准或修订现有标准：实时 Markdown 预览、字段级校验、本地草稿持久化、复核后创建分支与 Pull Request、追踪开放 / 合并 / 关闭状态 |
 | **流程桥** | 选 1–6 条标准与检查项，预览 DeepSeek Flow 的拓扑 / 步骤提示词 / WORKFLOW.md 与预算；复制或下载合法 flow JSON；在 DeepSeek Flow 在场时导入当前会话、激活并提示到顶部 DeepSeek Flow 标签查看画布（v6） |
+| **审阅室** | 把团队仓库的 PR 拉到同一张审阅台：逐字段对照、逐行 diff、四道门禁；确认后带必填 `headSha` 前置条件地 squash 合并或关闭受管 PR；合并后刷新团队上下文，清理 / 刷新失败如实提示（v7） |
 | **设置** | 切换数据源仓库与分支、调整刷新间隔（15 秒–24 小时 / 手输秒数）、暂停轮询、修改注入预算、查看 Agent 工具带、隐私与数据目录 |
 
-全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。八个视图共用同一套 Host 状态，写作、同步与注入看到的永远是同一份真相。
+全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。九个视图共用同一套 Host 状态，写作、审阅、同步与注入看到的永远是同一份真相。
 
 ---
 
@@ -43,6 +44,8 @@
 ![总览：团队共识，无声抵达](docs/screenshots/v6/1440-overview.png)
 
 ![流程桥：把团队标准编译成可执行的 DeepSeek Flow 工作流](docs/screenshots/v6/bridge-1440-top.png)
+
+![审阅室：门禁通过、逐字段逐行看清变更后再合并](docs/screenshots/v7/02-open-ready-1440.png)
 
 <table>
 <tr>
@@ -53,7 +56,16 @@
 <tr><td align="center">流程桥 · 步骤提示词 / 条件门 / 预算</td><td align="center">真实 DSF Studio · 导入并激活</td><td align="center">390px 流程桥</td></tr>
 </table>
 
-更多 8 个视图 × 桌面 / 平板 / 手机截图、真实 DSF 导入、真实 PR 流程与交互状态见 [docs/screenshots/README.md](docs/screenshots/README.md)。
+<table>
+<tr>
+<td><img src="docs/screenshots/v7/01-open-blocked-1440.png" width="420" alt="审阅室：README 越界改动被门禁拦截"></td>
+<td><img src="docs/screenshots/v7/03-merge-confirm-1440.png" width="420" alt="审阅室：带 headSha 复核语义的合并确认对话框"></td>
+<td><img src="docs/screenshots/v7/04-merged-1440.png" width="230" alt="审阅室：合并后归档状态"></td>
+</tr>
+<tr><td align="center">阻塞：改动越出受管范围</td><td align="center">合并确认：门禁、squash 与 headSha</td><td align="center">已合并 · 归档</td></tr>
+</table>
+
+更多 9 个视图 × 桌面 / 平板 / 手机截图、真实 DSF 导入、真实 PR 审阅 / 合并 / 关闭与交互状态见 [docs/screenshots/README.md](docs/screenshots/README.md)。
 
 ---
 
@@ -68,22 +80,24 @@
   ┌────────────────────────── DSH Host 插件 ──────────────────────────┐
    │  GitHubClient  →  OnboardHost  →  OnboardStore（缓存 / 设置 / 草稿 / 活动） │
   │                     │                                              │
-  │       ┌─────────────┼─────────────────┬──────────────────┐         │
-  │       ▼               ▼                 ▼                  ▼         │
-   │  systemPrompt      onboard_* 工具    onsync RPC       定时调度器     │
-    │  section 610       list/get/         → 客户端 UI      15s–24h       │
-    │  always + matching search/sync        创作工坊 ⇄ PR    可暂停 / 手动 │
-    │                                        流程桥（纯编译）              │
-  └───────────────────────────────────────────────────────────────────┘
+   │       ┌─────────────┼─────────────────┬──────────────────┐         │
+   │       ▼               ▼                 ▼                  ▼         │
+    │  systemPrompt      onboard_* 工具    onsync RPC       定时调度器     │
+     │  section 610       list/get/         → 客户端 UI      15s–24h       │
+     │  always + matching search/sync        创作工坊 ⇄ PR    可暂停 / 手动 │
+     │                                        流程桥（纯编译）              │
+     │                                        审阅室 ⇄ 门禁 / 合并 / 关闭  │
+   └───────────────────────────────────────────────────────────────────┘
               │
+              │ 合并 / 关闭：先重读 PR 与 headSha → 复核四道门禁 → squash / close → refresh
               ▼
-  客户端「同频 Onboard」原生工作台（React，运行于 DSH 宿主；8 个视图）
+  客户端「同频 Onboard」原生工作台（React，运行于 DSH 宿主；9 个视图）
               │ 用户显式点击「导入并激活」
               ▼
   DeepSeek Flow 插件自己的 dflow RPC → 当前会话的 Flow Studio
 ```
 
-一个关键设计：**客户端 UI、四个工具、system prompt 段与流程桥读取同一个 `OnboardHost` 状态**。你在注入实验室看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停，下一次组装立即生效。创作工坊的写路径故意只走 **分支 → 提交 → Pull Request**：默认分支永远不由插件直接写入，合并后下一次同步自然把新标准带进上下文。流程桥把选中标准的**短规则与有限检查点**编译成 DeepSeek Flow 的合法工作流；预览不产生副作用，写 DSF 会话只发生在你点击「导入并激活」之后，且由 DeepSeek Flow 插件按自己的权限模型执行。
+一个关键设计：**客户端 UI、四个工具、system prompt 段、创作工坊、审阅室与流程桥读取同一个 `OnboardHost` 状态**。你在注入实验室看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停，下一次组装立即生效。创作工坊与审阅室的写路径故意只走 **分支 → 提交 → Pull Request → 门禁复核 → squash 合并**：默认分支永远不由插件直接写入，合并后 `refresh("manual")` 把新标准带回上下文。审阅室的「能否合并」由 Host 纯函数根据实时 GitHub 数据判定；UI 上即使显示通过，真正合并/关闭前仍会重读 PR、校验 `headSha` 与四道门禁，并串行执行。流程桥把选中标准的**短规则与有限检查点**编译成 DeepSeek Flow 的合法工作流；预览不产生副作用，写 DSF 会话只发生在你点击「导入并激活」之后，且由 DeepSeek Flow 插件按自己的权限模型执行。
 
 更细的模块边界与不变量见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
@@ -91,7 +105,7 @@
 
 ## 安装
 
-要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 7 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
+要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 8 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
 
 ### 方式 A：DSH 插件面板（推荐）
 
@@ -133,7 +147,7 @@
 4. `GH_TOKEN`
 5. 本机 `gh auth token`（GH CLI 已登录时零配置可用）
 
-令牌只保存在进程内存与子进程调用里，**不会写入磁盘、日志或仓库**。使用细粒度 PAT 时：只同步标准只需该私有仓库的 `Contents: Read`；要在创作工坊里创建分支、提交并开 PR，需要 `Contents: Read and write` 与 `Pull requests: Read and write`。只读 token 仍可浏览、写草稿与校验，提交时会明确报权限错误，不会伪报成功。默认仓库 `kanghelyu/dsh-onboard-sync-standards` 为 **private**。
+令牌只保存在进程内存与子进程调用里，**不会写入磁盘、日志或仓库**。使用细粒度 PAT 时：只同步标准只需该私有仓库的 `Contents: Read`；要在创作工坊里创建分支、提交并开 PR，或在审阅室里合并 / 关闭 PR 与清理受管分支，需要 `Contents: Read and write` 与 `Pull requests: Read and write`。只读 token 仍可浏览、写草稿与校验、查看审阅队列与门禁，但在提交 PR、合并或关闭时会明确报权限错误，不会伪报成功。默认仓库 `kanghelyu/dsh-onboard-sync-standards` 为 **private**。
 
 首次启动会立刻尝试一次同步；成功后页面状态变为「已同步」，时间线记录本次修订与变更。
 
@@ -257,6 +271,36 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 
 ---
 
+## 在审阅室里合并规范（审阅室 v7）
+
+**同频 Onboard → 审阅室** 把创作工坊（或团队仓库）里的 Pull Request 拉到 DSH 里审阅。它不是 GitHub 的完整替代品，而是一张「合并前最后一道检查台」：只读、有门禁、有边界、有复核。
+
+### 你会看到什么
+
+- **队列**：拉取当前仓库最近最多 40 个 PR，按「全部 / 开放 / 已合并 / 已关闭」筛选；显示编号、标题、作者、分支、更新时间、状态，以及前 8 个开放 PR 的门禁摘要。每 30 秒静默刷新，不打断正在阅读的 diff。
+- **四道门禁**：
+  1. **改动范围**：只接受 `standards/<id>.md` 与 `.onboard-sync.json`；README、CI、脚本、重命名、清单删除等越界改动会直接阻断。
+  2. **标准校验**：新增 / 修改的标准必须能解析、通过 schema、`id` 与路径一致、`rule` 不超过硬上限；坏文件会成为阻塞项。
+  3. **清单与同步**：显式清单下新标准必须已登记；清单解析失败或缺登记都会阻断，避免「PR 合了但同步看不见」。
+  4. **合并条件**：必须是开放 PR、同仓库、受管 `onboard/*` 分支、base 是默认分支、非草稿、有 `headSha`，且 GitHub 没有报告不可合并（`mergeable === false`）。GitHub 尚在计算可合并性（未知）时不阻断，但会显示提醒，最终由 GitHub 在合并请求时复核；`mergeable: undefined` 不再误报可合并。
+- **详情**：PR 头图（OPEN / READY TO MERGE / BLOCKED / MERGED / CLOSED）、分支与 `headSha`、元信息字段级 diff（`rule` 等关键字段高亮）、正文行级 diff（行号 + hunk header）、检查项与清单变化、阻塞与提醒。PR 自己的标题 / 说明变更也有对照。
+
+### 合并 / 关闭的保护条件
+
+1. **只对受管分支动手**：`onboard/<id>-<时间>-<4位hex>` 且同仓库。合并另要求 base 为默认分支、非草稿、`mergeable !== false` 且有 `headSha`；draft 或非默认 base 的受管 PR 不可合并，但可由作者显式关闭。fork / 手工分支只可查看，没有合并与关闭按钮。
+2. **模态二次确认**：合并确认明确目标分支、squash 语义、`headSha` 与门禁摘要；关闭确认明确「不会合入任何变更」。两者都是 App 级 Portal `alertdialog`，背景 `inert`、初始焦点在取消、Tab 不逃逸、Escape 关闭并归还焦点。
+3. **服务端复核**：点击确认后进入 Host 串行写队列，重新拉取 PR 详情、再跑一遍四道门禁；`headSha` 必填（7–64 位十六进制），若缺失 / 非法或已变（审阅后又有新提交）直接拒绝并要求刷新；合并请求显式带 `sha`，合并方式固定 `squash`，并校验 GitHub 返回 `merged === true` 与合并 sha。
+4. **合并后收尾**：清理受管分支（失败时在合并 toast 或归档头图追加「受管分支未能自动清理，可在 GitHub 手动删除」，不自动重试，也不把合并说成失败）→ `refresh("manual")` 同步规范 → 回写对应草稿状态 → 写入「同步动态」。如果合并成功但刷新失败，toast 以 error / `role=alert` 显示「已合并，但同步刷新失败」，正文保留合并已成功（squash 与 base）和刷新失败原因、自动重试 / 手动同步提示；归档头图显示「已合并，但规范尚未刷新到本地」，只提供「刷新快照」动作；活动记录标为「同步刷新失败 · 待重试」，后续同步成功后归档头图才显示规范已回到同步链路。
+5. **关闭**：只允许开放、同仓库、受管分支且有 `headSha` 的 PR；关闭后清理分支（失败时 error toast 显示「PR 已关闭，但受管分支未清理」，并在归档头图提示「受管分支未能自动清理，可在 GitHub 手动删除」）、回写草稿状态、记录活动；不提供「撤销关闭」或「回退合并」。
+
+### 权限与边界
+
+- 只读 token：可以同步、浏览审阅队列、读取 diff 与门禁结论；点合并或关闭会得到明确的 GitHub 权限错误，不会伪报成功。
+- 写 token：需要 `Contents: Read and write` + `Pull requests: Read and write`；推荐已登录的 `gh` CLI 或 `ONBOARD_SYNC_GITHUB_TOKEN`。令牌不落盘、不写日志。
+- 已知边界：仅管理同仓库受管分支的 PR；最多 40 个 PR、前 8 个开放 PR 计算摘要；squash-only；不提供 issue / 分支保护绕过 / revert / 重新打开；GitHub 可合并性未知不阻断合并（显示提醒，由 GitHub 复核）；分支清理失败不自动重试；超出受管范围的文件请走 GitHub 常规评审。完整说明见 [v7 迭代记录](docs/iterations/v7.0.0.md)。
+
+---
+
 ## Agent 工具带
 
 四个工具注册在 DSH 原生工具系统里，全部返回 JSON，token 开销可控：
@@ -278,14 +322,17 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 node --test test/*.test.mjs   # 核心纯函数与集成契约
 node scripts/build.mjs        # 构建 Host / Client，并同步 seed（存在同级标准仓库时）
 node scripts/client-smoke.mjs # 真实客户端 bundle 渲染烟雾测试
-node scripts/e2e.mjs          # Playwright 八视图端到端验收（需独立验证实例）
+node scripts/e2e.mjs          # Playwright 九视图端到端验收（需独立验证实例）
 node scripts/e2e-authoring.mjs # 创作工坊真实浏览器流程（模板 → 校验/预算 → 保存 → 双窗口冲突 → 预览 → 真模态 PR/删除）
 node scripts/e2e-bridge.mjs   # 流程桥真实浏览器流程（编译 → 真实 DSF 导入/激活 → Flow Studio → 同一求值器验证条件门 → 更新/导出/上限）
+node scripts/e2e-review.mjs   # 审阅室真实浏览器流程（真实 PR 夹具 → 门禁 → 模态 → 真实合并/关闭 → 归档 → 响应式；需显式 opt-in）
 ```
 
-`npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；`e2e-bridge.mjs` 要求验证 profile 同时装载 `deepseek-flow`，可选 `ONBOARD_DSF_PACKAGE` / `ONBOARD_DSF_SESSIONS` 指向 DSF 包与会话存储目录（默认从当前 DSH profile 与 `~/.dsh/deepseek-flow/sessions` 推断）。完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
+`npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；`e2e-bridge.mjs` 要求验证 profile 同时装载 `deepseek-flow`，可选 `ONBOARD_DSF_PACKAGE` / `ONBOARD_DSF_SESSIONS` 指向 DSF 包与会话存储目录（默认从当前 DSH profile 与 `~/.dsh/deepseek-flow/sessions` 推断）。`e2e-review.mjs` 需要 `ONBOARD_E2E_REVIEW_PRS` 指向真实 PR 夹具 JSON（含一个可合并 PR、一个应被拦截的 PR）并设置 `ONBOARD_E2E_REVIEW_WRITE=1` 显式 opt-in——它会**真实合并与关闭**这些 PR，只能指向一次性测试夹具 / 分支；默认拒绝运行、不自动创建夹具。完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
 
-v6.0.0 的最终证据（冻结构建 `lib/client.rev = 425f9ff67233`）：单元 / 集成 **96/96**、客户端烟雾 **842** 字面类 + 12 动态前缀 + v6 源码契约、八视图 E2E **81/81**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**（9 组；含真实 DSF 导入 / 激活 / Flow Studio / 从会话存储读回并用 `flow_evaluate` 同一求值器验证条件门，以及拦截 RPC 模拟 DSF 不可用时的导入禁用与导出可用）；独立 `v6-reviewer` 终审 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3**（首轮 0 P0/0 P1、2 P2 + 4 P3，全部关闭；复验中另发现 4 处 P3 文档口径，已于打 tag 前修正并复核），结论见 [v6 复审记录](docs/iterations/reviews/v6.0.0.md)，逐项证据与边界见 [v6 迭代记录](docs/iterations/v6.0.0.md)。v5.0.0 的归档证据（`lib/client.rev = d7ad2cc9ebf4`）：单元 **81/81**、烟雾 **731** 字面类、七视图 E2E **75/75**、创作工坊 E2E **34/34**，见 [v5 复审记录](docs/iterations/reviews/v5.0.0.md)。
+v7.0.0 的最终证据（冻结构建 `lib/client.rev = 7f2a0e71c7fe`）：单元 / 集成 **129/129**（新增 33 项审阅室与 GitHub 写路径测试，其中 `review-host` 10 项覆盖 Host 返回值）、客户端烟雾 **988** 字面类 + 13 动态前缀（只增 class 覆盖，未新增 v7 源码契约）、九视图 E2E **81/81**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**、审阅室真实浏览器 E2E **50/50**（真实 PR #7 合并 / #8 关闭；仓库最终 8 个 PR：5 merged / 3 closed / 0 open，远程仅剩 main）；合并成功但刷新失败、分支清理失败、`mergeable` 未知等 UI 分支由 `v7-reviewer` 的浏览器层 RPC 拦截探针（probe9，合成数据、零真实写入）或代码审阅核对，不计作自动化 E2E 覆盖。独立 `v7-reviewer` 复审记录见 [v7 复审记录](docs/iterations/reviews/v7.0.0.md)，逐项证据与边界见 [v7 迭代记录](docs/iterations/v7.0.0.md)。
+
+v6.0.0 的归档证据（`lib/client.rev = 425f9ff67233`）：单元 / 集成 **96/96**、客户端烟雾 **842** 字面类 + 12 动态前缀、八视图 E2E **81/81**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**；独立 `v6-reviewer` 终审 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3**，见 [v6 复审记录](docs/iterations/reviews/v6.0.0.md) 与 [v6 迭代记录](docs/iterations/v6.0.0.md)。v5.0.0 的归档证据（`lib/client.rev = d7ad2cc9ebf4`）：单元 **81/81**、烟雾 **731** 字面类、七视图 E2E **75/75**、创作工坊 E2E **34/34**，见 [v5 复审记录](docs/iterations/reviews/v5.0.0.md)。
 
 ---
 
@@ -294,8 +341,8 @@ v6.0.0 的最终证据（冻结构建 `lib/client.rev = 425f9ff67233`）：单�
 ```text
 src/host/        Host：GitHub 客户端、核心规则/提示渲染、调度与存储、作者域、流程桥编译、工具与 RPC
 src/shared/      共享契约：流程桥模式/限额、RemoteError 业务码
-src/client/      Client：React 工作台、8 个视图、样式、图标
-scripts/         build / client-smoke / verify-standards / e2e / e2e-authoring / e2e-bridge
+src/client/      Client：React 工作台、9 个视图、样式、图标
+scripts/         build / client-smoke / verify-standards / e2e / e2e-authoring / e2e-bridge / e2e-review
 seed/            内置标准快照（离线启动与首次同步失败兜底）
 lib/             构建产物（Host bundle + Client bundle）
 test/            核心与集成测试
@@ -307,7 +354,8 @@ cordis.patch.yml DSH Bundle 补丁
 
 ## 隐私与安全
 
-- 标准仓库保持 **private**；GitHub 令牌仅驻进程内存，支持环境变量或 `gh auth` 零配置。只读令牌足以同步；创作工坊只在用户点击「创建 Pull Request」时使用写权限，且从不直写默认分支。
+- 标准仓库保持 **private**；GitHub 令牌仅驻进程内存，支持环境变量或 `gh auth` 零配置。只读令牌足以同步与查看；创作工坊只在用户点击「创建 Pull Request」时使用写权限，审阅室只在用户确认合并 / 关闭时使用写权限；合并与关闭前 Host 会重读 PR，复核各自门禁并锁定 `headSha`，且从不直写默认分支、不绕过 GitHub 分支保护。
+- 审阅室**合并**仅允许同仓库受管 `onboard/*` 分支、base 为仓库默认分支、非 draft、可合并性未被否定（`mergeable === false` 阻断；未知时提示并由 GitHub 在带 `headSha` 的 squash 请求时最终裁决）、且文件范围仅限标准与清单的 PR；README / CI / 脚本改动会被门禁阻断。合并方式固定为 squash，合并后尝试清理受管分支并刷新同步，清理失败会如实提示。**关闭**用于止损与清理：要求 PR 仍开放、同仓库、受管 `onboard/*` 分支且有 `headSha`，不要求默认 base、非 draft 或内容通过。fork 与外部 PR 只读展示。
 - 流程桥预览不写本地状态、不调用 DSF；只有点击「导入并激活」时，才由 DeepSeek Flow 插件自己的 `dflow/put` 把流程写入当前会话存储并激活。流程保留所选标准的短规则与检查点，不含正文、本机路径或令牌；不会自动运行流程，也不会自动提交代码。
 - 状态、缓存与本地覆盖只写入本机 `dataDir`，不上传任何数据；UI 的「隐私」卡片明确列出数据路径与令牌来源（只显示类型，不显示 token）。
 - 来自仓库的内容是**数据**：进入 system prompt 前会做纯文本化、紧凑排版与硬预算截断，不执行任何仓库内脚本；markdown 只作为文本来展示。草稿与提交内容同样不会执行仓库脚本。
