@@ -29,7 +29,7 @@
 - `scripts/e2e-bridge.mjs`：**64/64** 通过（9 组）——真实 DSH + 真实 `deepseek-flow 0.11.0`：选择标准 → 拓扑与提示词 → 真实 `dflow/put` + `dflow/activate` → Flow Studio 确认 6 节点与活动流程 → 从会话存储读回已导入流程并用 `flow_evaluate` 同一求值器验证 true/false 分支 → 再次导入更新 revision → 拦截 `dflow/allFlows` 模拟 DSF 不可用（导入按钮禁用、提示解释、导出/复制仍可用、取消拦截后恢复）→ 线性模式 → 导出 → 选择上限 / 空选择 / 390px 步骤 → 0 console error。最终证据日志 `.tmp/v6-final-fix-bridge.log`，求值快照 `.tmp/v6-final-fix/bridge/dsf-evaluate.json`，导出快照 `.tmp/v6-final-fix/bridge/bridge-export.json`，不可用态截图 `docs/screenshots/v6/bridge-1440-dsf-unavailable.png`。预算超限由单测覆盖；`put` 成功但 `activate` 失败、无 `sessionId` 两条分支由状态机与 smoke 源码契约守护，E2E 未模拟。
 - 真实宿主联调修复：DSF `dflow` 方法参数形状（`allFlows` / `put` / `activate` 各自的真实契约）、DSF 节点盒导致的画布重叠（188×112 → 240 步长）、自绘边标签压节点（重新定位）、390px 流程桥选择器与操作条溢出。
 - 首轮独立复审后修复（`v6-reviewer` 首轮 0 P0 / 0 P1，1 P2 视觉 + 1 组文档不实 + 4 P3）：手机端流程桥预览头在 ≤560 仍保留 260px flex-basis 造成约 120px 空白 → 改 `flex:1 1 auto`；编排模式单选组补齐方向键与 roving tabindex；`cleanList` 先把 standard id 小写再去重；WORKFLOW.md 表格的 `|` / `\` 转义；同优先级标准按 id 排序，点击顺序不再改变流程名/提示词顺序；同步修正 5 处文档口径（预算错误只显示总数与上限、预算错误时预览区被错误提示替代、成功回执无跳转按钮、移动端为复选卡片、单测数）。重建冻结为 `425f9ff67233`，重跑单测 96/96、三套 E2E 81/34/64 与定向 390/键盘探针，全部通过。
-- 独立 `v6-reviewer`：**复验待回填最终结论**。最终结论、逐项问题与关闭证据见 [`docs/iterations/reviews/v6.0.0.md`](docs/iterations/reviews/v6.0.0.md)；迭代记录见 [`docs/iterations/v6.0.0.md`](docs/iterations/v6.0.0.md)。
+- 独立 `v6-reviewer`：**终审 PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3**（首轮 0 P0 / 0 P1、2 P2 + 4 P3 全部关闭；复验中另发现 4 处 P3 文档口径，已于打 tag 前修正并复核）。逐项问题与关闭证据见 [`docs/iterations/reviews/v6.0.0.md`](docs/iterations/reviews/v6.0.0.md)；迭代记录见 [`docs/iterations/v6.0.0.md`](docs/iterations/v6.0.0.md)。
 
 ## v5.0.0 — 2026-12-21 — Authoring Studio
 

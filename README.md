@@ -31,7 +31,7 @@
 | **标准流** | 按 `always → matching → manual` 浏览规则，检查每条标准如何被渲染、预算占用与工具入口 |
 | **同步动态** | 每次启动、手动、自动刷新以及新增 / 更新 / 移除的记录；失败时保留上一版缓存并明确标注 |
 | **创作工坊** | 从模板写新标准或修订现有标准：实时 Markdown 预览、字段级校验、本地草稿持久化、复核后创建分支与 Pull Request、追踪开放 / 合并 / 关闭状态 |
-| **流程桥** | 选 1–6 条标准与检查项，预览 DeepSeek Flow 的拓扑 / 步骤提示词 / WORKFLOW.md 与预算；复制或下载合法 flow JSON；在 DeepSeek Flow 在场时导入当前会话、激活并跳到真实 Flow Studio（v6） |
+| **流程桥** | 选 1–6 条标准与检查项，预览 DeepSeek Flow 的拓扑 / 步骤提示词 / WORKFLOW.md 与预算；复制或下载合法 flow JSON；在 DeepSeek Flow 在场时导入当前会话、激活并提示到顶部 DeepSeek Flow 标签查看画布（v6） |
 | **设置** | 切换数据源仓库与分支、调整刷新间隔（15 秒–24 小时 / 手输秒数）、暂停轮询、修改注入预算、查看 Agent 工具带、隐私与数据目录 |
 
 全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。八个视图共用同一套 Host 状态，写作、同步与注入看到的永远是同一份真相。
@@ -283,9 +283,9 @@ node scripts/e2e-authoring.mjs # 创作工坊真实浏览器流程（模板 → 
 node scripts/e2e-bridge.mjs   # 流程桥真实浏览器流程（编译 → 真实 DSF 导入/激活 → Flow Studio → 同一求值器验证条件门 → 更新/导出/上限）
 ```
 
-`npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_BRIDGE_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；`e2e-bridge.mjs` 要求验证 profile 同时装载 `deepseek-flow`，可选 `ONBOARD_DSF_PACKAGE` / `ONBOARD_DSF_SESSIONS` 指向 DSF 包与会话存储目录（默认从当前 DSH profile 与 `~/.dsh/deepseek-flow/sessions` 推断）。完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
+`npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；`e2e-bridge.mjs` 要求验证 profile 同时装载 `deepseek-flow`，可选 `ONBOARD_DSF_PACKAGE` / `ONBOARD_DSF_SESSIONS` 指向 DSF 包与会话存储目录（默认从当前 DSH profile 与 `~/.dsh/deepseek-flow/sessions` 推断）。完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
 
-v6.0.0 的最终证据（冻结构建 `lib/client.rev = 425f9ff67233`）：单元 / 集成 **96/96**、客户端烟雾 **842** 字面类 + 12 动态前缀 + v6 源码契约、八视图 E2E **81/81**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**（9 组；含真实 DSF 导入 / 激活 / Flow Studio / 从会话存储读回并用 `flow_evaluate` 同一求值器验证条件门，以及拦截 RPC 模拟 DSF 不可用时的导入禁用与导出可用）；独立 `v6-reviewer` 复审结论见 [v6 复审记录](docs/iterations/reviews/v6.0.0.md)，逐项证据与边界见 [v6 迭代记录](docs/iterations/v6.0.0.md)。v5.0.0 的归档证据（`lib/client.rev = d7ad2cc9ebf4`）：单元 **81/81**、烟雾 **731** 字面类、七视图 E2E **75/75**、创作工坊 E2E **34/34**，见 [v5 复审记录](docs/iterations/reviews/v5.0.0.md)。
+v6.0.0 的最终证据（冻结构建 `lib/client.rev = 425f9ff67233`）：单元 / 集成 **96/96**、客户端烟雾 **842** 字面类 + 12 动态前缀 + v6 源码契约、八视图 E2E **81/81**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**（9 组；含真实 DSF 导入 / 激活 / Flow Studio / 从会话存储读回并用 `flow_evaluate` 同一求值器验证条件门，以及拦截 RPC 模拟 DSF 不可用时的导入禁用与导出可用）；独立 `v6-reviewer` 终审 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3**（首轮 0 P0/0 P1、2 P2 + 4 P3，全部关闭；复验中另发现 4 处 P3 文档口径，已于打 tag 前修正并复核），结论见 [v6 复审记录](docs/iterations/reviews/v6.0.0.md)，逐项证据与边界见 [v6 迭代记录](docs/iterations/v6.0.0.md)。v5.0.0 的归档证据（`lib/client.rev = d7ad2cc9ebf4`）：单元 **81/81**、烟雾 **731** 字面类、七视图 E2E **75/75**、创作工坊 E2E **34/34**，见 [v5 复审记录](docs/iterations/reviews/v5.0.0.md)。
 
 ---
 
