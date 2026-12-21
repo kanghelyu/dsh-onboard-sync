@@ -25,7 +25,7 @@ Release 附件从冻结 v10 代码上重新打包，除构建产物外只多了�
 | 大小 | 406,478 B | **501,623 B** |
 | SHA-256 | `2e7c10ef9b9909472201515463c7ce44d9908a0f6a4ca03acb47fd7219bb17d9` | **`783f873f27e9b9482cf9135c703b774dcb9756cb0273d9f4f2c0efd0a5088d57`** |
 
-- 当前附件：`dsh-onboard-sync-10.0.0.tgz`（501,623 B）与 `SHA256SUMS.txt`（95 B，只列安装包；本地完整清单 `release/SHA256SUMS.txt` 还含验收视频，未整份上传）。
+- 当前附件：`dsh-onboard-sync-10.0.0.tgz`（501,623 B）与 `SHA256SUMS.txt`（95 B，只列安装包；本地完整清单 `release/SHA256SUMS.txt` 还含 v2 介绍视频的 7 个关键文件，未整份上传）。视频成片、封面与工程包只在本机 `release/video/`，说明与哈希见 [docs/VIDEO.md](VIDEO.md)。
 - 实测从 Release URL GET 下载成功、sha256 与上表一致；GitHub 自动生成的 HEAD 重定向对 `Invoke-WebRequest -Method Head` 返回 404，GET 正常。
 - 旧哈希仅作为历史保留在迭代记录中；当前安装命令、README、`SHA256SUMS.txt` 与 Release 附件以 `783f…` 为准。
 - Release notes 用 `.tmp/release-notes-v10.md` 生成；本地记录稿不入库。

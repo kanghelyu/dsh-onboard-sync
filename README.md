@@ -521,9 +521,9 @@ assets/          市场图标（icon-180.png / icon-256.png）与说明
 screenshots.json 市场商店的 8 张 v10 实测截图清单（路径相对仓库根）
 lib/             构建产物（Host bundle + Client bundle）
 test/            核心与集成测试
-docs/            架构、验收、迭代记录、截图索引、市场投稿记录（MARKETPLACE.md）
+docs/            架构、验收、迭代记录、截图索引、介绍视频说明（VIDEO.md）、市场投稿记录（MARKETPLACE.md）
 cordis.patch.yml DSH Bundle 补丁
-release/         本地产出、不入库：预构建 tgz、SHA256SUMS、验收视频
+release/         本地产出、不入库：预构建 tgz、SHA256SUMS、v2 介绍视频与完整工程包
 ```
 
 ---
@@ -541,6 +541,14 @@ release/         本地产出、不入库：预构建 tgz、SHA256SUMS、验收�
 - 同步失败从不清空上一版缓存；首次离线时使用 seed，并在状态中明确标注来源与过期时间。
 
 完整威胁模型与边界见 [docs/SECURITY.md](docs/SECURITY.md)。
+
+---
+
+## 介绍视频（90 秒）
+
+[`docs/VIDEO.md`](docs/VIDEO.md) 记录当前 v2「说人话」版：**89.86 s / 1080p30 / 14 段 xiaohe 旁白**，只讲一条故事线（群公告里的团队守则 → 私有 GitHub 仓 → DSH 自动同步 → 按任务注入 → PR 审阅），不念功能清单与验收数字。v1（148.56 s）因“太长、听不懂、封面不吸睛、配乐有翻页声”被 v2 替换，旧版已归档。
+
+成片与工程在本地 `release/video/`（`onboard-sync-intro-v10.mp4`，157,130,444 B，SHA-256 `41698b825b47ce6cdd891f370189f50bdcbdc5fb0a509cfd333aa343916aeded`），**不入 Git、未上传 Release**；实际运行画面取自 v10/v7 实测截图，其余为明确标注的示意；ASR 只是 small 模型复检，不等同人工听测，细节与已知边界见 [docs/VIDEO.md](docs/VIDEO.md)。
 
 ---
 

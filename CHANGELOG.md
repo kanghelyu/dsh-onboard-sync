@@ -38,6 +38,11 @@
 - 在 GitHub 创建 Release `v10.0.0` 并上传公开重打包 `dsh-onboard-sync-10.0.0.tgz`（**501,623 B / sha256 `783f873f27e9b9482cf9135c703b774dcb9756cb0273d9f4f2c0efd0a5088d57`**，原 406,478 B 包被替换）与 `SHA256SUMS.txt`；Release 下载实测与哈希一致。
 - 向 `awesome-dsh-plugin/awesome-dsh-plugin` 提交收录条目 `data/plugins/kanghelyu__dsh-onboard-sync.yml`（分类 `workflow`）→ **PR [#25356](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)**。本地运行上游 `generate-readme.mjs` 与 `check-submission.mjs` 均通过（1 entry, failures []）；图标、8 张截图与 tarball 均 HTTP 200。市场收录以维护者审阅与合并为准；过程、验证命令与后续发版流程见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md)。
 
+### 介绍视频 v2（2026-12-22）
+- 按用户反馈把 v1（148.56 s / 36 镜 / 31 段旁白）重做为 **v2「说人话」90 秒版**（89.856576 s / 13 镜 / 14 段旁白）：只讲一条故事线，删去功能蒙太奇与 v10 验收数字；新封面与全轨重做的原创配乐/音效，消除翻页声。
+- 14 段旁白全部使用本机 **xiaohe 音色**（`xiaohe_max`，VoxCPM2 + LoRA，未用替代声线、未变速变调）；音频 **8/8 硬门槛 PASS**（−15.0 LUFS / −1.6 dBTP / 14/14 字幕-旁白同步）；4 张真实产品截图，其余明确标「示意/虚构」。faster-whisper small 整片 CER 6.69%（非人工听写；数字全对，c04→c05 复读假象经切片复测排除），ASR 与精简版边界见 [docs/VIDEO.md](docs/VIDEO.md)。
+- 成片 `release/video/onboard-sync-intro-v10.mp4`（157,130,444 B / sha256 `41698b825b47ce6cdd891f370189f50bdcbdc5fb0a509cfd333aa343916aeded`）及 164 文件完整工程包仅本地归档、不入库/未上传 Release；包内 `project/tools/verify_release.py` 独立复核 **115/115 PASS**，v1 归档保留在 `onboard-video-v2/archive/v1-release-video-r17/`。未改运行代码、冻结构建或 v10 验收结论。
+
 ### 验收与独立评审
 - **独立复审**：五轮 `v10-reviewer` 独立复审（首轮 **PASS WITH FIXES**：0 P0 / 1 P1 / 7 P2 / 3 P3 = 11 项 R01–R11；后续新增 R13–R18 文档口径 / 验证项，其中 **R16（P2，缺英文 `prompt` 仍计有效注入）** 修复后由复审者独立探针复核关闭）；**最终结论 PASS — 未关闭 0 P0 / 0 P1 / 0 P2 / 0 P3，17/17 项 finding（R01–R11、R13–R18；R12 为用户新增需求，不计 finding）全部关闭**。终稿 601 行 / 141,429 B / sha256 `6a6b81c00f8414c3a4d5490e871ccbeb2377ee70b9fab0206608121fabcb3cfe`；逐项证据、残余风险与未验证边界以 [复审记录](docs/iterations/reviews/v10.0.0.md) 为准。
 - R16 整改后冻结构建 `lib/client.rev = c1ba50df1a16`（22:29 最终构建）：`lib/client.js` 1,408,378 B / sha256 `f6990709d98581f30c4f90b5ace18f189a2b8bcaff138bf0df0ac3db2061fe90`；`lib/index.js` 432,882 B / sha256 `5815ed7a46900c0a8159b911f109b3f2d299d46f56078efb97fe49c3a5d78b7d`；`package.json` 1,850 B / sha256 `21b2ab18a04a4e82fd3f9283faa5f04f53cb456f15f8151400235947cd16f5a3`；`package-lock.json` 28,979 B；`lib/client.rev` sha256 `49dab5bf990a34322a035725082684f49a28cbd74980c3b113ee58f9c8be9576`；`LICENSE` 5,169 B（MITNC-1.0）。
