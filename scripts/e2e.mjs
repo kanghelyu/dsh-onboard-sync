@@ -73,7 +73,16 @@ async function openApp(page) {
     await resume.first().click();
     await page.waitForTimeout(500);
   }
-  const session = page.getByText(sessionTitle, { exact: true }).first();
+  let session = page.getByText(sessionTitle, { exact: true }).first();
+  if (!(await session.count())) {
+    // A fresh DSH process collapses older conversations behind this control.
+    const expand = page.getByText(/展开其余\s*\d+\s*个会话/).first();
+    if (await expand.count()) {
+      await expand.click();
+      await page.waitForTimeout(900);
+    }
+    session = page.getByText(sessionTitle, { exact: true }).first();
+  }
   if (await session.count()) {
     await session.click();
     await page.waitForTimeout(2200);
@@ -89,11 +98,13 @@ async function openApp(page) {
 const VIEWS = [
   ["overview", "总览"],
   ["standards", "规范库"],
+  ["authoring", "创作工坊"],
+  ["review", "审阅室"],
+  ["bridge", "流程桥"],
   ["injection", "注入实验室"],
   ["flow", "标准流"],
-  ["authoring", "创作工坊"],
-  ["bridge", "流程桥"],
   ["activity", "同步动态"],
+  ["doctor", "体检与时光机"],
   ["settings", "设置"]
 ];
 const SIZES = [
@@ -203,6 +214,11 @@ try {
     await gotoView(page, "总览");
     for (const [id, label] of VIEWS) {
       if (id !== "overview") await gotoView(page, label);
+      if (id === "review") await page.waitForTimeout(700);
+      if (id === "doctor") {
+        await page.waitForSelector(".ob-doc-hero", { timeout: 12000 });
+        await page.waitForTimeout(900);
+      }
       const info = await page.evaluate(layoutProbe);
       const ok = info.mainScrollWidth <= info.mainClientWidth
         && info.bodyScrollWidth <= info.bodyClientWidth
@@ -215,7 +231,7 @@ try {
       }
     }
   }
-  assert(failures.length === failuresBefore, "八视图 × 六视口全部通过");
+  assert(failures.length === failuresBefore, "十视图 × 六视口全部通过");
 
   // -------------------------------------------------------------------------
   // 2) Accessibility & modal layering at desktop width.

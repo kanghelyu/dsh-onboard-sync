@@ -64,6 +64,7 @@ export function registerTools(ctx, host) {
       return host.toolSync();
     }
   }));
+  host.toolNames = ["onboard_list", "onboard_get", "onboard_search", "onboard_sync"];
 }
 
 // ---------------------------------------------------------------------------
@@ -108,7 +109,14 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
       ["reviewList", "reviewList"],
       ["reviewDetail", "reviewDetail"],
       ["reviewMerge", "reviewMerge"],
-      ["reviewClose", "reviewClose"]
+      ["reviewClose", "reviewClose"],
+      ["doctorRun", "doctorRun"],
+      ["historyCreate", "historyCreate"],
+      ["historyDelete", "historyDelete"],
+      ["historyCompare", "historyCompare"],
+      ["historyExport", "historyExport"],
+      ["historyImport", "historyImport"],
+      ["historyRestore", "historyRestore"]
     ]);
   }
 
@@ -196,6 +204,40 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
     return this.host.reviewClose(request ?? {});
   }
 
+  /** Run the read-only Doctor check-up. request: { probe?: boolean } */
+  async doctorRun(request) {
+    return this.host.doctorRun(request ?? {});
+  }
+
+  /** Save a manual local snapshot of the current synced working copy. request: { label? } */
+  async historyCreate(request) {
+    return this.host.historyCreate(request ?? {});
+  }
+
+  /** Delete one local snapshot. request: { id } */
+  async historyDelete(request) {
+    return this.host.historyDelete(request ?? {});
+  }
+
+  /** Compare two local snapshots, or one snapshot with the current working copy. request: { beforeId, afterId? } */
+  async historyCompare(request) {
+    return this.host.historyCompare(request ?? {});
+  }
+
+  /** Export one snapshot as a portable JSON bundle. request: { id } */
+  async historyExport(request) {
+    return this.host.historyExport(request ?? {});
+  }
+
+  /** Validate and import a snapshot JSON bundle into local history. request: { text } */
+  async historyImport(request) {
+    return this.host.historyImport(request ?? {});
+  }
+
+  /** Restore a local snapshot into the working copy (local only). request: { id, restoreSettings? } */
+  async historyRestore(request) {
+    return this.host.historyRestore(request ?? {});
+  }
 }
 
 export async function apply(ctx, config = {}) {

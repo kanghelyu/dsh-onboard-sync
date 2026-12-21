@@ -2,6 +2,32 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v8.0.0 — 2026-12-21 — Doctor & Time Machine
+
+主题：给同步闭环补上**可观测性与可回退性**。新增第 10 个视图**体检与时光机**：一次显式点击，Host 对 GitHub 做一次只读探测，再把连接、同步与缓存、注入、创作、历史归并为 **5 组 22 项**检查，给出可操作修复建议与两次体检的 diff；同时把当前规范 / 清单 / 本机覆盖 / 注入设置保存为**本机快照**（最多 24 条），支持创建、对比、导出、同仓导入、恢复、恢复前自动存档。v8 **没有新增 system prompt 文本、没有新增 Agent 工具、没有新增 GitHub 写路径**。
+
+### 体检与时光机
+- 新增 `src/host/github-probe.js`：`probeRepository` 仅做只读探测（仓库元数据、默认分支、递归树、manifest、token 对仓库的权限、速率限制），不拉标准正文、不写远端。
+- 新增 `src/host/doctor.js`：`runDoctor` 产出 `overall` / `summary` / `sections` / `reportMarkdown`；状态为 `pass`（一切正常）/ `warn`（可以使用，但有需要留意的地方）/ `fail`（存在阻断问题）；`diffDoctorReports` 对比上次与本次检查（改善 / 退步 / 新出现 / 已消失）。报告只保存在进程内存。
+- 新增 `src/host/time-machine.js`：`onboard-sync-snapshot@1`；五种快照（`auto` / `baseline` / `manual` / `import` / `before-restore`；恢复动作本身不产生名为 `restore` 的条目）；限额 24 条、标签 60 字、导入 / 条目 3 MiB（按 UTF-8 字节计，中文不会因字符数误放行）；字段级 + 正文行级 diff；`parseImportBundle` 校验格式 / schema / 字节大小 / 同仓；`applyRestoredSnapshot` 只替换本机 cache（`etag:null`、`restoredFrom` / 警告），默认不覆盖设置，勾选后仅恢复刷新间隔、暂停态、`injection` 与 `overrides`（仓库固定当前仓）。
+- `src/host/store.js` 新增独立的 `history.json`（原子写；损坏备份为 `history.corrupt-*.json`），不写入 token、ETag、草稿或 PR 列表。
+- `src/host/onboard.js` 集成：`init()` 采纳「本机基线」（旧 v7 profile 无历史时不访问 GitHub、不重复添加）；首次成功同步落「首次同步基线」；仅在内容变化的成功同步后加 `auto` 快照（304 / 失败不加）；自动快照与恢复前存档保护手动 / 导入 / 恢复前存档快照，满仓跳过而不是挤掉；显式 `historyCreate` / `historyImport` 在满仓时清理最旧条目并在回执返回 `evicted`（`evictProtected`，自动路径不启用）；`historyRestore` 在写队列内先取消并等待在飞的同步，再做 `before-restore` 存档、替换工作副本并重新调度。
+- 新 RPC：`doctorRun` / `historyCreate` / `historyDelete` / `historyCompare` / `historyExport` / `historyImport` / `historyRestore`。`getStatus()` 增加 `history` / `historyLimit` / `cache.restoredFrom/restoredAt` / `doctor` / `storage`。`src/host/index.js` 注册 7 个新 RPC；仍只有 4 个 `onboard_*` 工具，注入预算与渲染逻辑未改。
+
+### 界面
+- 新增第 10 个视图「体检与时光机」（`view = doctor`，`src/client/views/doctor.jsx` 约 1560 行 + `styles-doctor.js` 约 445 行）：健康度环形仪表、5 个统计格、两个键盘可操作 Tabs（体检 / 时光机，←/→ 切换）、自动首次体检、分组折叠报告、上次 diff、复制 Markdown / 导出 JSON；时光机时间线、新建快照、真实文件选择器导入、单条导出 / 删除 / 恢复、基准与对比至选择、字段与正文行级 diff。
+- 三个真模态（Portal + `useModalFocus`）：新建快照、恢复确认、删除；背景 `inert`、初始焦点为新建的标签输入框 / 恢复与删除的取消按钮、Tab 循环、Esc 取消并还焦点；打开时隐藏 Toast；异步按钮禁用并显示进行中，错误如实 Toast；导入由隐藏的 file input 触发，导出直接下载并 toast 回执。恢复确认默认不恢复历史设置，并明确说明不改 GitHub、下一次同步重新校验远端。**恢复后的体检联动**：恢复会使旧报告立即失效（hero 不再显示旧结论），用户停留在当前视图只点体检 tab 就会自动重跑，无需手动「重新体检」，也不会闪现「一切正常」。
+- `app.jsx` 导航 / 命令面板新增「打开体检与时光机」；`src/client/icons.jsx` 增加所需图标。样式全用 `--ob-*` 令牌与 `@container ob`；暗色与浅色均实机截图，390 宽无横向溢出，长 diff 在组件内滚动。
+
+### 验收与独立评审
+- `node --test test/*.test.mjs`：**171/171** 通过（新增 `time-machine.test.mjs` 16 项、`doctor.test.mjs` 14 项、`github-probe.test.mjs` 6 项、`history-host.test.mjs` 6 项，共 42 项；含 v7 升级基线、304 不产生自动快照、满仓显式清理与自动跳过、跨仓拒绝、恢复设置可选）。
+- `scripts/client-smoke.mjs`：PASS，`bundle rev 493828c46959`，1109 字面 `ob-*` class + 15 动态前缀（只增 class 覆盖，未新增 v8 源码契约）。
+- 真实浏览器 E2E（冻结构建）：新增 `scripts/e2e-doctor.mjs` **56/56**（8 组：初始体检、初始时光机、创建快照与重载、导出 / 导入、恢复导入快照与 before-restore、恢复后体检退步、恢复基线并真实重新同步、清理 / 浅色 / 390 / 0 console error；**同视图恢复后自动重检**与**模态初始焦点**为复审整改追加）；`scripts/e2e.mjs` 扩到 **十视图 93/93**；`scripts/e2e-authoring.mjs` **34/34**；`scripts/e2e-bridge.mjs` **64/64**（含真实 DSF 求值）。`e2e-review.mjs`（唯一真实写 GitHub 的脚本）未在 v8 运行，v8 无 GitHub 写路径。四套 E2E 脚本新增「展开其余会话」定位兜底，修复主 E2E 在折叠会话布局下偶发找不到会话的问题。
+- 冻结构建：`lib/client.rev = 493828c46959`；`lib/client.js` 1,083,198 B / sha256 `a6d36f2687164f336e4e7bf09c2573994c3f53c5e309ae5f4a39fb85337318d0`；`lib/index.js` 323,674 B / sha256 `8956efab8fdff69bbe37d6a4029a0222f220417342bfe0b35c1765cbccc5ccb5`。验证 profile PID 44512；证据归档 [docs/iterations/evidence/v8/](docs/iterations/evidence/v8/README.md)（10 项 + README）；截图 `docs/screenshots/v8/` 18 张（暗色 01–13、16–18；浅色 14–15）。
+- 真实联调 / 测试发现并修复：升级后二次刷新误标基线（比较 `snapshot.repositoryKey` → 比较本轮 key）；v7 升级采纳基线；满仓受保护快照静默截断（增加 `evictProtected`，显式创建 / 导入清理并报告，自动快照仍跳过）；390 截图滚动与装饰 `<i>` 误判溢出；测试文案预期不一致；收尾自查补齐导入 toast 的满仓清理数量提示。详见 [v8 迭代记录](docs/iterations/v8.0.0.md) §4.1。
+- 首轮独立复审整改（`v8-reviewer`：1 项 P1、2 项 P2、4 项 P3）：P1-1 恢复后旧体检报告残留 → `reportRestoreKey` / 同视图自动重检；P2-1 恢复确认 toggle 文案与行为不符 → 改为「关闭只恢复规范与清单，勾选才同时恢复覆盖 / 注入 / 刷新 / 暂停」；P2-2 3 MiB 上限按字符数计 → 改为 `Buffer.byteLength` 按 UTF-8 字节并补中文多字节超限单测；P3-1 移除无生产路径的 `restore` kind（收敛为 5 种）；P3-2 模态初始焦点与文档对齐（新建 = 标签输入框，恢复 / 删除 = 取消）并补 E2E；P3-3 README 统一为 3 MiB；P3-4 删除 `force` 幽灵选项。**复审追加 P2 残留**：恢复后自动复检失败时错误态卡在「体检中…」且重试永久禁用 → `displayChecking` 在 `checkError` 时让位，失败后显示错误并启用重试；已由 reviewer 路由拦截 500 的故障注入探针复验。整改后重建 `493828c46959` 并重跑单测、smoke 与四套 E2E。详见 [v8 迭代记录](docs/iterations/v8.0.0.md) 「复审整改」与 [v8 复审记录](docs/iterations/reviews/v8.0.0.md)。
+- 独立 `v8-reviewer` 复审记录：[docs/iterations/reviews/v8.0.0.md](docs/iterations/reviews/v8.0.0.md)。最终复核结论见该记录 §8 与 [v8 迭代记录](docs/iterations/v8.0.0.md) 收尾。
+
 ## v7.0.0 — 2026-12-21 — Review Room
 
 主题：把 PR 审阅从 GitHub 搬回 DSH。新增第 9 个视图**审阅室**：列出团队仓库的 Pull Request，逐字段、逐行查看受管标准变更，由 Host 纯函数核验「改动范围 / 标准校验 / 清单与同步 / 合并条件」四道门禁；带必填 `headSha` 前置条件地 squash 合并或关闭受管 PR，合并后清理分支、刷新同步并把新标准带进团队上下文。只读、有门禁、有边界、有复核。

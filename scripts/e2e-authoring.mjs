@@ -64,17 +64,27 @@ const consoleErrors = [];
 page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
 page.on("pageerror", (error) => consoleErrors.push(`PAGEERROR ${error.message}`));
 
-async function openAppOn(target) {
-  await target.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
-  await target.waitForTimeout(3500);
-  const resume = target.getByRole("button", { name: "继续", exact: true });
-  if (await resume.count()) { await resume.first().click(); await target.waitForTimeout(500); }
-  const session = target.getByText(sessionTitle, { exact: true }).first();
+async function openOnboardTabOn(target) {
+  if (await target.locator(".ob-root").isVisible().catch(() => false)) return;
+  let session = target.getByText(sessionTitle, { exact: true }).first();
+  if (!(await session.count())) {
+    // A fresh DSH process collapses older conversations behind this control.
+    const expand = target.getByText(/展开其余\s*\d+\s*个会话/).first();
+    if (await expand.count()) { await expand.click(); await target.waitForTimeout(900); }
+    session = target.getByText(sessionTitle, { exact: true }).first();
+  }
   if (await session.count()) { await session.click(); await target.waitForTimeout(2200); }
   const tab = target.getByText("同频 Onboard", { exact: true }).first();
   if (await tab.count()) await tab.click();
   await target.waitForSelector(".ob-root", { timeout: 25000 });
   await target.waitForTimeout(1600);
+}
+async function openAppOn(target) {
+  await target.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await target.waitForTimeout(3500);
+  const resume = target.getByRole("button", { name: "继续", exact: true });
+  if (await resume.count()) { await resume.first().click(); await target.waitForTimeout(500); }
+  await openOnboardTabOn(target);
 }
 
 async function openApp() {
@@ -229,11 +239,7 @@ try {
   await page.waitForTimeout(3300);
   const resume = page.getByRole("button", { name: "继续", exact: true });
   if (await resume.count()) { await resume.first().click(); await page.waitForTimeout(500); }
-  const session = page.getByText(sessionTitle, { exact: true }).first();
-  if (await session.count()) { await session.click(); await page.waitForTimeout(2000); }
-  const tab = page.getByText("同频 Onboard", { exact: true }).first();
-  if (await tab.count()) await tab.click();
-  await page.waitForSelector(".ob-root", { timeout: 25000 });
+  await openOnboardTabOn(page);
   await page.waitForTimeout(1400);
   await gotoAuthoring();
   await openTestDraft();

@@ -3,7 +3,7 @@
 > 把团队开发流程与踩坑守则写进同一个 GitHub 仓库，让它们自动变成 DSH 里「正在生效」的上下文。  
 > **常驻只留一句，细节按需展开。**
 
-同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
+同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8）。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
 
 | 生效方式 | 进入哪里 | 适合什么 |
 | --- | --- | --- |
@@ -33,9 +33,11 @@
 | **创作工坊** | 从模板写新标准或修订现有标准：实时 Markdown 预览、字段级校验、本地草稿持久化、复核后创建分支与 Pull Request、追踪开放 / 合并 / 关闭状态 |
 | **流程桥** | 选 1–6 条标准与检查项，预览 DeepSeek Flow 的拓扑 / 步骤提示词 / WORKFLOW.md 与预算；复制或下载合法 flow JSON；在 DeepSeek Flow 在场时导入当前会话、激活并提示到顶部 DeepSeek Flow 标签查看画布（v6） |
 | **审阅室** | 把团队仓库的 PR 拉到同一张审阅台：逐字段对照、逐行 diff、四道门禁；确认后带必填 `headSha` 前置条件地 squash 合并或关闭受管 PR；合并后刷新团队上下文，清理 / 刷新失败如实提示（v7） |
+| **体检** | 只读探测 GitHub 与当前运行态：连接与凭据、同步与数据、注入与上下文、协作与权限、本机历史 5 组共 22 项检查；给出「一切正常 / 可以使用，但有需要留意的地方 / 存在阻断问题」结论，可复制 Markdown 或导出 JSON 报告，并与上次体检对比（v8） |
+| **时光机** | 本机规范快照时间线（首次基线 / 自动 / 手动 / 导入 / 恢复前存档，最多 24 条）：创建、导出、导入、与当前或任意快照对比、恢复到本机副本；可同时恢复当时的注入与刷新设置；不改 GitHub（v8） |
 | **设置** | 切换数据源仓库与分支、调整刷新间隔（15 秒–24 小时 / 手输秒数）、暂停轮询、修改注入预算、查看 Agent 工具带、隐私与数据目录 |
 
-全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。九个视图共用同一套 Host 状态，写作、审阅、同步与注入看到的永远是同一份真相。
+全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」「打开体检」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。十个视图共用同一套 Host 状态，写作、审阅、同步、注入、体检与时光机看到的永远是同一份真相。
 
 ---
 
@@ -46,6 +48,19 @@
 ![流程桥：把团队标准编译成可执行的 DeepSeek Flow 工作流](docs/screenshots/v6/bridge-1440-top.png)
 
 ![审阅室：门禁通过、逐字段逐行看清变更后再合并](docs/screenshots/v7/02-open-ready-1440.png)
+
+![体检：5 组 22 项只读检查，一眼看清同步链路](docs/screenshots/v8/01-doctor-top-1440.png)
+
+![时光机：与当前规范逐字段对比，再决定是否恢复](docs/screenshots/v8/07-time-diff-1440.png)
+
+<table>
+<tr>
+<td><img src="docs/screenshots/v8/10-doctor-regression-1440.png" width="420" alt="体检：恢复旧快照后如实提示回退"></td>
+<td><img src="docs/screenshots/v8/14-doctor-light-1440.png" width="420" alt="体检：浅色主题"></td>
+<td><img src="docs/screenshots/v8/17-time-390.png" width="230" alt="390px 时光机"></td>
+</tr>
+<tr><td align="center">回退被如实指出</td><td align="center">浅色主题</td><td align="center">390px 时光机</td></tr>
+</table>
 
 <table>
 <tr>
@@ -65,7 +80,7 @@
 <tr><td align="center">阻塞：改动越出受管范围</td><td align="center">合并确认：门禁、squash 与 headSha</td><td align="center">已合并 · 归档</td></tr>
 </table>
 
-更多 9 个视图 × 桌面 / 平板 / 手机截图、真实 DSF 导入、真实 PR 审阅 / 合并 / 关闭与交互状态见 [docs/screenshots/README.md](docs/screenshots/README.md)。
+全部 10 个视图 × 桌面 / 平板 / 手机截图、真实 DSF 导入、真实 PR 审阅 / 合并 / 关闭、体检 / 时光机的恢复 / 回退 / 双主题见 [docs/screenshots/README.md](docs/screenshots/README.md)。
 
 ---
 
@@ -86,18 +101,19 @@
      │  section 610       list/get/         → 客户端 UI      15s–24h       │
      │  always + matching search/sync        创作工坊 ⇄ PR    可暂停 / 手动 │
      │                                        流程桥（纯编译）              │
-     │                                        审阅室 ⇄ 门禁 / 合并 / 关闭  │
+   │                                        审阅室 ⇄ 门禁 / 合并 / 关闭  │
+   │                                        体检（只读）/ 时光机（本机）  │
    └───────────────────────────────────────────────────────────────────┘
               │
               │ 合并 / 关闭：先重读 PR 与 headSha → 复核四道门禁 → squash / close → refresh
               ▼
-  客户端「同频 Onboard」原生工作台（React，运行于 DSH 宿主；9 个视图）
+  客户端「同频 Onboard」原生工作台（React，运行于 DSH 宿主；10 个视图）
               │ 用户显式点击「导入并激活」
               ▼
   DeepSeek Flow 插件自己的 dflow RPC → 当前会话的 Flow Studio
 ```
 
-一个关键设计：**客户端 UI、四个工具、system prompt 段、创作工坊、审阅室与流程桥读取同一个 `OnboardHost` 状态**。你在注入实验室看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停，下一次组装立即生效。创作工坊与审阅室的写路径故意只走 **分支 → 提交 → Pull Request → 门禁复核 → squash 合并**：默认分支永远不由插件直接写入，合并后 `refresh("manual")` 把新标准带回上下文。审阅室的「能否合并」由 Host 纯函数根据实时 GitHub 数据判定；UI 上即使显示通过，真正合并/关闭前仍会重读 PR、校验 `headSha` 与四道门禁，并串行执行。流程桥把选中标准的**短规则与有限检查点**编译成 DeepSeek Flow 的合法工作流；预览不产生副作用，写 DSF 会话只发生在你点击「导入并激活」之后，且由 DeepSeek Flow 插件按自己的权限模型执行。
+一个关键设计：**客户端 UI、四个工具、system prompt 段、创作工坊、审阅室、流程桥与体检读取同一个 `OnboardHost` 状态**。你在注入实验室看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停，下一次组装立即生效。创作工坊与审阅室的写路径故意只走 **分支 → 提交 → Pull Request → 门禁复核 → squash 合并**：默认分支永远不由插件直接写入，合并后 `refresh("manual")` 把新标准带回上下文。审阅室的「能否合并」由 Host 纯函数根据实时 GitHub 数据判定；UI 上即使显示通过，真正合并/关闭前仍会重读 PR、校验 `headSha` 与四道门禁，并串行执行。流程桥把选中标准的**短规则与有限检查点**编译成 DeepSeek Flow 的合法工作流；预览不产生副作用，写 DSF 会话只发生在你点击「导入并激活」之后，且由 DeepSeek Flow 插件按自己的权限模型执行。体检只读探测、不触发同步；时光机的快照保存在独立的本机 `history.json`，只改变本机工作副本，恢复后下一次同步会重新校验远端，不会反向改写 GitHub。
 
 更细的模块边界与不变量见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
@@ -105,7 +121,7 @@
 
 ## 安装
 
-要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 8 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
+要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 10 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
 
 ### 方式 A：DSH 插件面板（推荐）
 
@@ -301,6 +317,33 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 
 ---
 
+## 体检与时光机（v8）
+
+同步链路出问题时，最难的不是修，而是先弄清「到底是凭据、限流、缓存、注入，还是本机副本不对」。v8 把这件事变成一次只读体检；同时把本机的每一次规范变化收进一条可对比、可导出、可回退的时间线。
+
+### 体检：5 组 22 项，只读、有结论、可对比
+
+- 打开 **体检** 会自动运行一次；也可以点 **重新体检** 或 `Ctrl / ⌘ + K → 打开体检`。Host 实时只读探测 GitHub（仓库可见性 / 归档状态、分支解析、默认分支可读性、清单可达性、当前令牌权限与 rate limit），**不下载标准正文、不触发同步、不改仓库、不改本机快照**。
+- 检查分为 5 组共 22 项：**连接与凭据**（仓库配置、实时访问 GitHub、仓库可见性、分支解析、远端清单解析、API 速率余量）、**同步与数据**（数据来源、最近一次同步、缓存新鲜度、自动刷新、标准清单、解析警告）、**注入与上下文**（系统提示词注入、常驻注入预算、可检索规范库、工具注入、活动工作区）、**协作与权限**（GitHub 写权限、创作工坊草稿、待审阅 PR）、**本机历史**（历史快照、恢复状态）。每项都有 `pass / warn / fail / skip`、说明与可执行的修复提示。
+- 顶部给出整体结论与统计；若此前恢复过旧快照而尚未重新验证，体检会如实提示回退 / 需关注，而不是把本机副本当成已校验的远端。报告结束会显示可复制的 Markdown；JSON 可导出（`{ report, diff, previousAt }`）。
+- **与上次体检对比**：同一 Host 进程内保留上一次报告（不写入 `state.json`，重启后第一次体检没有对比），会标出改善 / 回退 / 新增 / 消失的检查项，方便确认一次恢复或修复是否真的解决问题。
+
+### 时光机：本机规范快照
+
+- 快照保存在 `dataDir/history.json`，最多 **24 条**；自动快照与恢复前存档会优先清理最旧的自动 / 基线快照，绝不挤掉受保护的手动 / 导入快照（没有空位时自动快照跳过并记录活动）；显式「创建快照 / 导入」若遇到清一色受保护快照的满仓状态，会清理最旧条目并在回执中报告清理数量，不会悄悄丢弃。每条包含当前规范、清单、本机覆盖与注入设置，**不包含任何访问令牌**。
+- 时间线包含：首次同步或从无历史安装升级时自动采用的**本机基线**、同步内容变化时的**自动快照**（同一内容去重）、可命名的**手动快照**、**导入快照**，以及恢复前自动保存的**恢复前存档**。
+- 支持 **创建**、**导出**（`onboard-snapshot-*.json`）、**导入**（格式 `onboard-sync-snapshot` / version 1，≤ 3 MiB，必须属于当前仓库；跨仓库文件会被拒绝）、**对比**（任意两条，或任一条与当前副本；逐字段、逐行 diff）、**恢复**（二次确认模态）。
+- **恢复只改本机工作副本**：把当前规范与清单替换为所选快照，恢复前自动保存一条恢复前存档；不修改 GitHub，也不删除历史快照。恢复后的副本会被标记为「来自快照」，下一次同步 / 手动刷新会重新校验远端——如果远端更新，会照常生成新的自动快照，不会卡死在旧副本上。
+- 恢复**默认只替换规范与清单**，当前刷新间隔、暂停、注入与本地覆盖设置保持不变；只有勾选恢复确认框里的「同时恢复历史设置」，才会回到快照当时的刷新间隔、暂停状态、注入设置与本机覆盖。快照与导入文件仅用于本机，不会随同步或提 PR 上传。
+
+### 边界与隐私
+
+- 体检的 GitHub 部分只访问所配置的仓库；不会读取标准正文之外的私有代码。体检报告与快照不含 token；导出的快照文件可被拿到文件的人恢复，请按团队规范保管。
+- 快照是「本机副本历史」，不是远端 Git 历史，也不是多设备同步；它不会自动备份到 GitHub。换机时可导出 / 导入 JSON（仅同仓库）。
+- 自动快照只由成功的内容变化触发；没有变化的定时 304 检查不会制造噪声。同步失败时仍保留上一版缓存，体检会把失败原因与「旧缓存」并列展示。
+
+---
+
 ## Agent 工具带
 
 四个工具注册在 DSH 原生工具系统里，全部返回 JSON，token 开销可控：
@@ -322,15 +365,18 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 node --test test/*.test.mjs   # 核心纯函数与集成契约
 node scripts/build.mjs        # 构建 Host / Client，并同步 seed（存在同级标准仓库时）
 node scripts/client-smoke.mjs # 真实客户端 bundle 渲染烟雾测试
-node scripts/e2e.mjs          # Playwright 九视图端到端验收（需独立验证实例）
+node scripts/e2e.mjs          # Playwright 十视图端到端验收（需独立验证实例）
 node scripts/e2e-authoring.mjs # 创作工坊真实浏览器流程（模板 → 校验/预算 → 保存 → 双窗口冲突 → 预览 → 真模态 PR/删除）
 node scripts/e2e-bridge.mjs   # 流程桥真实浏览器流程（编译 → 真实 DSF 导入/激活 → Flow Studio → 同一求值器验证条件门 → 更新/导出/上限）
 node scripts/e2e-review.mjs   # 审阅室真实浏览器流程（真实 PR 夹具 → 门禁 → 模态 → 真实合并/关闭 → 归档 → 响应式；需显式 opt-in）
+node scripts/e2e-doctor.mjs   # 体检 / 时光机真实浏览器流程（只读体检 → 快照创建/导出/导入/跨仓拒绝 → 对比 → 恢复与恢复前存档 → 回退/恢复 → 双主题与 390）
 ```
 
 `npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；`e2e-bridge.mjs` 要求验证 profile 同时装载 `deepseek-flow`，可选 `ONBOARD_DSF_PACKAGE` / `ONBOARD_DSF_SESSIONS` 指向 DSF 包与会话存储目录（默认从当前 DSH profile 与 `~/.dsh/deepseek-flow/sessions` 推断）。`e2e-review.mjs` 需要 `ONBOARD_E2E_REVIEW_PRS` 指向真实 PR 夹具 JSON（含一个可合并 PR、一个应被拦截的 PR）并设置 `ONBOARD_E2E_REVIEW_WRITE=1` 显式 opt-in——它会**真实合并与关闭**这些 PR，只能指向一次性测试夹具 / 分支；默认拒绝运行、不自动创建夹具。完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
 
-v7.0.0 的最终证据（冻结构建 `lib/client.rev = 7f2a0e71c7fe`）：单元 / 集成 **129/129**（新增 33 项审阅室与 GitHub 写路径测试，其中 `review-host` 10 项覆盖 Host 返回值）、客户端烟雾 **988** 字面类 + 13 动态前缀（只增 class 覆盖，未新增 v7 源码契约）、九视图 E2E **81/81**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**、审阅室真实浏览器 E2E **50/50**（真实 PR #7 合并 / #8 关闭；仓库最终 8 个 PR：5 merged / 3 closed / 0 open，远程仅剩 main）；合并成功但刷新失败、分支清理失败、`mergeable` 未知等 UI 分支由 `v7-reviewer` 的浏览器层 RPC 拦截探针（probe9，合成数据、零真实写入）或代码审阅核对，不计作自动化 E2E 覆盖。独立 `v7-reviewer` 复审记录见 [v7 复审记录](docs/iterations/reviews/v7.0.0.md)，逐项证据与边界见 [v7 迭代记录](docs/iterations/v7.0.0.md)。
+v8.0.0 的归档证据（冻结构建 `lib/client.rev = 493828c46959`）：单元 / 集成 **171/171**（新增 42 项历史 / 体检 / 只读探测测试，其中 `history-host` 6 项覆盖基线、自动快照、恢复、跨仓拒绝与满仓清理）、客户端烟雾 **1109** 字面类 + 15 动态前缀（只做 class 覆盖，不新增源码契约）、十视图 E2E **93/93**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**、体检 / 时光机真实浏览器 E2E **56/56**（真实仓库只读探测、真实本机快照 / 导出 / 导入 / 恢复 / 回退 / 恢复 / 清理，含同视图恢复后自动重检、失败时错误与重试可用、初始焦点断言、双主题与 390，截图 18 张）；独立 `v8-reviewer` 最终复核 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3 未关闭**（正常探针 27/27、HTTP 500 故障注入 16/16），见 [v8 复审记录](docs/iterations/reviews/v8.0.0.md)、[v8 迭代记录](docs/iterations/v8.0.0.md) 与 [证据归档](docs/iterations/evidence/v8/README.md)。
+
+v7.0.0 的归档证据（冻结构建 `lib/client.rev = 7f2a0e71c7fe`）：单元 / 集成 **129/129**、客户端烟雾 **988** 字面类 + 13 动态前缀、九视图 E2E **81/81**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**、审阅室真实浏览器 E2E **50/50**（真实 PR #7 合并 / #8 关闭；仓库最终 8 个 PR：5 merged / 3 closed / 0 open，远程仅剩 main）；独立 `v7-reviewer` 终审 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3**，见 [v7 复审记录](docs/iterations/reviews/v7.0.0.md) 与 [v7 迭代记录](docs/iterations/v7.0.0.md)。
 
 v6.0.0 的归档证据（`lib/client.rev = 425f9ff67233`）：单元 / 集成 **96/96**、客户端烟雾 **842** 字面类 + 12 动态前缀、八视图 E2E **81/81**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**；独立 `v6-reviewer` 终审 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3**，见 [v6 复审记录](docs/iterations/reviews/v6.0.0.md) 与 [v6 迭代记录](docs/iterations/v6.0.0.md)。v5.0.0 的归档证据（`lib/client.rev = d7ad2cc9ebf4`）：单元 **81/81**、烟雾 **731** 字面类、七视图 E2E **75/75**、创作工坊 E2E **34/34**，见 [v5 复审记录](docs/iterations/reviews/v5.0.0.md)。
 
@@ -339,10 +385,10 @@ v6.0.0 的归档证据（`lib/client.rev = 425f9ff67233`）：单元 / 集成 **
 ## 目录结构
 
 ```text
-src/host/        Host：GitHub 客户端、核心规则/提示渲染、调度与存储、作者域、流程桥编译、工具与 RPC
+src/host/        Host：GitHub 客户端、核心规则/提示渲染、调度与存储、作者域、审阅门禁、流程桥编译、体检、时光机、工具与 RPC
 src/shared/      共享契约：流程桥模式/限额、RemoteError 业务码
-src/client/      Client：React 工作台、9 个视图、样式、图标
-scripts/         build / client-smoke / verify-standards / e2e / e2e-authoring / e2e-bridge / e2e-review
+src/client/      Client：React 工作台、10 个视图、样式、图标
+scripts/         build / client-smoke / verify-standards / e2e / e2e-authoring / e2e-bridge / e2e-review / e2e-doctor
 seed/            内置标准快照（离线启动与首次同步失败兜底）
 lib/             构建产物（Host bundle + Client bundle）
 test/            核心与集成测试
@@ -358,6 +404,7 @@ cordis.patch.yml DSH Bundle 补丁
 - 审阅室**合并**仅允许同仓库受管 `onboard/*` 分支、base 为仓库默认分支、非 draft、可合并性未被否定（`mergeable === false` 阻断；未知时提示并由 GitHub 在带 `headSha` 的 squash 请求时最终裁决）、且文件范围仅限标准与清单的 PR；README / CI / 脚本改动会被门禁阻断。合并方式固定为 squash，合并后尝试清理受管分支并刷新同步，清理失败会如实提示。**关闭**用于止损与清理：要求 PR 仍开放、同仓库、受管 `onboard/*` 分支且有 `headSha`，不要求默认 base、非 draft 或内容通过。fork 与外部 PR 只读展示。
 - 流程桥预览不写本地状态、不调用 DSF；只有点击「导入并激活」时，才由 DeepSeek Flow 插件自己的 `dflow/put` 把流程写入当前会话存储并激活。流程保留所选标准的短规则与检查点，不含正文、本机路径或令牌；不会自动运行流程，也不会自动提交代码。
 - 状态、缓存与本地覆盖只写入本机 `dataDir`，不上传任何数据；UI 的「隐私」卡片明确列出数据路径与令牌来源（只显示类型，不显示 token）。
+- 时光机快照保存在独立的 `dataDir/history.json`，最多 24 条；每条仅含规范、清单、本机覆盖与注入设置，不含 token、会话内容或工作区文件。导入仅接受当前仓库、≤ 3 MiB 的格式 v1 快照；恢复只替换本机副本并先保存恢复前存档，下一次同步会重新校验远端。体检只读探测 GitHub，不写仓库、不触发同步、不落盘报告（仅当前 Host 进程内存保留上一次报告用于对比）。
 - 来自仓库的内容是**数据**：进入 system prompt 前会做纯文本化、紧凑排版与硬预算截断，不执行任何仓库内脚本；markdown 只作为文本来展示。草稿与提交内容同样不会执行仓库脚本。
 - 同步失败从不清空上一版缓存；首次离线时使用 seed，并在状态中明确标注来源与过期时间。
 

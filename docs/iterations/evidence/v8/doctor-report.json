@@ -1,0 +1,241 @@
+{
+  "report": {
+    "checkedAt": "2026-12-21T01:39:38.246Z",
+    "repository": {
+      "owner": "kanghelyu",
+      "repo": "dsh-onboard-sync-standards",
+      "ref": "auto",
+      "key": "kanghelyu/dsh-onboard-sync-standards@auto"
+    },
+    "overall": "pass",
+    "overallLabel": "一切正常",
+    "summary": {
+      "pass": 22,
+      "warn": 0,
+      "fail": 0,
+      "skip": 0
+    },
+    "sections": [
+      {
+        "id": "connection",
+        "title": "连接与凭据",
+        "hint": "这次体检实时请求了 GitHub，只读取仓库与文件树，不会同步或写入任何内容。",
+        "checks": [
+          {
+            "id": "config.repo",
+            "label": "仓库配置",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "kanghelyu/dsh-onboard-sync-standards · 跟随默认分支",
+            "hint": ""
+          },
+          {
+            "id": "connection.reach",
+            "label": "实时访问 GitHub",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "已连接 kanghelyu/dsh-onboard-sync-standards · 私有仓库",
+            "hint": ""
+          },
+          {
+            "id": "connection.visibility",
+            "label": "仓库可见性",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "仓库为私有，只有获授权的成员可以读取。",
+            "hint": ""
+          },
+          {
+            "id": "connection.branch",
+            "label": "分支解析",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "实际读取 main（默认分支 main）；已跟随默认分支",
+            "hint": ""
+          },
+          {
+            "id": "connection.manifest",
+            "label": "远端清单解析",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "清单合法，显式登记 11 条标准",
+            "hint": ""
+          },
+          {
+            "id": "connection.rate",
+            "label": "API 速率余量",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "4818 / 5000 次剩余 · 重置于 2026-12-21 01:55 UTC",
+            "hint": ""
+          }
+        ]
+      },
+      {
+        "id": "sync",
+        "title": "同步与数据",
+        "hint": "检查定时刷新、缓存新鲜度、清单与解析警告。",
+        "checks": [
+          {
+            "id": "sync.source",
+            "label": "数据来源",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "来自 GitHub 实时快照 · revision bb852c2 · 缓存 11 条标准",
+            "hint": ""
+          },
+          {
+            "id": "sync.last",
+            "label": "最近一次同步",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "2026-12-21 01:39 UTC 成功 · 当前空闲",
+            "hint": ""
+          },
+          {
+            "id": "sync.freshness",
+            "label": "缓存新鲜度",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "3 秒前更新 · 刷新间隔 300 秒",
+            "hint": ""
+          },
+          {
+            "id": "sync.auto",
+            "label": "自动刷新",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "每 5 分钟 自动刷新 · 下次约 2026-12-21 01:44 UTC",
+            "hint": ""
+          },
+          {
+            "id": "sync.manifest",
+            "label": "标准清单",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "使用清单文件，但未显式登记条目；按约定自动发现",
+            "hint": ""
+          },
+          {
+            "id": "sync.warnings",
+            "label": "解析警告",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "没有解析或校验警告。",
+            "hint": ""
+          }
+        ]
+      },
+      {
+        "id": "injection",
+        "title": "注入与上下文",
+        "hint": "核对系统提示词挂载、预算占用与活动工作区匹配。",
+        "checks": [
+          {
+            "id": "injection.hook",
+            "label": "系统提示词注入",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "已挂载团队标准区段（order 610），只注入 always / 当前工作区匹配的规则与元信息。",
+            "hint": ""
+          },
+          {
+            "id": "injection.budget",
+            "label": "常驻注入预算",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "591 / 1600 字符 · 已纳入 4 条，未触发截断",
+            "hint": ""
+          },
+          {
+            "id": "injection.catalog",
+            "label": "可检索规范库",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "缓存 11 条 · 启用 11 条 · 按需读取（manual）3 条",
+            "hint": ""
+          },
+          {
+            "id": "injection.tools",
+            "label": "工具注入",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "已注册 onboard_list / onboard_get / onboard_search / onboard_sync",
+            "hint": ""
+          },
+          {
+            "id": "injection.sessions",
+            "label": "活动工作区",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "1 个活动工作区 · 匹配 4 条场景规则 · 合并预算使用 1042 字符（场景层上限 800）",
+            "hint": ""
+          }
+        ]
+      },
+      {
+        "id": "authoring",
+        "title": "协作与权限",
+        "hint": "核对写权限与草稿 PR 状态。",
+        "checks": [
+          {
+            "id": "authoring.write",
+            "label": "GitHub 写权限",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "当前凭据可向受管分支提交 PR，并可在审阅室 squash 合并/关闭 PR。",
+            "hint": ""
+          },
+          {
+            "id": "authoring.drafts",
+            "label": "创作工坊草稿",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "本地草稿 2 份：未提交 0 · 开放 PR 0 · 已合并 2 · 已关闭 0",
+            "hint": ""
+          },
+          {
+            "id": "authoring.reviews",
+            "label": "待审阅 PR",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "没有等待审阅的开放 PR。",
+            "hint": ""
+          }
+        ]
+      },
+      {
+        "id": "history",
+        "title": "本机历史",
+        "hint": "快照仅保存在本机，用于对比与恢复；恢复不会改变远端仓库。",
+        "checks": [
+          {
+            "id": "history.entries",
+            "label": "历史快照",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "1 / 24 条 · 2026-12-20 23:58 UTC → 2026-12-20 23:58 UTC · 最新：本机基线（baseline）",
+            "hint": ""
+          },
+          {
+            "id": "history.restore",
+            "label": "恢复状态",
+            "status": "pass",
+            "statusLabel": "通过",
+            "detail": "当前工作副本不是由本机快照恢复的。",
+            "hint": ""
+          }
+        ]
+      }
+    ],
+    "reportMarkdown": "# 同频 Onboard Sync 体检报告\n\n- 生成时间：2026-12-21T01:39:38.246Z\n- 仓库：kanghelyu/dsh-onboard-sync-standards @ auto\n- 结论：一切正常（通过 22 · 需关注 0 · 未通过 0 · 未检查 0）\n\n## 连接与凭据\n- ✅ **仓库配置**：kanghelyu/dsh-onboard-sync-standards · 跟随默认分支\n- ✅ **实时访问 GitHub**：已连接 kanghelyu/dsh-onboard-sync-standards · 私有仓库\n- ✅ **仓库可见性**：仓库为私有，只有获授权的成员可以读取。\n- ✅ **分支解析**：实际读取 main（默认分支 main）；已跟随默认分支\n- ✅ **远端清单解析**：清单合法，显式登记 11 条标准\n- ✅ **API 速率余量**：4818 / 5000 次剩余 · 重置于 2026-12-21 01:55 UTC\n\n## 同步与数据\n- ✅ **数据来源**：来自 GitHub 实时快照 · revision bb852c2 · 缓存 11 条标准\n- ✅ **最近一次同步**：2026-12-21 01:39 UTC 成功 · 当前空闲\n- ✅ **缓存新鲜度**：3 秒前更新 · 刷新间隔 300 秒\n- ✅ **自动刷新**：每 5 分钟 自动刷新 · 下次约 2026-12-21 01:44 UTC\n- ✅ **标准清单**：使用清单文件，但未显式登记条目；按约定自动发现\n- ✅ **解析警告**：没有解析或校验警告。\n\n## 注入与上下文\n- ✅ **系统提示词注入**：已挂载团队标准区段（order 610），只注入 always / 当前工作区匹配的规则与元信息。\n- ✅ **常驻注入预算**：591 / 1600 字符 · 已纳入 4 条，未触发截断\n- ✅ **可检索规范库**：缓存 11 条 · 启用 11 条 · 按需读取（manual）3 条\n- ✅ **工具注入**：已注册 onboard_list / onboard_get / onboard_search / onboard_sync\n- ✅ **活动工作区**：1 个活动工作区 · 匹配 4 条场景规则 · 合并预算使用 1042 字符（场景层上限 800）\n\n## 协作与权限\n- ✅ **GitHub 写权限**：当前凭据可向受管分支提交 PR，并可在审阅室 squash 合并/关闭 PR。\n- ✅ **创作工坊草稿**：本地草稿 2 份：未提交 0 · 开放 PR 0 · 已合并 2 · 已关闭 0\n- ✅ **待审阅 PR**：没有等待审阅的开放 PR。\n\n## 本机历史\n- ✅ **历史快照**：1 / 24 条 · 2026-12-20 23:58 UTC → 2026-12-20 23:58 UTC · 最新：本机基线（baseline）\n- ✅ **恢复状态**：当前工作副本不是由本机快照恢复的。\n\n---\n本报告由本机即时状态与一次只读 GitHub 探测生成；未包含 token、请求头或远端完整响应。"
+  },
+  "diff": {
+    "changed": [],
+    "fixed": [],
+    "regressed": [],
+    "removed": [],
+    "hasChanges": false
+  },
+  "previousAt": "2026-12-21T01:39:33.259Z"
+}

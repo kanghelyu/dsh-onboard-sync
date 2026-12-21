@@ -2,7 +2,7 @@
 
 ## 一句话
 
-**一个 Host 状态机，三种出口（system prompt / tools / RPC），一条受 PR 约束的写回路径，一座把规范编译成 DeepSeek Flow 的流程桥，一张带门禁的审阅台，一块原生可视化工作台。**
+**一个 Host 状态机，三种出口（system prompt / tools / RPC），一条受 PR 约束的写回路径，一座把规范编译成 DeepSeek Flow 的流程桥，一张带门禁的审阅台，一间可体检可回退的本机时光机，一块原生可视化工作台。**
 
 ## 模块图
 
@@ -14,24 +14,26 @@ GitHub (private repo)
    │     默认分支 head → 新分支 → 提交文件 → 创建 Pull Request
    │     fetchReviewDetail / mergePullRequest(squash) / closePullRequest / deleteBranch（审阅室）
    ▼
-core.js + authoring.js + flow-bridge.js + review.js ── 解析/校验/优先级/预算/检索/匹配/diff/作者域/流程编译/审阅门禁纯函数
+core.js + authoring.js + flow-bridge.js + review.js + doctor.js + time-machine.js + github-probe.js ── 解析/校验/优先级/预算/检索/匹配/diff/作者域/流程编译/审阅门禁/诊断/快照/只读探测纯函数
    │
    ▼
 OnboardHost (onboard.js) ── 唯一状态所有者
-   ├─ store.js    state.json 原子写入 / seed 回退 / 损坏备份
+   ├─ store.js    state.json 与 history.json 原子写入 / seed 回退 / 损坏备份
    ├─ 定时器       15s–24h、暂停、退避、去重、ETag
    ├─ systemPrompt.section({ name: "onboard-sync:standards", order: 610, ... })
    ├─ 工具          onboard_list / onboard_get / onboard_search / onboard_sync
    ├─ RPC           同步与调音：status / refresh / saveSettings / setStandard / resetOverrides / preview
    │                作者域：validateDraft / saveDraft / deleteDraft / submitDraft / refreshProposal
    │                流程桥：bridgePreview（纯编译，不写任何状态）
-   │                审阅室：reviewList / reviewDetail / reviewMerge / reviewClose（写操作进串行队列）
+    │                审阅室：reviewList / reviewDetail / reviewMerge / reviewClose（写操作进串行队列）
+    │                体检与时光机：doctorRun / historyCreate / historyDelete / historyCompare / historyExport / historyImport / historyRestore
    └─ GitHubClient  读快照（ETag） + 提 PR（Git Data API） + PR 审阅 / squash merge / close / 分支清理
    │
    ▼
-client (React 19 / DSH slots) ── 9 个视图 + 命令面板 + 详情抽屉 + Toast
+client (React 19 / DSH slots) ── 10 个视图 + 命令面板 + 详情抽屉 + Toast
    └─ 流程桥 UI ──显式点击──▶ DeepSeek Flow 自己的 dflow RPC（put / activate / allFlows）
    └─ 审阅室 UI ──显式确认──▶ onsync/reviewMerge | reviewClose（Host 重读 PR + 门禁复核后写 GitHub）
+   └─ 体检与时光机 UI ──只读──▶ onsync/doctorRun（单次只读探测）；快照动作只改本机 history.json / cache
 ```
 
 ## 文件职责
@@ -42,14 +44,17 @@ client (React 19 / DSH slots) ── 9 个视图 + 命令面板 + 详情抽屉 +
 | `src/host/authoring.js` | 作者域纯函数：草稿净化与合并、Markdown 序列化、目标路径决策、字段校验、显式 manifest 登记、PR 元数据归一化 | 不做 I/O，不直接访问 GitHub |
 | `src/host/flow-bridge.js` | 流程桥纯函数：选择标准、优先级排序、预算检查、生成合法 DSF flow（节点 / 边 / STEP 提示词 / WORKFLOW.md）、确定性流程 id、默认选择 | 不读写文件、不访问网络、不调用 DSF、不写本地状态 |
 | `src/host/review.js` | 审阅域纯函数：受管分支 / 路径白名单、PR 归一化、标准字段 diff、LCS 行级 diff、四道门禁（范围 / 标准 / 清单 / 合并条件）、`mergeReady` / `closeReady`、阻塞 / 提醒、队列摘要 | 不做 I/O、不访问网络、不调用 GitHub 写接口 |
+| `src/host/github-probe.js` | 体检用只读探测：仓库元数据、默认分支、递归树（截断报错）、manifest、仓库权限位、速率限制；错误归一化 | 不拉标准正文、不写 GitHub、不落盘 |
+| `src/host/doctor.js` | 体检纯函数：5 组 22 项检查（连接 / 同步与缓存 / 注入 / 创作 / 历史）、`overall` / `summary` / `reportMarkdown`、`renderDoctorReport`、`diffDoctorReports` | 不做 I/O、不访问网络、不持久化报告 |
+| `src/host/time-machine.js` | 时光机纯函数：快照捕获 / 规范化 / 24 条上限 / 五种 kind（`auto` / `baseline` / `manual` / `import` / `before-restore`）/ 自动快照去重与保护、对比、便携导出导入（UTF-8 字节上限）、恢复（可选设置）、当前视图 | 不做 I/O、不访问 GitHub、不包含 token / ETag / 草稿 |
 | `src/shared/bridge-contract.js` | 无依赖的共享契约：模式标签与说明、上下限（最多 6 条标准、反馈 1–5 轮、规则块 2400、步骤提示词 4200、每标准最多 4 个检查点） | 不含业务算法 |
 | `src/host/github.js` | 令牌解析（环境变量 → `gh auth token`）、GitHub Trees/Blobs 拉取、ETag/304、错误归一化、大小上限；`proposeChange` 建分支 / 提交 / 开 PR，`fetchPullRequest` 查状态；`listPullRequests` / `fetchReviewDetail` / `mergePullRequest`（要求 `sha` 为 7–64 位十六进制、squash，响应必须 `merged === true` 且有 sha）/ `closePullRequest` / `deleteBranch`（仅受管分支） | 不写缓存，不决定重试节奏，不直写默认分支；合并 / 关闭只由 Host 状态机调用 |
-| `src/host/store.js` | `state.json` 原子写、读取容错与损坏备份、`seed/` 载入 | 不理解业务字段 |
-| `src/host/onboard.js` | 状态机、调度、设置/覆盖、草稿与提交编排（服务端重校验、并发保护、提案状态）、审阅编排（列表 / 详情 / 合并 / 关闭、写队列、`headSha` 复核、分支清理、刷新、草稿回写）、提示绑定、工具处理、活动时间线 | 不直接渲染 UI |
-| `src/host/index.js` | DSH 入口：装配、注册 4 个工具、Typert RPC（5 个作者域方法 + `bridgePreview` + 4 个审阅方法）、响应式绑定 `systemPrompt` | 不含业务算法；不注册 DSF RPC |
+| `src/host/store.js` | `state.json` 与 `history.json` 原子写、读取容错与损坏备份、`seed/` 载入 | 不理解业务字段；不把快照混入 `state.json` |
+| `src/host/onboard.js` | 状态机、调度、设置/覆盖、草稿与提交编排（服务端重校验、并发保护、提案状态）、审阅编排（列表 / 详情 / 合并 / 关闭、写队列、`headSha` 复核、分支清理、刷新、草稿回写）、基线 / 自动快照、体检编排（只读探测 + 内存报告 diff）、历史编排（创建 / 删除 / 对比 / 导出 / 导入 / 恢复）、提示绑定、工具处理、活动时间线 | 不直接渲染 UI；不把体检报告落盘；不新增注入文本或工具 |
+| `src/host/index.js` | DSH 入口：装配、注册 4 个工具、Typert RPC（5 个作者域方法 + `bridgePreview` + 4 个审阅方法 + 7 个体检 / 历史方法）、响应式绑定 `systemPrompt` | 不含业务算法；不注册 DSF RPC |
 | `src/shared/remote-errors.js` | RPC 错误契约：构造带业务 `code` 的 `RemoteError`（用于 `draft-conflict` 等），与宿主错误类型对齐 | 不存放业务校验逻辑 |
 | `src/client/modal.js` | 可复用的模态焦点 hook `useModalFocus`：Esc / Tab 循环 / 背景 inert / 焦点归还（含等待 inert 解除的 `restoreWhenReady`） | 不渲染具体 UI |
-| `src/client/*` | React 工作台（9 个视图、命令面板、抽屉、Toast、创作工坊 / 审阅室 Portal 模态、流程桥、审阅室）；同步 / 创作 / 审阅 / 设置的写操作经 RPC 回到 Host；流程桥只在用户点击后调用 DSF 自己的 `dflow/*` RPC | 不直接访问文件系统或 GitHub；流程桥不写本地状态；审阅室不自行判定可合并 |
+| `src/client/*` | React 工作台（10 个视图、命令面板、抽屉、Toast、创作工坊 / 审阅室 / 体检与时光机 Portal 模态、流程桥、审阅室）；同步 / 创作 / 审阅 / 历史 / 设置的写操作经 RPC 回到 Host；流程桥只在用户点击后调用 DSF 自己的 `dflow/*` RPC；体检只读 | 不直接访问文件系统或 GitHub；流程桥不写本地状态；审阅室不自行判定可合并；体检 / 历史不直接读写 `history.json` |
 | `scripts/build.mjs` | 构建 `lib/index.js` 与 `lib/client.js`；存在同级标准仓库时同步 `seed/` | 不产生网络请求 |
 
 ## 单一事实来源
@@ -174,6 +179,41 @@ React 审阅室（队列 + 详情 + 四道门禁 + diff + Portal 确认模态 + 
 - **限额与性能**：队列最多 40 个 PR；开放 PR 摘要最多 8 个（其余按需点开详情）；单 PR ≤40 文件；正文行级 diff ≤400 行 / 700 行 / 160k 矩阵，超限标记回退而不拖垮页面；列表每 30 秒静默刷新，详情不自动刷新，避免打断正在阅读的 diff。
 - **降级**：无仓库 / 同步未完成 / GitHub 读取失败时显示空状态或保留上次结果并提示；无写权限时浏览与门禁仍可用，合并 / 关闭返回明确错误；写操作均在 `onboard-verify` 真实仓库验证（PR #3–#8，最终轮 #7 合并 / #8 关闭）。
 
+## 体检与时光机（v8）
+
+```text
+用户点击「重新体检」/ 首次进入视图
+      │  doctorRun()
+      ├─ probeRepository(client, { repository })   ← 只读：元数据 / 默认分支 / tree / manifest / 权限位 / rate limit
+      └─ runDoctor({ status, probe, history, tools })
+             5 组 22 项：connection / sync / injection / authoring / history
+             → { report, diff(上次内存报告), previousAt }
+      ▼
+Doctor 视图（只读；报告只在进程内存）
+      ├─ 健康度环 / 5 个统计格 / 分组折叠 / 建议
+      ├─ 「复制 Markdown」「导出 JSON」→ 用户主动保存
+      └─ 「上次 → 本次」diff：改善 / 退步 / 新出现 / 已消失
+
+时光机（本机）
+      │  history.json（独立原子文件，最多 24 条 / 仓）
+      ├─ 同步成功且内容变化 → auto；首次 / v7 升级 → baseline（采纳当前 cache，不访问 GitHub）
+      ├─ historyCreate / historyImport → 显式条目（满仓清理最旧并在回执报告 evicted）
+      ├─ historyCompare → 字段 + 正文行级 diff（before / after 均为当前仓条目或 current）
+      ├─ historyExport → onboard-sync-snapshot@1 便携 JSON（不含 token / ETag / 路径）
+      ├─ historyImport → 格式 / schema / 3 MiB / 同仓校验 → import 条目
+      └─ historyRestore（写队列）
+            先 abort 在飞同步并等待其过期 → 自动 before-restore → 替换本机 cache
+            （etag:null / restoredFrom / 警告）→ 可选恢复刷新间隔、暂停、注入、覆盖 → 重新调度
+```
+
+- **只读体检**：`doctorRun` 至多发一次仓库只读探测，不拉标准正文、不访问写接口；`doctor.js` 是纯函数，报告只在 `this.lastDoctorReport` 内存保留；`getStatus()` 仅暴露 `doctor.lastCheckedAt` / `overall`。体检失败（probe 失败 / 权限不足 / 限流）成为报告里的 warn / fail，而不是抛错后伪装健康。
+- **历史与状态分离**：快照写 `dataDir/history.json`，不进 `state.json`、不进 system prompt、不进工具结果；`getStatus().history` 只返回当前仓库的非 seed 条目摘要（最新在前），正文留在 Host / 磁盘。`history.json` 损坏会备份并返回空历史，不影响同步启动。
+- **恢复语义**：`applyRestoredSnapshot` 只换 `cache`（`etag:null`、`restoredFrom`、`restoredAt`、`seed:false`、warning）与可选设置，不改 GitHub、不改草稿 / 提案 / 活动；`restoredFrom` 让下一次同步和医生都能看出「这是本机恢复、尚未远端校验」。默认不恢复历史设置；勾选后仅恢复 `refreshIntervalSeconds` / `paused` / `injection` / `overrides`，仓库固定当前仓。客户端用 `reportRestoreKey` 标记报告对应的 `restoredFrom@restoredAt`：恢复后旧报告立即作废，停留在时光机只点体检 tab 即自动重新体检，不展示旧「一切正常」或旧 diff。
+- **并发**：`historyCreate` / `historyDelete` / `historyImport` / `historyRestore` 与提 PR、审阅写、刷新、切换仓库共用 `enqueueMutation`；恢复前若 `activeRun` 在飞，先 abort 并等待其被丢弃，避免旧响应覆盖恢复结果。自动快照在 `performRefresh` 的 after-commit 阶段捕获，失败只记 warning，不影响同步成败。
+- **不挤掉用户数据**：自动快照（`auto` / `baseline`）和恢复前存档只清理最旧的 auto / baseline；当 24 条全为受保护条目时跳过并记录日志（恢复前存档同样跳过，并在回执中返回 `beforeRestoreId:null`）。显式创建 / 导入满仓时清理最旧条目（包括受保护）并通过 `evicted` 明确报告，UI 在 Toast / 极简回执里提示，不会静默改变历史。
+- **注入零变化**：v8 不修改 `renderResidentPrompt` / `renderContextualPrompt`、`LIMITS` 预算、4 个 `onboard_*` 工具或 `systemPrompt.section`；体检 / 历史视图本身不改变上下文，只有用户显式恢复旧快照才会临时改变工作副本，并在下一次同步时回到远端。
+- **测试守卫**：`time-machine.test.mjs` 16 项（捕获 / 限额 / 同仓导入 / UTF-8 字节上限 / 对比 / 恢复设置 / 满仓清理与自动跳过）；`doctor.test.mjs` 14 项（22 项检查 / 严重度 / diff / 恢复警告）；`github-probe.test.mjs` 6 项（只读路径 / 权限 / 限流 / 截断 / 错误）；`history-host.test.mjs` 6 项（v7 升级基线、二次刷新仍 auto、手动 / 对比 / 导出导入 / 恢复、跨仓拒绝、满仓显式清理）；`e2e-doctor.mjs` 56 项（含同视图恢复自动重检、模态初始焦点）。
+
 ## 注入分层与预算
 
 `renderResidentPrompt(cache, settings)`：
@@ -207,18 +247,20 @@ React 审阅室（队列 + 详情 + 四道门禁 + diff + Portal 确认模态 + 
 ```text
 state.json       settings + cache + activity + meta + drafts + proposals
                  （原子写；损坏时备份为 state.corrupt-*.json）
+history.json     本机快照 { version, savedAt, entries[] }，最多 24 条 / 仓
+                 （独立原子写；损坏时备份为 history.corrupt-*.json）
 ```
 
-`seed` 来自安装包自带 `seed/`（随标准仓库同步，当前 11 条）；首次离线/远端不可用时可立即展示种子标准，并在状态中标记 `source: "seed"`。草稿以及已提交 PR 的 `proposal` 元数据保存在同一状态文件，按 `repositoryKey` 隔离；不保存令牌，也不保存 GitHub 响应中的敏感头。
+`seed` 来自安装包自带 `seed/`（随标准仓库同步，当前 11 条）；首次离线/远端不可用时可立即展示种子标准，并在状态中标记 `source: "seed"`。草稿以及已提交 PR 的 `proposal` 元数据保存在同一状态文件，按 `repositoryKey` 隔离；不保存令牌，也不保存 GitHub 响应中的敏感头。快照单独存 `history.json`（每条含当前仓库、规范、清单、覆盖与注入设置 / 刷新间隔 / 暂停态，不含 token、ETag、草稿或 PR 元数据）；体检报告只在进程内存。
 
 ## 客户端
 
 - 入口 `src/client/entry.jsx` 通过 DSH slots 注册会话级标签页；在 viewArea 之上做一次最小高度适配（`flex:1 1 0; height:100%; min-height:0`），卸载时恢复，避免 DSH 外层布局变化导致滚动裁切。布局以 `.ob-root` 为 **inline-size 容器**，所有响应式规则使用 `@container ob (...)`，不依赖浏览器视口宽度，因此嵌入 DSH 侧栏旁时仍按实际可用宽度排版。
-- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、状态轮询（页面可见时每 3s 读一次 `status` 对齐倒计时；GitHub 轮询完全由 Host 调度器负责，客户端只负责显示与手动触发）、命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」动作）、规范抽屉、Toast 与主题探测。应用通过 `ResizeObserver` 观察根节点宽度：`<=900px` 进入紧凑导航，`hasData` 变化时重新观察；`sessionId` 从 `entry.jsx` 透传给流程桥。审阅室接入同一 `call` / `mutate` / `pushToast`，写请求一律发送 `{ request: { ... } }`（Typert RPC 约定）。
+- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、状态轮询（页面可见时每 3s 读一次 `status` 对齐倒计时；GitHub 轮询完全由 Host 调度器负责，客户端只负责显示与手动触发）、命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」「打开体检与时光机」动作）、规范抽屉、Toast 与主题探测。应用通过 `ResizeObserver` 观察根节点宽度：`<=900px` 进入紧凑导航，`hasData` 变化时重新观察；`sessionId` 从 `entry.jsx` 透传给流程桥。审阅室与体检 / 时光机接入同一 `call` / `mutate` / `pushToast`，写请求一律发送 `{ request: { ... } }`（Typert RPC 约定）；体检视图进入时自动 `doctorRun`，报告只存组件态。
 - 导航抽屉、规范抽屉、命令面板、创作工坊的删除确认 / PR 表单与审阅室的合并 / 关闭确认可以叠层，统一登记在 **modal 栈**：只有最上层响应 Esc / Tab，Tab 在层内循环；打开期间背景 `inert`（布尔值 / `undefined` —— React 19 不再把空字符串当作 `inert` 真值），关闭后焦点归还到仍然可见的触发按钮。创作工坊与审阅室的对话框都经 `createPortal` 渲染到 `.ob-root` 顶层（不在会被 `inert` 的 `.ob-shell` 内），共享 `src/client/modal.js` 的 `useModalFocus`；焦点归还等待关闭中的子树解除 `inert` 后重试（`restoreWhenReady`），PR 对话框通过 `returnFocusRef` 记住提交按钮，即使它在准备提交时被暂时禁用也能准确归还。正文 Markdown 编辑器有显式 `:focus-visible` 环。
 - 复制按钮调用异步剪贴板并检查 Promise；失败时保留原文、Toast 提示「复制失败」，不会把按钮改成「已复制」。亮色/暗色跟随 DSH 的 `data-theme` / `prefers-color-scheme`，通过 `--ob-*` 令牌与 DSH `--dsw-*` 变量对齐。
-- 视图主体为展示组件；所有写操作（暂停、预算、覆盖、切换仓库、草稿保存/删除、提交与刷新 PR、审阅合并 / 关闭）经 RPC 落到 Host 后重新读取 `status`。Host 返回新对象后，状态较旧的子视图通过 `key={u}` 重挂，避免尺寸/局部状态残留。创作工坊的本地表单态专门处理脏状态、跨视图修订跳转与离开确认。审阅室在 `mutate` 成功后先乐观归档详情与队列（终态、禁用动作、切换筛选），再以 `reviewList` / `reviewDetail` 的实时结果覆盖；详情加载带序号令牌，快速切换 PR 时旧响应不会覆盖新选择；列表每 30 秒静默刷新，详情仅按需 / 显式刷新。
-- 样式分 9 个模块（`styles-core` 令牌与布局、`styles-overview`、`styles-standards`、`styles-flow`、`styles-settings`、`styles-overlays`、`styles-authoring`、`styles-bridge`、`styles-review`，由聚合入口 `styles.js` 引入），全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持容器查询（1180 / 1080 / 900 / 760 / 640 / 400 等宽度带）、明暗主题与 `prefers-reduced-motion`。
+- 视图主体为展示组件；所有写操作（暂停、预算、覆盖、切换仓库、草稿保存/删除、提交与刷新 PR、审阅合并 / 关闭、快照创建 / 删除 / 导入 / 恢复）经 RPC 落到 Host 后重新读取 `status`。Host 返回新对象后，状态较旧的子视图通过 `key={u}` 重挂，避免尺寸/局部状态残留。创作工坊的本地表单态专门处理脏状态、跨视图修订跳转与离开确认。审阅室在 `mutate` 成功后先乐观归档详情与队列（终态、禁用动作、切换筛选），再以 `reviewList` / `reviewDetail` 的实时结果覆盖；详情加载带序号令牌，快速切换 PR 时旧响应不会覆盖新选择；列表每 30 秒静默刷新，详情仅按需 / 显式刷新。体检与时光机的模态（新建 / 恢复 / 导入 / 删除 / 导出）同样走 App 级 `useModalFocus`；`historyRestore` / `historyImport` / `historyCreate` 成功后会重读 `status`，对比结果由 `historyCompare` 单独取回；关闭模态后焦点归还触发按钮。
+- 样式分 10 个模块（`styles-core` 令牌与布局、`styles-overview`、`styles-standards`、`styles-flow`、`styles-settings`、`styles-overlays`、`styles-authoring`、`styles-bridge`、`styles-review`、`styles-doctor`，由聚合入口 `styles.js` 引入），全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持容器查询（1180 / 1080 / 900 / 760 / 640 / 400 等宽度带）、明暗主题与 `prefers-reduced-motion`。
 
 ## 扩展点
 
@@ -228,7 +270,8 @@ state.json       settings + cache + activity + meta + drafts + proposals
 - **自定义呈现**：`core.js` 的渲染函数是纯函数，可单测与替换；UI 只消费 `status` 结构。
 - **流程桥扩展点**：`flow-bridge.js` 的 prompt 生成、节点布局、模式与预算都是纯函数；新增节点类型或门型时同步更新单测与 `docs/SECURITY.md` 的信任边界，并在真实 DSF Studio 中复验。
 - **审阅室扩展点**：`review.js` 的路径白名单、分支正则、字段对比、行级 diff 与四道门禁都是纯函数；新增受管文件类型或合并策略时，必须同时更新白名单、门禁、单测、`docs/SECURITY.md` 与真实 E2E 夹具。写动作只应在 `enqueueMutation` 内、重读并重校验之后发生。
-- **后续路线**：v8 诊断与时间机器、v9 团队洞察、v10 场景配方与交付，见 `CHANGELOG.md` 与 `docs/ROADMAP.md`。
+- **体检 / 时光机扩展点**：`doctor.js` 的检查组与 `github-probe.js` 的只读请求是纯函数 / 单次调用；新增检查时不得在体检路径引入写操作，并同步更新 `SECURITY.md`、单测与 E2E。`time-machine.js` 的捕获 / 导入 / 恢复是纯变换；新增 `kind` 或设置字段时必须同步更新限额、保护策略、恢复回执与 `history-host` 测试。历史读写只允许经 Host 写队列与 `store.historyPath`。
+- **后续路线**：v9 团队洞察、v10 场景配方与交付，见 `CHANGELOG.md` 与 `docs/ROADMAP.md`。
 
 ## 不变量（测试守护）
 
@@ -254,3 +297,9 @@ state.json       settings + cache + activity + meta + drafts + proposals
 20. 合并 / 关闭前 Host 必须重新拉取 PR 并复核门禁与 `headSha`；`headSha` 不一致、门禁未通过或非开放状态时不得调用 GitHub 写接口；合并必须携带审阅 sha、`squash`，且校验响应 `merged===true`（单测 + 真实 GitHub 合并 E2E 守护）。
 21. 审阅室写操作与提 PR / 同步切换共用串行写队列；合并后必须尝试清理受管分支（失败仅提示）并触发 `refresh("manual")`；合并成功而刷新失败不得把合并说成失败或把刷新说成成功；已合并 / 已关闭 PR 不提供合并 / 关闭动作（Host 单测 + 真实浏览器 E2E 守护）。
 22. 审阅室合并 / 关闭确认必须是 App 级 Portal `alertdialog`，背景 `inert`、初始焦点在取消、Tab 不逃逸、Escape 取消并归还焦点；归档状态切换后列表计数与详情一致；390px 下无横向溢出且 Toast 不遮挡模态按钮（smoke + 真实浏览器 E2E 守护）。
+23. 体检必须只读：`doctorRun` 只允许一次只读仓库探测，不调用任何 GitHub 写接口、不写 `state.json` / `history.json`、不改变 cache 或注入；报告只保留在内存；probe 失败必须反映为 warn / fail 而非全绿（单测 + 真实浏览器 E2E 守护）。
+24. 历史快照与 `state.json` 分离存储；快照不包含 token、ETag、草稿或 PR 元数据；`history.json` 损坏时备份并以空历史启动，不阻止同步（单测与 Host 测试守护）。
+25. 自动快照与恢复前存档不得挤掉受保护快照（`manual` / `import` / `before-restore`）；满仓时跳过并记录。显式创建 / 导入在满仓时必须清理最旧条目并在回执返回 `evicted`，不得静默截断（单测 + Host 测试守护）。
+26. 恢复只能改本机工作副本：`cache.etag` 置空并带 `restoredFrom` / 警告，不调用 GitHub、不改草稿 / 提案 / 活动；默认不覆盖设置，勾选时只恢复刷新间隔 / 暂停 / 注入 / 覆盖；下一次同步必须重新向远端校验；恢复前若有在飞同步，必须先 abort 并等待其过期结果（恢复后重新校验由真实 E2E 守护；在飞同步 abort 分支由代码审阅确认，未单独自动化测试）。
+27. 快照导入必须校验格式 / 版本 / 大小（≤3 MiB）/ schema / 同仓；跨仓快照不得导入或恢复；重复 id 不覆盖现有条目；导出 JSON 不含 token / ETag / 本机路径（单测 + E2E 守护）。
+28. v8 不得新增 system prompt 文本、工具或修改注入预算；体检 / 时光机的界面操作不改变注入，只有显式恢复旧快照会临时改变本机工作副本（单测 / smoke / E2E 守护）。

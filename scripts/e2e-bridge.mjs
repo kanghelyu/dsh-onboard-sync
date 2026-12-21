@@ -106,7 +106,13 @@ async function openApp() {
   await page.waitForTimeout(3500);
   const resume = page.getByRole("button", { name: "继续", exact: true });
   if (await resume.count()) { await resume.first().click(); await page.waitForTimeout(500); }
-  const session = page.getByText(sessionTitle, { exact: true }).first();
+  let session = page.getByText(sessionTitle, { exact: true }).first();
+  if (!(await session.count())) {
+    // A fresh DSH process collapses older conversations behind this control.
+    const expand = page.getByText(/展开其余\s*\d+\s*个会话/).first();
+    if (await expand.count()) { await expand.click(); await page.waitForTimeout(900); }
+    session = page.getByText(sessionTitle, { exact: true }).first();
+  }
   if (await session.count()) { await session.click(); await page.waitForTimeout(2200); }
   const tab = page.getByText("同频 Onboard", { exact: true }).first();
   if (await tab.count()) await tab.click();

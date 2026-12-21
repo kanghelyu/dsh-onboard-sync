@@ -261,7 +261,11 @@ const nonClassIds = new Set([
   "ob-pr-title", "ob-pr-desc", // authoring form ids / label targets
   "ob-bridge-arrow", "ob-bridge-config-title", "ob-bridge-preview-title", // bridge SVG marker id / heading ids
   "ob-review-queue-title", "ob-review-gates-title", "ob-review-manifest-title",
-  "ob-review-changes-title", "ob-review-confirm-title", "ob-review-confirm-desc" // review heading / aria ids
+  "ob-review-changes-title", "ob-review-confirm-title", "ob-review-confirm-desc", // review heading / aria ids
+  "ob-doc-hero-title", "ob-doc-report-title", "ob-doc-modal-title", "ob-doc-modal-desc",
+  "ob-doc-snapshot-label", "ob-doc-tab-doctor", "ob-doc-tab-time", "ob-doc-timeline-title",
+  "ob-doc-compare-title", "ob-doc-group-config", "ob-doc-group-added", "ob-doc-group-removed",
+  "ob-doc-group-updated", "ob-doc-panel-doctor", "ob-doc-panel-time" // doctor heading / tab / aria ids
 ]);
 for (const file of sources) {
   const text = readFileSync(file, "utf8");

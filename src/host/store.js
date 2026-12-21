@@ -12,6 +12,7 @@ export class OnboardStore {
   constructor(root, { seedDir = SEED_DIR } = {}) {
     this.root = resolve(root);
     this.statePath = join(this.root, "state.json");
+    this.historyPath = join(this.root, "history.json");
     this.seedDir = resolve(seedDir);
   }
 
@@ -49,6 +50,40 @@ export class OnboardStore {
     const payload = JSON.stringify(state, null, 2);
     await writeFile(temp, payload, "utf8");
     await rename(temp, this.statePath);
+  }
+
+  // Time Machine history lives in its own atomic file so a large set of
+  // snapshots never bloats state.json or slows ordinary settings saves.
+  async readHistory() {
+    let raw;
+    try {
+      raw = await readFile(this.historyPath, "utf8");
+    } catch (error) {
+      if (error?.code === "ENOENT") return [];
+      throw error;
+    }
+    try {
+      const data = JSON.parse(raw);
+      const entries = Array.isArray(data) ? data : Array.isArray(data?.entries) ? data.entries : null;
+      if (!entries) throw new Error("history entries are missing");
+      return entries;
+    } catch (error) {
+      const backup = join(this.root, `history.corrupt-${Date.now()}.json`);
+      try {
+        await rename(this.historyPath, backup);
+      } catch {
+        // ignore backup failure; the next write will replace it
+      }
+      return { __corrupt: String(error?.message ?? error), __backup: backup, entries: [] };
+    }
+  }
+
+  async writeHistory(entries) {
+    await this.ensure();
+    const temp = `${this.historyPath}.tmp-${process.pid}-${Date.now()}`;
+    const payload = JSON.stringify({ version: 1, savedAt: nowIso(), entries }, null, 2);
+    await writeFile(temp, payload, "utf8");
+    await rename(temp, this.historyPath);
   }
 
   async loadSeed(repository) {

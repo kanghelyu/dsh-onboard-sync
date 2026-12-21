@@ -36,15 +36,31 @@ import {
 } from "./authoring.js";
 import { describeSourceError } from "./github.js";
 import { previewBridgeFlow } from "./flow-bridge.js";
+import { diffDoctorReports, runDoctor } from "./doctor.js";
+import { probeRepository } from "./github-probe.js";
 import {
   buildReviewDetail,
   normalizeReviewItem,
   summarizeReview
 } from "./review.js";
 import { normalizeStoredState } from "./store.js";
+import {
+  HISTORY_LIMITS,
+  addHistoryEntry,
+  applyRestoredSnapshot,
+  buildCurrentView,
+  buildHistoryEntry,
+  compareSnapshots,
+  describeHistoryEntry,
+  exportSnapshotBundle,
+  exportSnapshotFilename,
+  normalizeHistory,
+  parseImportBundle,
+  snapshotRepositorySlug
+} from "./time-machine.js";
 import { DRAFT_CONFLICT_REMOTE_CODE } from "../shared/remote-errors.js";
 
-export const PLUGIN_VERSION = "7.0.0";
+export const PLUGIN_VERSION = "8.0.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
 
@@ -168,6 +184,10 @@ export class OnboardHost {
     this.cache = null;
     this.activity = [];
     this.drafts = [];
+    this.history = [];
+    this.lastDoctorReport = null;
+    this.lastDoctorAt = null;
+    this.toolNames = null;
     this.status = {
       state: "idle",
       error: null,
@@ -186,6 +206,7 @@ export class OnboardHost {
     this.runGeneration = 0;
     this.mutationChain = Promise.resolve();
     this.writeChain = Promise.resolve();
+    this.writeHistoryChain = Promise.resolve();
     this.activitySeq = 0;
     this.systemPrompt = null;
     this.detachPrompt = null;
@@ -214,6 +235,20 @@ export class OnboardHost {
     this.cache = stored.cache;
     this.activity = stored.activity;
     this.drafts = stored.drafts ?? [];
+    this.history = [];
+    try {
+      if (typeof this.store.readHistory === "function") {
+        const rawHistory = await this.store.readHistory();
+        if (rawHistory?.__corrupt) {
+          this.addActivity("error", `本机历史文件损坏，已备份并重置历史（${rawHistory.__backup ?? "未知路径"}）。`);
+        }
+        const entries = Array.isArray(rawHistory) ? rawHistory : rawHistory?.entries ?? rawHistory?.history ?? [];
+        this.history = normalizeHistory(entries);
+      }
+    } catch (error) {
+      this.logger.warn?.(`[onboard-sync] history load skipped: ${error?.message ?? error}`);
+      this.addActivity("error", `本机历史文件读取失败，本次以空历史继续（${error?.message ?? error}）。`);
+    }
     this.meta = {
       lastAttemptAt: typeof raw?.meta?.lastAttemptAt === "string" ? raw.meta.lastAttemptAt : null,
       lastSuccessAt: typeof raw?.meta?.lastSuccessAt === "string" ? raw.meta.lastSuccessAt : null,
@@ -244,6 +279,12 @@ export class OnboardHost {
       }
     }
     if (this.adoptMergedDraftSources()) await this.persist();
+    // Upgrading from a pre-history build leaves a valid cache but no snapshots.
+    // Adopt that cache once as a baseline so the Time Machine is never empty
+    // for an existing installation (fresh installs still capture on first sync).
+    if (!this.currentHistoryEntries().length && this.cache && !this.cache.seed && this.cache.standards?.length) {
+      await this.captureSyncSnapshot({ baseline: true, at: nowIso(), label: "本机基线" });
+    }
     const lastAttempt = Date.parse(this.meta.lastAttemptAt ?? "");
     this.status.lastAttemptAt = Number.isFinite(lastAttempt) ? this.meta.lastAttemptAt : null;
     this.status.lastSuccessAt = this.meta.lastSuccessAt ?? null;
@@ -288,6 +329,7 @@ export class OnboardHost {
     this.systemPrompt = null;
     try {
       await this.mutationChain.catch(() => {});
+      await this.writeHistoryChain.catch(() => {});
       await this.persist();
     } catch {
       // best-effort flush on shutdown
@@ -521,6 +563,9 @@ export class OnboardHost {
       } else if (reason === "manual") {
         this.addActivity("info", `手动刷新完成：远端文件有更新，但标准内容无变化（rev ${snapshot?.revision ?? "?"}）。`);
       }
+      // A successful content change is also captured into local history. A
+      // history failure must never turn a good sync into a failed sync.
+      if (changed) await this.captureSyncSnapshot({ baseline, at: finishedAt });
       this.scheduleNext();
       await this.persist();
       return {
@@ -893,6 +938,16 @@ export class OnboardHost {
       injection: this.getInjectionInfo(),
       activity: this.activity,
       warnings: this.cache?.warnings ?? [],
+      history: this.historyView(),
+      historyLimit: HISTORY_LIMITS.maxEntries,
+      cache: {
+        restoredFrom: this.cache?.restoredFrom ?? null,
+        restoredAt: this.cache?.restoredAt ?? null
+      },
+      doctor: {
+        lastCheckedAt: this.lastDoctorAt,
+        overall: this.lastDoctorReport?.overall ?? null
+      },
       storage: { dataDir: this.root, statePath: this.store.statePath, seed: Boolean(this.cache?.seed) },
       sourceUrl: this.cache?.sourceUrl ?? `https://github.com/${this.settings.repository.owner}/${this.settings.repository.repo}`
     };
@@ -1564,6 +1619,288 @@ export class OnboardHost {
     });
     await this.persist();
     return this.getStatus();
+  }
+
+  // -------------------------------------------------------------------------
+  // Doctor & Time Machine
+  // -------------------------------------------------------------------------
+
+  currentHistoryEntries() {
+    const slug = snapshotRepositorySlug({ repository: this.settings.repository });
+    return this.history.filter((entry) => entry.repositoryKey === slug);
+  }
+
+  findCurrentHistoryEntry(id) {
+    if (typeof id !== "string" || !id) return null;
+    return this.currentHistoryEntries().find((entry) => entry.id === id) ?? null;
+  }
+
+  historyView() {
+    const slug = snapshotRepositorySlug({ repository: this.settings.repository });
+    const key = repositoryKey(this.settings.repository);
+    const currentContent = this.cache && this.cache.repositoryKey === key ? this.cache.contentRevision ?? null : null;
+    return this.history
+      .filter((entry) => entry.repositoryKey === slug)
+      .map((entry) =>
+        describeHistoryEntry(entry, {
+          current: Boolean(currentContent && entry.contentRevision === currentContent),
+          currentCache: this.cache
+        })
+      )
+      .filter(Boolean);
+  }
+
+  async persistHistory() {
+    this.history = normalizeHistory(this.history);
+    if (typeof this.store.writeHistory !== "function") return;
+    const snapshot = this.history;
+    this.writeHistoryChain = this.writeHistoryChain
+      .catch(() => {})
+      .then(() => this.store.writeHistory(snapshot));
+    return this.writeHistoryChain;
+  }
+
+  /**
+   * Automatic capture after a changed sync. Manual/imported/restored entries
+   * are protected from eviction by automatic snapshots; if every slot is
+   * protected the automatic snapshot is skipped rather than displacing useful
+   * history. Failures are logged and never bubble into performRefresh.
+   */
+  async captureSyncSnapshot({ baseline = false, at, label } = {}) {
+    try {
+      if (!this.cache || this.cache.seed || !this.cache.standards?.length) return null;
+      const kind = baseline ? "baseline" : "auto";
+      const entry = buildHistoryEntry({
+        cache: this.cache,
+        settings: this.settings,
+        kind,
+        label: label || (baseline ? "首次同步基线" : "自动同步"),
+        now: at
+      });
+      const protectedIds = this.history.filter((item) => item.kind !== "auto" && item.kind !== "baseline").map((item) => item.id);
+      const result = addHistoryEntry(this.history, entry, { dedupeAuto: !baseline, protectIds: protectedIds });
+      if (result.duplicate) return null;
+      if (result.history.length > HISTORY_LIMITS.maxEntries) {
+        this.logger.warn?.("[onboard-sync] history is full of protected snapshots; automatic snapshot skipped");
+        return null;
+      }
+      this.history = result.history;
+      await this.persistHistory();
+      return result.entry;
+    } catch (error) {
+      this.logger.warn?.(`[onboard-sync] automatic snapshot skipped: ${error?.message ?? error}`);
+      this.addActivity("error", `自动保存历史快照失败：${error?.message ?? error}`);
+      return null;
+    }
+  }
+
+  /**
+   * Run the Doctor: a read-only GitHub probe plus local status, injection,
+   * authoring and history checks. The previous in-memory report is diffed so
+   * the UI can show what a re-check fixed or regressed.
+   */
+  async doctorRun(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    let probe = null;
+    if (input.probe !== false) {
+      try {
+        probe = await probeRepository(this.client, { repository: this.settings.repository });
+      } catch (error) {
+        if (error?.code === "aborted") throw error;
+        const info = describeSourceError(error);
+        probe = { ok: false, error: { code: info.code, message: info.message, hint: info.hint } };
+      }
+    }
+    const report = runDoctor({
+      status: this.getStatus(),
+      probe,
+      history: this.currentHistoryEntries(),
+      tools: Array.isArray(this.toolNames) && this.toolNames.length ? this.toolNames : undefined
+    });
+    const previousAt = this.lastDoctorAt ?? null;
+    const diff = this.lastDoctorReport ? diffDoctorReports(this.lastDoctorReport, report) : null;
+    this.lastDoctorReport = report;
+    this.lastDoctorAt = report.checkedAt;
+    return { ok: true, report, diff, previousAt };
+  }
+
+  historyCreate(request = {}) {
+    return this.enqueueMutation(() => this.applyHistoryCreate(request));
+  }
+
+  async applyHistoryCreate(request = {}) {
+    if (!this.cache || this.cache.seed || !this.cache.standards?.length) {
+      throw new ValidationError("尚无来自 GitHub 的规范快照；请先完成一次同步再创建历史快照。");
+    }
+    const label = typeof request?.label === "string" ? request.label : "";
+    const entry = buildHistoryEntry({ cache: this.cache, settings: this.settings, kind: "manual", label });
+    const result = addHistoryEntry(this.history, entry, { dedupeAuto: false, evictProtected: true });
+    this.history = result.history;
+    this.addActivity("history", `已创建本机快照：「${entry.label}」（${entry.counts?.total ?? entry.standards.length} 条，rev ${entry.revision}）。`, {
+      id: entry.id,
+      kind: entry.kind
+    });
+    await this.persistHistory();
+    await this.persist();
+    return {
+      ok: true,
+      action: "create",
+      entry: describeHistoryEntry(entry, {
+        current: Boolean(this.cache?.contentRevision && entry.contentRevision === this.cache.contentRevision),
+        currentCache: this.cache
+      }),
+      evicted: result.evicted,
+      status: this.getStatus()
+    };
+  }
+
+  historyDelete(request = {}) {
+    return this.enqueueMutation(() => this.applyHistoryDelete(request));
+  }
+
+  async applyHistoryDelete(request = {}) {
+    const id = typeof request?.id === "string" ? request.id : "";
+    const entry = this.findCurrentHistoryEntry(id);
+    if (!entry) throw new ValidationError("找不到要删除的本机快照。");
+    this.history = this.history.filter((item) => item.id !== id);
+    this.addActivity("history", `已删除本机快照：「${entry.label}」。`, { id });
+    await this.persistHistory();
+    await this.persist();
+    return { ok: true, action: "delete", deletedId: id, status: this.getStatus() };
+  }
+
+  historyCompare(request = {}) {
+    const key = repositoryKey(this.settings.repository);
+    const before = this.findCurrentHistoryEntry(request?.beforeId);
+    if (!before) throw new ValidationError("请选择当前仓库的历史快照进行对比。");
+    let after;
+    let afterView;
+    if (!request?.afterId || request.afterId === "current") {
+      if (!this.cache || this.cache.seed || this.cache.repositoryKey !== key || !this.cache.standards?.length) {
+        throw new ValidationError("当前工作副本不是来自该仓库的有效同步，无法与当前状态对比。");
+      }
+      after = buildCurrentView({ cache: this.cache, settings: this.settings, now: nowIso(), id: "current", label: "当前状态" });
+      afterView = describeHistoryEntry(after, { current: true, currentCache: this.cache });
+      afterView = { ...afterView, id: "current", kind: "current", kindLabel: "当前状态", label: "当前状态" };
+    } else {
+      const entry = this.findCurrentHistoryEntry(request.afterId);
+      if (!entry) throw new ValidationError("找不到用于对比的另一个历史快照。");
+      after = entry;
+      afterView = describeHistoryEntry(entry, {
+        current: Boolean(this.cache?.contentRevision && entry.contentRevision === this.cache.contentRevision),
+        currentCache: this.cache
+      });
+    }
+    const comparison = compareSnapshots(before, after);
+    const beforeView = describeHistoryEntry(before, {
+      current: Boolean(this.cache?.contentRevision && before.contentRevision === this.cache.contentRevision),
+      currentCache: this.cache
+    });
+    return { ok: true, before: beforeView, after: afterView, comparison };
+  }
+
+  historyExport(request = {}) {
+    const entry = this.findCurrentHistoryEntry(request?.id);
+    if (!entry) throw new ValidationError("找不到要导出的本机快照。");
+    const bundle = exportSnapshotBundle(entry);
+    return {
+      ok: true,
+      filename: exportSnapshotFilename(entry),
+      bundle,
+      json: JSON.stringify(bundle, null, 2)
+    };
+  }
+
+  historyImport(request = {}) {
+    return this.enqueueMutation(() => this.applyHistoryImport(request));
+  }
+
+  async applyHistoryImport(request = {}) {
+    const text = typeof request?.text === "string" ? request.text : "";
+    const entry = parseImportBundle(text, {
+      repository: this.settings.repository,
+      existingIds: this.history.map((item) => item.id)
+    });
+    const result = addHistoryEntry(this.history, entry, { dedupeAuto: false, evictProtected: true });
+    this.history = result.history;
+    this.addActivity("history", `已导入本机快照：「${entry.label}」（${entry.standards.length} 条，rev ${entry.revision}）。`, {
+      id: entry.id,
+      kind: "import"
+    });
+    await this.persistHistory();
+    await this.persist();
+    return {
+      ok: true,
+      action: "import",
+      importedId: entry.id,
+      entry: describeHistoryEntry(entry, { current: false, currentCache: this.cache }),
+      evicted: result.evicted,
+      status: this.getStatus()
+    };
+  }
+
+  historyRestore(request = {}) {
+    return this.enqueueMutation(() => this.applyHistoryRestore(request));
+  }
+
+  async applyHistoryRestore(request = {}) {
+    const entry = this.findCurrentHistoryEntry(request?.id);
+    if (!entry) throw new ValidationError("找不到要恢复的本机快照。");
+
+    // A restore must not race an in-flight fetch: cancel it and wait until its
+    // stale result is discarded before replacing the working copy.
+    if (this.activeRun) {
+      const active = this.activeRun;
+      this.abortActiveRun("restore");
+      try {
+        await active.promise;
+      } catch {
+        // aborted runs settle as stale results
+      }
+      this.status.syncing = false;
+      this.status.state = this.cache ? "ok" : "idle";
+    }
+
+    let beforeRestoreId = null;
+    let nextHistory = this.history;
+    const key = repositoryKey(this.settings.repository);
+    if (this.cache && !this.cache.seed && this.cache.repositoryKey === key && this.cache.standards?.length) {
+      try {
+        const before = buildHistoryEntry({
+          cache: this.cache,
+          settings: this.settings,
+          kind: "before-restore",
+          label: "恢复前自动存档"
+        });
+        const result = addHistoryEntry(nextHistory, before, { protectIds: [entry.id] });
+        if (result.history.length <= HISTORY_LIMITS.maxEntries) {
+          nextHistory = result.history;
+          beforeRestoreId = before.id;
+        }
+      } catch (error) {
+        this.logger.warn?.(`[onboard-sync] before-restore snapshot skipped: ${error?.message ?? error}`);
+      }
+    }
+
+    const restoreSettings = Boolean(request?.restoreSettings);
+    const restored = applyRestoredSnapshot(entry, this.settings, { restoreSettings });
+    this.cache = restored.cache;
+    this.settings = restored.settings;
+    this.history = normalizeHistory(nextHistory);
+    this.failures = 0;
+    this.status.state = "ok";
+    this.status.error = null;
+    this.status.changed = false;
+    this.status.lastChange = null;
+    this.scheduleNext();
+    this.addActivity(
+      "restore",
+      `已恢复到本机快照「${entry.label}」（rev ${entry.revision}）${beforeRestoreId ? "；恢复前副本已自动存档" : ""}。下一次同步会重新校验 GitHub 远端。`,
+      { id: entry.id, beforeRestoreId, restoreSettings }
+    );
+    await this.persistHistory();
+    await this.persist();
+    return { ok: true, action: "restore", restoredId: entry.id, beforeRestoreId, restoreSettings, status: this.getStatus() };
   }
 
   // -------------------------------------------------------------------------

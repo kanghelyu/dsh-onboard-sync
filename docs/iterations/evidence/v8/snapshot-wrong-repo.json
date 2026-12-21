@@ -1,0 +1,401 @@
+{
+  "format": "onboard-sync-snapshot",
+  "formatVersion": 1,
+  "exportedAt": "2026-12-21T01:39:49.610Z",
+  "snapshot": {
+    "id": "snap-mxwlxl0t-9283d9",
+    "kind": "manual",
+    "label": "E2E 检查点 mxwlxko2 跨仓库",
+    "createdAt": "2026-12-21T01:39:43.661Z",
+    "capturedAt": "2026-12-21T01:39:43.661Z",
+    "repository": {
+      "owner": "someone-else",
+      "repo": "unrelated-repo",
+      "ref": "main"
+    },
+    "repositoryKey": "someone-else/unrelated-repo",
+    "revision": "bb852c2",
+    "treeSha": "bb852c20ad3eea5465ac1db7680272f5a6f4f95e",
+    "manifest": {
+      "schemaVersion": 1,
+      "name": "Onboard Sync 团队工程规范",
+      "description": "把开发流程、质量门禁与踩坑注意事项写成可同步的团队标准：常驻只留一句，细节按需展开。",
+      "version": "2.4.0",
+      "updated": "2026-12-20",
+      "defaults": {
+        "activation": "manual",
+        "priority": "recommended"
+      }
+    },
+    "manifestSource": "manifest",
+    "manifestFiles": [
+      "standards/verify-before-delivery.md",
+      "standards/context-minimalism.md",
+      "standards/secrets-and-repo-hygiene.md",
+      "standards/review-before-merge.md",
+      "standards/dsh-plugin-boundaries.md",
+      "standards/dsh-ui-acceptance.md",
+      "standards/ui-craft-bar.md",
+      "standards/versioned-iterations.md",
+      "standards/clear-delivery-notes.md",
+      "standards/rollback-before-rollout.md",
+      "standards/dependency-upgrade-read-changelog.md"
+    ],
+    "standards": [
+      {
+        "id": "verify-before-delivery",
+        "title": "交付前先验证",
+        "summary": "不把“看起来完成”当完成，用可复现的证据收口。",
+        "rule": "交付前运行与改动相关的验证，并把命令与结果作为完成依据；无法验证时明确说明原因与风险。",
+        "category": "质量门禁",
+        "priority": "core",
+        "activation": "always",
+        "owner": "quality-guild",
+        "tags": [
+          "验证",
+          "交付",
+          "测试"
+        ],
+        "match": {
+          "workspaces": []
+        },
+        "checks": [
+          "运行受影响测试、构建或端到端验证，并记录命令与结果",
+          "按验收清单逐项核对关键路径，而不只看主流程",
+          "未覆盖项写清原因、影响范围与下一步建议"
+        ],
+        "version": "2",
+        "updated": "2026-12-20",
+        "body": "# 交付前先验证\n\n## 为什么\n\n“应该没问题”不是证据。未经验证的交付会把不确定性转嫁给下一位开发者，也会让后续排查失去基准。\n\n## 怎么做\n\n1. **先写验收项。** 动手前把“完成”翻译成可观察的结果：哪个界面、哪条命令、什么输入、期望什么输出。\n2. **跑最靠近改动的验证。** 单元测试、类型检查、构建、真实界面操作按风险组合；只跑类型检查不能证明功能可用。\n3. **记录证据。** 交付说明里带上命令、关键输出或截图路径，让下一位开发者能复现。\n4. **如实说明边界。** 无法验证时不要模糊带过：写清没验证什么、为什么、风险多大、建议谁在什么时候补。\n\n## 反模式\n\n- 用“已修复”代替复现步骤和验证结果。\n- 只测 happy path，跳过空态、错误态和边界输入。\n- 把“构建通过”当作“功能验收通过”。\n\n## 在审阅室里完成收尾检查\n\n合并规范 PR 之前，在 DSH 审阅室按顺序核对四道门禁：改动是否全部在受管范围、每个标准文件能否通过校验、清单登记是否完整、GitHub 是否可合并。逐字段对照元数据、逐行查看正文差异；任何一项未通过就修复后重新提交，不绕过检查。",
+        "sourcePath": "standards/verify-before-delivery.md",
+        "fingerprint": "fa3cfb94e93b332fbd837403e55a5aba273d6d25b734b9904be76cfeefc67d30",
+        "contentHash": "c36df6469062d812e63b0799522142ea179cd58ecf60b88dace50656be2e0667"
+      },
+      {
+        "id": "context-minimalism",
+        "title": "上下文极简主义",
+        "summary": "把规则放在该出现的地方：常驻一句话，细节按需读取。",
+        "rule": "只把当前任务必需的规范放进上下文：常驻一句可执行规则，细节按需读取，不复制整篇文档、不堆叠重复提示。",
+        "category": "协作流程",
+        "priority": "core",
+        "activation": "always",
+        "owner": "ai-platform",
+        "tags": [
+          "上下文",
+          "Prompt",
+          "效率"
+        ],
+        "match": {
+          "workspaces": []
+        },
+        "checks": [
+          "先问“这一步真的需要吗”，再决定是否注入",
+          "长规范只放一句规则与检索入口，正文用工具按需展开",
+          "规范更新时替换当前渲染，不追加历史段落"
+        ],
+        "version": "1",
+        "updated": "2026-12-20",
+        "body": "# 上下文极简主义\n\n## 为什么\n\n提示词不是越多越安全。重复、冲突或长期无关的规范会稀释注意力、增加维护成本，最后变成没人敢删的“屎山提示词”。\n\n## 三层结构\n\n| 层 | 放什么 | 何时出现 |\n|---|---|---|\n| 常驻规则 | 每条标准一句可执行指令 | 对所有会话生效、始终启用 |\n| 项目触发 | 与工作区匹配的团队标准 | 会话工作目录命中匹配规则 |\n| 按需细节 | 检查清单、示例、反模式 | 模型调用 `onboard_get` / `onboard_search` |\n\n## 写作要求\n\n- `rule` 用一句祈使句，写清动作和完成条件；不要写口号。\n- `summary` 解释这条标准解决什么问题，给人和列表看。\n- 正文承载“为什么、怎么做、反模式”，不要整段复制进常驻规则。\n- 当两条标准覆盖同一件事时，合并而不是新增一条。\n\n## 反模式\n\n- 把 README 全文塞进系统提示。\n- 用“非常重要”“务必严格遵守”堆砌权重。\n- 每次同步都把旧规范追加一遍。",
+        "sourcePath": "standards/context-minimalism.md",
+        "fingerprint": "baff894496bb78341ac6d031b4e97b4d26ecf6b8e0e85c7f9a7403f2757811ed",
+        "contentHash": "5f5c27585b8d9c89c65b634350bdf4de3fd0fa43b0cc39d3925e56384cfb3b1d"
+      },
+      {
+        "id": "secrets-and-repo-hygiene",
+        "title": "凭据与仓库卫生",
+        "summary": "令牌不进代码、日志和截图；私有仓库保持私有。",
+        "rule": "不把令牌、密钥、Cookie 或私有数据写进代码、提交、日志和截图；外部凭据只从环境变量或系统凭据读取。",
+        "category": "安全底线",
+        "priority": "core",
+        "activation": "always",
+        "owner": "security-champions",
+        "tags": [
+          "安全",
+          "Git",
+          "凭据"
+        ],
+        "match": {
+          "workspaces": []
+        },
+        "checks": [
+          "提交前检查 git status 与完整 diff，确认没有敏感信息",
+          "日志与错误信息只保留可诊断的上下文，不打印凭据",
+          "推送后确认私有仓库可见性，不误设为公开"
+        ],
+        "version": "1",
+        "updated": "2026-12-20",
+        "body": "# 凭据与仓库卫生\n\n## 红线\n\n- 不把 GitHub token、云密钥、Cookie、带凭据的 URL 写进源码、配置文件、提交信息或截图。\n- 不在日志里打印请求头、环境变量全量内容或令牌片段。\n- 团队标准仓库与插件仓库默认 **private**；需要公开时由仓库所有者显式变更。\n\n## 推荐做法\n\n1. 本机认证用 `gh auth login` 或环境变量；插件只读取进程内令牌，不落盘。\n2. 需要临时输出调试信息时，只输出字段名或长度，不输出值。\n3. 在 `.gitignore` 里提前屏蔽 `.env`、本地缓存与构建产物；推送前仍然人工复核 `git status`。\n4. 发现泄漏先轮换凭据，再清理历史；仅删除文件不算完成处置。\n\n## 反模式\n\n- 把 token 写进 README 的“本地测试用”示例。\n- 把 `.env` 加入提交后只做一次 `git rm --cached` 而不轮换密钥。",
+        "sourcePath": "standards/secrets-and-repo-hygiene.md",
+        "fingerprint": "77f8feab9d41dd075121f29fa5b8fc4ba27390f1ded7e815224027e3647b22b1",
+        "contentHash": "6a0ba4e23284fffc5d1def1b50b3cd8d2c7b447e77f335ed96dd045cb5397c04"
+      },
+      {
+        "id": "review-before-merge",
+        "title": "合并前独立评审",
+        "summary": "换一双眼睛找问题，用复现和验证回应每条意见。",
+        "rule": "合入前至少完成一轮独立评审；对实质问题先复现再修复，并逐条说明处理结果。",
+        "category": "协作流程",
+        "priority": "recommended",
+        "activation": "always",
+        "owner": "engineering-guild",
+        "tags": [
+          "评审",
+          "协作",
+          "质量"
+        ],
+        "match": {
+          "workspaces": []
+        },
+        "checks": [
+          "评审覆盖行为正确性、边界情况、安全与可回退性",
+          "区分“必须修复”和“可选建议”，避免只有主观风格争论",
+          "修复后由测试或评审者确认，未处理项说明理由"
+        ],
+        "version": "3",
+        "updated": "2026-12-21",
+        "body": "# 合并前独立评审\n\n## 为什么\n\n作者对自己的实现有盲区。评审的价值不是挑刺，而是在问题进入主干前用另一套视角做压力测试。\n\n## 评审者看什么\n\n1. **行为**：是否满足验收项？异常路径和边界输入是否处理？\n2. **边界**：模块职责、数据所有权、失败语义是否清晰？有没有把调试逻辑带进生产？\n3. **安全**：输入验证、凭据、权限、注入面与日志脱敏。\n4. **可回退**：改动能否独立回退？数据结构变更是否兼容旧缓存？\n5. **体验**：真实界面里的层级、反馈、空态、错误态与可访问性。\n\n## 作者怎么回应\n\n- 每条意见标注：已修复（附改动）、不采纳（附理由）、需要讨论。\n- 对“我本地没问题”的意见，补可复现步骤或测试，而不是口头保证。\n- 大改动拆轮评审：先对齐方案，再评审实现，最后复核修复。\n\n## 反模式\n\n- 只写“LGTM”而没有检查记录。\n- 评审意见只存在于聊天里，没有进入 issue、CHANGELOG 或提交说明。\n\n## 在审阅室里完成合并前检查\n\n团队在 DSH 审阅室里合并规范 PR 之前，先逐项核对门禁、逐字段对照标准元数据、逐行查看正文差异；门禁未通过时先修复或关闭，不绕过检查。合并后确认同步已把新标准带回团队上下文。\n\n## 复核意见要闭环\n\n对复审提出的每一条意见都要有明确落点：已修复的附上改动与复测证据，暂不处理的说明理由与后续版本。P2 级问题也应在合并前处理，并由独立审阅者复核确认，而不是留到下一次迭代。",
+        "sourcePath": "standards/review-before-merge.md",
+        "fingerprint": "99746f3c0ec117a1e6c66718485a045078b26061a32f561073d2af8312c49819",
+        "contentHash": "4889ac35f5ab8c0a4f0b7bd98f46d88509c1592b6d39c37b2f656e44f120d293"
+      },
+      {
+        "id": "dsh-plugin-boundaries",
+        "title": "DSH 插件边界",
+        "summary": "Host 一份数据源，界面只经 RPC；动态 section，不堆系统提示。",
+        "rule": "DSH 插件走标准 bundle 安装链路，同步、缓存、注入和工具共用 Host 单一数据源；界面只经 RPC 读写，不直接改 profile，也不重复追加系统提示段。",
+        "category": "DSH 工程",
+        "priority": "recommended",
+        "activation": "matching",
+        "owner": "dsh-platform",
+        "tags": [
+          "DSH",
+          "插件",
+          "Host",
+          "架构"
+        ],
+        "match": {
+          "workspaces": [
+            "dsh-*",
+            "*agent working*"
+          ]
+        },
+        "checks": [
+          "Host 负责同步、缓存、注入与工具，client 不复制业务规则",
+          "提示词用动态 section 渲染，变更在下一次组装自然生效",
+          "通过 bundle 安装并在真实运行界面验收，不手改 profile 绕过"
+        ],
+        "version": "1",
+        "updated": "2026-12-20",
+        "body": "# DSH 插件边界\n\n## 分层\n\n```text\nGitHub 私有规范仓库\n        │  ETag + 条件请求\n        ▼\nHost：同步引擎 / 缓存 / 渲染 / 工具 / RPC\n        │  动态 section          │  RPC\n        ▼                       ▼\nAgent 上下文             DSH 可视化面板\n```\n\n- **Host 是唯一事实源。** 标准解析、预算计算、生效规则都在 Host 完成；界面只展示，不自行推断。\n- **安装走 `plugin_manager` / bundle。** 不直接修改用户 profile 或运行中的 `app.asar`；配置项在插件配置或面板内持久化。\n- **上下文用动态 section。** `text` 回调每次组装读取最新快照；标准更新后下一轮自然生效，不追加历史段落，也不需要把整篇正文灌进提示。\n- **工具描述是接口。** 写清何时用、返回什么、边界在哪；正文细节放在标准仓库里，而不是堆在工具描述里。\n\n## 验收提醒\n\n面板要开在真实 DSH 客户端里，用真实 GitHub 数据走通“拉取 → 变更 → 注入 → 工具读取 → 设置保存”的闭环。",
+        "sourcePath": "standards/dsh-plugin-boundaries.md",
+        "fingerprint": "c0b44a4927e3cb77204c80564464ccdec96e388f4bcff9bb5b509cc1cbc5ee45",
+        "contentHash": "fb67a8ebfa883e491f4fc03030ba7d66627b95cc0b4fb82bd227f41a4bc2a713"
+      },
+      {
+        "id": "dsh-ui-acceptance",
+        "title": "DSH 界面真实验收",
+        "summary": "在运行中的 DSH 里用真实数据验收，覆盖状态与主题，不用 mock 截图替代。",
+        "rule": "插件界面必须在运行中的 DSH 里用真实数据验收，覆盖加载、空态、错误、长文本、明暗主题和窄窗口，不以 mock 截图替代。",
+        "category": "前端体验",
+        "priority": "recommended",
+        "activation": "matching",
+        "owner": "design-engineering",
+        "tags": [
+          "UI",
+          "验收",
+          "主题"
+        ],
+        "match": {
+          "workspaces": [
+            "dsh-*",
+            "*agent working*"
+          ]
+        },
+        "checks": [
+          "在 DSH 主界面打开面板，实际点击搜索、筛选、详情、设置与刷新",
+          "检查文本对比、溢出、滚动、键盘可达和操作反馈",
+          "留存明暗主题与异常态的截图或记录"
+        ],
+        "version": "1",
+        "updated": "2026-12-20",
+        "body": "# DSH 界面真实验收\n\n## 必须走一遍的路径\n\n1. 首次进入：加载态 → 数据出现，无布局跳动。\n2. 搜索与筛选：有结果、无结果、清空恢复。\n3. 打开标准详情：切换条目、长正文滚动、关闭。\n4. 调整设置并保存：刷新间隔、预算、开关；刷新后仍生效。\n5. 手动刷新：成功、无变化、失败时都有明确反馈。\n6. 明暗主题各看一遍；窗口变窄到侧栏附近不溢出、不遮挡主操作。\n\n## 验收记录\n\n- 截图要来自真实 DSH 窗口，不用静态 mock 代替。\n- 发现问题时记录：入口、步骤、期望、实际、严重级别。\n- 修复后复跑同一路径，再关闭问题。",
+        "sourcePath": "standards/dsh-ui-acceptance.md",
+        "fingerprint": "dbd04e6c7d9adbf38212a0737d26055712081e83f213a6dc9214523846e751c2",
+        "contentHash": "2f05cd10771e6a8c5a0f93b6fa14dbd0b34af3622ebf55c1ad874cfbcdda2075"
+      },
+      {
+        "id": "ui-craft-bar",
+        "title": "界面质感基准",
+        "summary": "先层级与可读，再谈炫酷；每个装饰服务信息，每个状态都有反馈。",
+        "rule": "界面先解决层级与可读，再谈炫酷：每个装饰服务信息，每个状态都有反馈，动效尊重减少动态偏好。",
+        "category": "前端体验",
+        "priority": "recommended",
+        "activation": "manual",
+        "owner": "design-engineering",
+        "tags": [
+          "UI",
+          "设计",
+          "动效"
+        ],
+        "match": {
+          "workspaces": []
+        },
+        "checks": [
+          "有清晰视觉层级与单一主行动，首屏能回答“现在怎么样”",
+          "装饰不遮挡信息，动效克制并提供 reduced-motion 降级",
+          "文本对比、间距节奏、圆角与断点一致，无溢出与截断事故"
+        ],
+        "version": "1",
+        "updated": "2026-12-20",
+        "body": "# 界面质感基准\n\n## 三条原则\n\n1. **先信息，后氛围。** 首屏回答：同步是否健康、下一次何时到、现在注入了什么。氛围光、轨道线、渐变只做背景层，不能抢文字对比。\n2. **每个状态都要有回声。** 成功、无变化、失败、暂停、离线种子都要有独立文案与视觉状态；按钮点击要有即时反馈，不用“看起来变了”代替真实结果。\n3. **克制的炫酷。** 动效用于解释状态（同步旋转、倒计时环、元素入场），持续动画少而慢；`prefers-reduced-motion` 下关闭位移与旋转。\n\n## 交付前检查\n\n- 主标题、正文、元信息至少三级字号；数字用等宽或 `tabular-nums`。\n- 深色与浅色主题分别检查对比度，不仅靠颜色区分状态（配文字/图标）。\n- 卡片之间留白一致，详情抽屉/弹层有清晰关闭方式与焦点管理。\n- 在窄窗口下先保证主要操作可达，再考虑多列布局。",
+        "sourcePath": "standards/ui-craft-bar.md",
+        "fingerprint": "7b352e20127d02f7b85d0abffd368a8d6b7a65dc1cc6fd2e62b518ffef9b46ed",
+        "contentHash": "49c8c2db7489c993b8d150cab099f2f4c40d4294d05e2daea0a51897e1b7267c"
+      },
+      {
+        "id": "versioned-iterations",
+        "title": "大版本迭代纪律",
+        "summary": "每个大版本只解决一组清晰问题，评审、修复、记录、打标一条龙。",
+        "rule": "每个大版本只解决一组清晰问题：先定验收项，再实现、评审、修复与记录；版本号、CHANGELOG 与 git tag 保持一致。",
+        "category": "发布与迭代",
+        "priority": "recommended",
+        "activation": "manual",
+        "owner": "release-captains",
+        "tags": [
+          "版本",
+          "发布",
+          "评审"
+        ],
+        "match": {
+          "workspaces": []
+        },
+        "checks": [
+          "版本主题与验收项写在实现前面",
+          "评审意见有处置结论并关联到具体版本",
+          "发版更新 CHANGELOG、打 tag，并验证构建与测试通过"
+        ],
+        "version": "1",
+        "updated": "2026-12-20",
+        "body": "# 大版本迭代纪律\n\n## 一次大版本的最小闭环\n\n1. **立项**：写一句本版主题，列 2–4 条可验证的验收项。\n2. **实现**：只做服务主题的改动；顺手发现的大问题记入下一版，而不是无限膨胀范围。\n3. **评审**：至少一名独立评审者；从行为、边界、安全、体验四个角度给结论。\n4. **修复**：逐条处置评审意见，把“必须修复”清零，可选建议说明取舍。\n5. **留痕**：更新 `CHANGELOG.md`，`package.json` 版本号与 git tag 一致；记录验收证据。\n\n## 版本号约定\n\n- 大版本 `X.0.0`：新增一组用户可感知的能力，或完成一次成体系的体验升级。\n- 小版本 `X.Y.0`：在现有能力内做增强与修复。\n- 补丁 `X.Y.Z`：只修缺陷、文案与安全补丁。\n\n## 反模式\n\n- 版本号跳了但 CHANGELOG 只有一句“优化体验”。\n- 评审发现问题后直接静默修掉，不记录问题与结论。\n- 同一个大版本里塞入互不相关的重写。",
+        "sourcePath": "standards/versioned-iterations.md",
+        "fingerprint": "9d937d6a05a9bdc7eec8a49befe158eaa333b753eadb30d94034b128dd68683c",
+        "contentHash": "d856bba74cc5d5d8a8e556067cc026a73d4b416d367119b1a93b54d6d387212b"
+      },
+      {
+        "id": "clear-delivery-notes",
+        "title": "交付说明写法",
+        "summary": "先给结果与入口，再给证据，最后给风险与下一步。",
+        "rule": "交付说明先给结果与入口，再给验证证据，最后列风险与下一步；默认使用用户的语言，不回避未完成项。",
+        "category": "协作流程",
+        "priority": "optional",
+        "activation": "manual",
+        "owner": "engineering-guild",
+        "tags": [
+          "沟通",
+          "交付",
+          "文档"
+        ],
+        "match": {
+          "workspaces": []
+        },
+        "checks": [
+          "结论、入口、证据、风险四段齐全",
+          "命令、链接与截图路径可复现",
+          "未验证项与已知问题直说，不用模糊措辞掩盖"
+        ],
+        "version": "1",
+        "updated": "2026-12-20",
+        "body": "# 交付说明写法\n\n## 四段结构\n\n1. **结果**：做了什么、现在能用来干什么、从哪里进入。\n2. **证据**：跑了什么命令、看了哪些真实界面、关键结果是什么。\n3. **风险**：没验证的边界、已知限制、需要用户确认的决定。\n4. **下一步**：如果要继续，最值得做的 1–3 件事。\n\n## 措辞\n\n- 用用户的语言交付；专有名词与路径保持原样。\n- “已完成”只用于有证据的部分；计划、推测和愿望分别标注。\n- 链接用可点击的绝对路径或 URL；命令放在代码块里，方便复制。",
+        "sourcePath": "standards/clear-delivery-notes.md",
+        "fingerprint": "c4994c176ed70a634c6c0298ef2536a089f0c68a412e22c3784f076892362a41",
+        "contentHash": "ee9e144f8e46c568769f3868fdd168b978f49d4b6cad3bf23c59776b347929bf"
+      },
+      {
+        "id": "rollback-before-rollout",
+        "title": "回滚路径先于发布",
+        "summary": "任何上线计划都先写清怎么退回来，再谈怎么发出去。",
+        "rule": "发布前先写清回滚触发条件、目标版本、执行人与恢复验证；没有可执行回滚方案的变更不进入发布。",
+        "category": "发布与迭代",
+        "priority": "recommended",
+        "activation": "matching",
+        "owner": "release-guild",
+        "tags": [
+          "发布",
+          "回滚",
+          "变更"
+        ],
+        "match": {
+          "workspaces": [
+            "dsh-*",
+            "*agent working*"
+          ]
+        },
+        "checks": [
+          "发布说明包含可执行的回滚步骤、执行人与预计耗时",
+          "写明回滚触发信号，以及恢复后如何验证",
+          "涉及数据迁移时列出不可逆步骤与备份方案"
+        ],
+        "version": "1",
+        "updated": "2026-12-20",
+        "body": "# 回滚路径先于发布\n\n## 为什么\n\n上线不是终点，能安全退回来才是。没有回滚方案的发布，会把一次可控的故障放大成一次事故。\n\n## 怎么做\n\n1. **先写下触发条件。** 出现什么错误率、延迟或数据异常时，必须停止继续推进并回滚。\n2. **写清退路。** 退回到哪个版本、哪些数据需要恢复、由谁执行、多久验证恢复。\n3. **把回滚当成发布的一部分演练。** 涉及迁移或不可逆步骤时，先备份并标注无法回滚的边界。\n\n## 反模式\n\n- “有问题就回滚”，但没人知道具体命令和负责人。\n- 先上线，再补发布说明与回滚步骤。\n\n> 可回滚不是保守，而是让团队敢于更快地前进。",
+        "sourcePath": "standards/rollback-before-rollout.md",
+        "fingerprint": "0f3ab393e105edae7e74ead3f75153762323c6d2301d119a2d32d4961e253171",
+        "contentHash": "b7ea9a8750067bbb46b7b9ed48c6aaa0f302b82e08b31bcf800f4382015b8aef"
+      },
+      {
+        "id": "dependency-upgrade-read-changelog",
+        "title": "依赖升级先读变更日志",
+        "summary": "升级依赖前先读上游变更日志与迁移说明，再决定版本与回退方案。",
+        "rule": "升级依赖前先读上游变更日志与迁移说明；先小范围验证，再合并锁文件与兼容修复。",
+        "category": "质量门禁",
+        "priority": "recommended",
+        "activation": "matching",
+        "owner": "platform-guild",
+        "tags": [
+          "依赖",
+          "升级",
+          "变更日志"
+        ],
+        "match": {
+          "workspaces": [
+            "**"
+          ]
+        },
+        "checks": [
+          "已阅读目标版本的 Breaking Changes 与迁移说明",
+          "已确认锁文件、运行时版本与兼容范围",
+          "已跑最小回归，并保留可行的回退路径"
+        ],
+        "version": "1.0.0",
+        "updated": "2026-12-20",
+        "body": "# 依赖升级先读变更日志\n\n## 为什么\n\n依赖升级的风险常常不在安装本身，而在没有读到的行为变化里。先看上游怎么写，再决定怎么升。\n\n## 怎么做\n\n1. **读变更日志。** 找到目标版本的 Breaking Changes、废弃项与迁移指南，记下影响当前代码的条目。\n2. **控制升级范围。** 一次只处理一个主版本或一组相互兼容的依赖；不要顺手升级无关包。\n3. **锁文件与兼容修复一起提交。** 锁文件、代码适配和验证结果放在同一个 PR 中，方便评审与回滚。\n4. **先小范围验证。** 跑最小回归与关键路径检查；失败时回退版本或拆成更小的升级。\n\n## 反例\n\n- 看到有新版本就直接改版本号，不看迁移说明。\n- 只更新锁文件，不检查运行时与类型兼容。\n\n> 变更日志不是仪式，是升级前最便宜的一次排雷。",
+        "sourcePath": "standards/dependency-upgrade-read-changelog.md",
+        "fingerprint": "fa57a342c3757c0bbe555bf268ef2a1d7dc6d72fb4060bdb8f84924bb263c864",
+        "contentHash": "945d1ec08b39a83de9947a6782a7404cb843e0a9b29c91d8b4de7827ad341107"
+      }
+    ],
+    "settings": {
+      "repository": {
+        "owner": "kanghelyu",
+        "repo": "dsh-onboard-sync-standards",
+        "ref": "main"
+      },
+      "refreshIntervalSeconds": 300,
+      "paused": false,
+      "injection": {
+        "enabled": true,
+        "maxChars": 1600,
+        "contextualMaxChars": 800
+      },
+      "overrides": {}
+    },
+    "counts": {
+      "total": 11,
+      "enabled": 11,
+      "always": 4,
+      "matching": 4,
+      "manual": 3
+    },
+    "source": "sync"
+  }
+}

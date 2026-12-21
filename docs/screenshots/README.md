@@ -1,8 +1,57 @@
-# 界面截图（v7.0.0）
+# 界面截图（v8.0.0）
+
+`v8/` 下 18 张截图来自**真实 DSH Web GUI**（`onboard-verify` profile，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，HEAD `bb852c20ad3eea5465ac1db7680272f5a6f4f95e`；同时装载真实 `deepseek-flow 0.11.0`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自最终冻结构建 `lib/client.rev = 493828c46959`（`lib/client.js` 1,083,198 字节，sha256 `a6d36f2687164f336e4e7bf09c2573994c3f53c5e309ae5f4a39fb85337318d0`；`lib/index.js` 323,674 字节，sha256 `8956efab8fdff69bbe37d6a4029a0222f220417342bfe0b35c1765cbccc5ccb5`），验证实例 PID 44512；采集时间 2026-12-21 09:40–09:43（Asia/Shanghai；首轮复审整改与追加 P2 残留修复后的最终重拍）。暗色为宿主默认，浅色通过 `page.emulateMedia({ colorScheme: "light" })` 让宿主与插件同时切换。`v7/` 及更早目录保留为存档。
+
+## v8.0.0 · 体检与时光机 Doctor & Time Machine
+
+`e2e-doctor.mjs` 在真实插件上跑通：真实 GitHub 只读体检（5 个检查组 22 项）、首次基线 / 手动快照 / 跨仓导入拒绝 / 同仓导入 / 差异对比 / 恢复前自动存档 / 恢复后体检退化 / 恢复基线 / 真实同步恢复全绿 / 逐条清理；结束时只留本机基线，测试可重复执行。截图里出现的 `onboard-sync-snapshot-*.json` 由真实「导出」按钮下载，JSON 证据已脱敏归档到 `docs/iterations/evidence/v8/`。
+
+证据生成命令：
+
+```powershell
+$env:ONBOARD_E2E_URL = "http://127.0.0.1:56873/?token=..."   # 从 .tmp/server-v8f.log 取实际地址
+$env:PLAYWRIGHT_PATH = "D:/agent working/dsh-deepseek-flow/node_modules/playwright"
+$env:ONBOARD_E2E_SHOTS = ".tmp/v8-e2e-fix2"
+node scripts/e2e-doctor.mjs      # 8 组 56 项：体检 / 键盘 Tabs / 快照 / 导入 / 同视图恢复后自动重检 / 回退 / 修复 / 清理 / 双主题 / 390
+```
+
+### 桌面 · 暗色 1440 × 1000（体检与时光机关键状态）
+
+| 体检 · 顶部（结论环、计数、操作） | 体检 · 分组卡片（22 项检查） | 体检 · 底部（历史 / 存储 / 边界） |
+| --- | --- | --- |
+| ![体检顶部](v8/01-doctor-top-1440.png) | ![体检分组](v8/02-doctor-sections-1440.png) | ![体检底部](v8/03-doctor-bottom-1440.png) |
+| **时光机 · 首次基线（1/24）** | **新建快照 · 真模态（Portal `alertdialog`）** | **手动快照创建后（2/24）** |
+| ![初始时间线](v8/04-time-initial-1440.png) | ![新建快照模态](v8/05-create-dialog-1440.png) | ![创建后时间线](v8/06-time-created-1440.png) |
+| **对比导入快照 · 字段 + 正文 diff（1 项更新）** | **恢复确认 · 自动存档承诺 + 恢复历史设置选项** | **恢复导入快照后 · 自动 `before-restore` 存档** |
+| ![时间线差异](v8/07-time-diff-1440.png) | ![恢复确认模态](v8/08-restore-dialog-1440.png) | ![恢复导入快照后](v8/09-time-restored-import-1440.png) |
+| **恢复后体检 · 诚实警告（待重新校验）** | **恢复基线 · 对比导入快照呈「回退」** | **重新同步后体检 · 恢复全绿** |
+| ![恢复后体检退化](v8/10-doctor-regression-1440.png) | ![恢复基线后](v8/11-time-restored-baseline-1440.png) | ![同步后体检恢复](v8/12-doctor-recovered-1440.png) |
+| **清理后时光机 · 只剩本机基线** | | |
+| ![清理后时间线](v8/13-time-clean-1440.png) | | |
+
+### 桌面 · 浅色 1440 × 1000
+
+| 浅色 · 体检 | 浅色 · 时光机 |
+| --- | --- |
+| ![浅色体检](v8/14-doctor-light-1440.png) | ![浅色时光机](v8/15-time-light-1440.png) |
+
+### 手机 · 390 × 844（暗色）
+
+| 390px · 体检顶部 | 390px · 时光机时间线 | 390px · 时光机对比 |
+| --- | --- | --- |
+| ![390 体检](v8/16-doctor-390.png) | ![390 时光机](v8/17-time-390.png) | ![390 对比](v8/18-time-390-compare.png) |
+
+### 自动断言覆盖的矩阵（v8）
+
+- `e2e-doctor.mjs`：1440 暗色主流程、1440 浅色体检 / 时光机、390 暗色体检 / 时光机 / 对比；390 对 `.ob-root` 及 `document.body` 做横向溢出与越界元素检查（装饰性 `.ob-doc-hero__bg` 被容器裁切，按设计排除）；全程 0 console error / page error。
+- `e2e.mjs`：十视图 × 六视口（1440×1000、1180×860、1080×860、900×800、768×900、390×844）的布局 / 导航 / 无溢出检查覆盖到新的体检与时光机视图；`93/93`。
+- 证据日志：[`docs/iterations/evidence/v8/e2e-doctor.log`](../iterations/evidence/v8/e2e-doctor.log)（56/56）；截图原目录 `.tmp/v8-e2e-fix2/`。
+
+---
+
+## v7.0.0 存档 · 审阅室 Review Room
 
 `v7/` 下 14 张截图来自**真实 DSH Web GUI**（`onboard-verify` profile，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准；同时装载真实 `deepseek-flow 0.11.0`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自最终冻结构建 `lib/client.rev = 7f2a0e71c7fe`（`lib/client.js` 924,600 字节，sha256 `35830520aa733c2d0e41abf9e6c95c2f5db5aa8182d8b4c7f26479d7ba89c147`；`lib/index.js` 239,039 字节，sha256 `4d4591fff0e5fca7473ba0eb842d2d07a21dedf51c94c39a466df8e2d3ce26a1`），验证实例 PID 42796；采集时 DSH 宿主为浅色主题（`data-theme="light"`）。真实 GitHub 写操作只在独立验证 profile 上执行；桌面 profile 未参与真实合并 / 关闭。`v6/`、`v5/`、`v4/` 保留上一版截图作为对照。
-
-## v7.0.0 · 审阅室 Review Room
 
 真实 PR 夹具（最终轮）：PR #7（可合并，修改 `review-before-merge` 正文）、PR #8（README 越界，四道门禁阻断）。最终一轮由 `e2e-review.mjs` 经真实审阅室 UI 合并 #7、关闭 #8；最终队列 8 个 PR：**5 merged / 3 closed / 0 open**，远程仅剩 `main`（`bb852c20ad3eea5465ac1db7680272f5a6f4f95e`），`onboard/*` 受管分支全部清理。更早的 #3/#5 合并与 #4/#6 关闭是同一套真实路径的前序验证。
 
