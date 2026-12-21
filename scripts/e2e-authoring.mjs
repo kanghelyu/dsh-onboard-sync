@@ -17,10 +17,11 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { ensureOnboardApp } from "./lib/e2e-open.mjs";
 
 const require = createRequire(import.meta.url);
 const url = process.argv[2] || process.env.ONBOARD_E2E_URL;
-const sessionTitle = process.env.ONBOARD_E2E_SESSION || "可视化项目规范共享与自动同步插件";
+const sessionTitle = process.env.ONBOARD_E2E_SESSION || "同频 Onboard Sync 插件验收测试";
 const shots = process.env.ONBOARD_E2E_SHOTS || "";
 const failures = [];
 let checks = 0;
@@ -65,19 +66,7 @@ page.on("console", (message) => { if (message.type() === "error") consoleErrors.
 page.on("pageerror", (error) => consoleErrors.push(`PAGEERROR ${error.message}`));
 
 async function openOnboardTabOn(target) {
-  if (await target.locator(".ob-root").isVisible().catch(() => false)) return;
-  let session = target.getByText(sessionTitle, { exact: true }).first();
-  if (!(await session.count())) {
-    // A fresh DSH process collapses older conversations behind this control.
-    const expand = target.getByText(/展开其余\s*\d+\s*个会话/).first();
-    if (await expand.count()) { await expand.click(); await target.waitForTimeout(900); }
-    session = target.getByText(sessionTitle, { exact: true }).first();
-  }
-  if (await session.count()) { await session.click(); await target.waitForTimeout(2200); }
-  const tab = target.getByText("同频 Onboard", { exact: true }).first();
-  if (await tab.count()) await tab.click();
-  await target.waitForSelector(".ob-root", { timeout: 25000 });
-  await target.waitForTimeout(1600);
+  await ensureOnboardApp(target, sessionTitle, { waitMs: 1600 });
 }
 async function openAppOn(target) {
   await target.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });

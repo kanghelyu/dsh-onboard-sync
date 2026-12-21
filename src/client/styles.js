@@ -9,8 +9,9 @@ import { bridge } from "./styles-bridge.js";
 import { flow } from "./styles-flow.js";
 import { review } from "./styles-review.js";
 import { doctor } from "./styles-doctor.js";
+import { insightsStyles } from "./styles-insights.js";
 import { settings } from "./styles-settings.js";
 import { overlays } from "./styles-overlays.js";
 
-export const styles = [core, overview, standards, authoring, bridge, flow, review, doctor, settings, overlays].join("\n");
+export const styles = [core, overview, standards, authoring, bridge, flow, review, doctor, insightsStyles, settings, overlays].join("\n");
 export const STYLES = styles;

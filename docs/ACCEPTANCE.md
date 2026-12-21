@@ -6,24 +6,26 @@
 
 ---
 
-## 1. 四道自动化闸门
+## 1. 自动化闸门
 
 | 闸门 | 命令 | 证明什么 |
 | --- | --- | --- |
 | 核心与集成契约 | `node --test test/*.test.mjs` | 解析 / 校验 / 预算 / 提示词渲染 / 同步状态机 / GitHub 协议 / 本地覆盖 / 工具返回结构 |
-| 客户端真实渲染 | `node scripts/client-smoke.mjs` | 构建产物能在 DSH 的 React 运行时里加载、注册 slot、渲染出 10 个视图、CSS 类全覆盖；v4 响应式/无障碍、v5 创作工坊/预算/模态/竞态、v6 流程桥的源码契约；v7 只增加 class 覆盖（共 988 字面类 + 13 动态前缀），未新增审阅室源码契约；v8 同样只增 class 覆盖（1109 字面类 + 15 动态前缀） |
+| 客户端真实渲染 | `node scripts/client-smoke.mjs` | 构建产物能在 DSH 的 React 运行时里加载、注册 slot、渲染出 11 个视图、CSS 类全覆盖；v4 响应式/无障碍、v5 创作工坊/预算/模态/竞态、v6 流程桥的源码契约；v7 只增加 class 覆盖（988 字面类 + 13 动态前缀），未新增审阅室源码契约；v8 同样只增 class 覆盖（1109 字面类 + 15 动态前缀）；v9 增到 1227 字面类 + 15 动态前缀，未新增 v9 源码契约（洞察逻辑走纯函数 / Host 测试） |
 | 构建 | `node scripts/build.mjs` | Host / Client 可构建，seed 与标准仓库 schema 有效 |
-| 真实宿主端到端 | `node scripts/e2e.mjs` | 在运行中的 DSH Web GUI 里驱动插件：十视图布局、键盘焦点、inert、命令面板、剪贴板失败降级、紧凑导航（93 项） |
+| 真实宿主端到端 | `node scripts/e2e.mjs` | 在运行中的 DSH Web GUI 里驱动插件：十一视图布局、键盘焦点、inert、命令面板、剪贴板失败降级、紧凑导航（99 项） |
 | 创作工坊浏览器验收 | `node scripts/e2e-authoring.mjs` | 在真实 DSH Web GUI 里走模板 → 非法校验 → 合法填写（含真实常驻预算模拟）→ 保存 → 重载持久化 → 双窗口乐观锁冲突 → 预览 → 390px → PR/删除真模态键盘语义 → 活跃 Toast 不遮挡 → 自清理（34 项） |
 | 流程桥浏览器验收 | `node scripts/e2e-bridge.mjs` | 在同时装载真实 `deepseek-flow` 的 DSH Web GUI 里，把标准编译成流程 → 校验结构与预算 → 导出 JSON → 导入当前会话并激活 → 在 Flow Studio 确认画布 → 从真实 DSF 会话存储读回流程并用 `flow_evaluate` 同一求值器验证条件门 true/false → 再次导入更新 revision → 拦截 `dflow/allFlows` 模拟 DSF 不可用（导入禁用、导出仍可用、恢复）→ 线性模式 / 超限 / 空选择与 390px 步骤视图（64 项 / 9 组） |
 | 审阅室浏览器验收 | `node scripts/e2e-review.mjs` | 在真实 DSH Web GUI 里读取 **2 个预先创建的真实 PR**：初始队列与计数 → 越界阻断 PR（README 改动、四道门禁阻断、合并禁用、关闭可用）→ 可合并 PR（4/4 通过、字段 / 正文行级 diff 与 hunk 行号）→ 合并确认模态（Portal、inert、初始焦点取消、Escape、焦点归还）→ 真实 squash 合并、清理分支、乐观归档与同步刷新 → 关闭确认模态（保留 / 确认、焦点归还）→ 真实关闭、清理分支 → 归档 / 1180 / 900 / 768 / 390 布局与 0 console error（50 项） |
 | 体检与时光机浏览器验收 | `node scripts/e2e-doctor.mjs` | 在真实 DSH Web GUI 里：自动只读体检（5 组 22 项）→ 创建快照 / 刷新后仍在 → 导出 / 真实文件导入 → 恢复导入快照（before-restore）→ 同视图仅点体检 tab 自动重检并退步 → 恢复基线并真实重新同步 → 医生恢复全绿 → 清理 / 浅色 / 390 / 0 console error（56 项） |
+| 团队洞察浏览器验收 | `node scripts/e2e-insights.mjs` | 在真实 DSH Web GUI 里：真正重置本机洞察（模态 / 焦点 / 本地不变量）→ 空态 → 在真实验收会话中触发 5 次真实 `onboard_*` 工具调用 → 逐项对账注入 / 读取 / 检索与覆盖状态 → 隐私检查 → 导出与剪贴板 → 覆盖抽屉 / 焦点 → 体检跳转 → 双主题 + 390 → 终态一致性（112 项 / 10 组：3 + 28 + 14 + 43 + 3 + 9 + 3 + 2 + 3 + 4） |
+| 团队洞察并发探针（R09/R10） | `node scripts/e2e-insights-race.mjs` | 要求本机台账已有播种数据：在真实浏览器里拦截下一次刷新并挂起其旧响应（11,795 B）→ 打开重置模态并确认（302 ms）→ 释放旧响应（挂起 863 ms，重置后 528 ms）→ 断言界面仍为重置后的空态（0% / 0-11 / 尚未用到），之后 1.4s 与磁盘台账仍为空（12 项 / 0 console error）。探针结束会留下空台账，须复跑 `e2e-insights` 恢复播种终态 |
 
-`node scripts/verify-standards.mjs` 另外验证内置 seed 与团队仓库是否符合 schema（不通过则拒绝写入）。`e2e-review.mjs` 是唯一会真实写 GitHub 的自动脚本（合并 / 关闭预先用 `gh pr create` 创建的两个一次性受管 PR），**不能对日常仓库运行**；需要 `ONBOARD_E2E_REVIEW_PRS` 指向含 `mergeable: { number, title, titlePart?, bodySnippet? }`、`blocked: { number, title, titlePart? }` 与 `baseline: { total, open: 2, merged, closed }` 的夹具，并显式设置 `ONBOARD_E2E_REVIEW_WRITE=1`，否则脚本拒绝执行（防误触发）。
+`node scripts/verify-standards.mjs` 另外验证内置 seed 与团队仓库是否符合 schema（不通过则拒绝写入）。`e2e-review.mjs` 是唯一会真实写 GitHub 的自动脚本（合并 / 关闭预先用 `gh pr create` 创建的两个一次性受管 PR），**不能对日常仓库运行**；需要 `ONBOARD_E2E_REVIEW_PRS` 指向含 `mergeable: { number, title, titlePart?, bodySnippet? }`、`blocked: { number, title, titlePart? }` 与 `baseline: { total, open: 2, merged, closed }` 的夹具，并显式设置 `ONBOARD_E2E_REVIEW_WRITE=1`，否则脚本拒绝执行（防误触发）。`e2e-insights.mjs` 会重置本机洞察台账、在真实验收会话里发送一条会调用 `onboard_*` 工具的测试消息，并在结束时保留播种后的观测数据与 reset / seed 活动；它只应用在独立验证 profile。`e2e-insights-race.mjs` 同样只用于独立验证 profile：它以已播种台账为前置，结束时清空台账，因此归档顺序是先 `e2e-insights` 播种 → `e2e-insights-race` 做 R09 并发验证 → 再 `e2e-insights` 复跑恢复播种终态。
 
 ### 真实宿主端到端怎么跑
 
-`scripts/e2e.mjs` **只读**，不会改你的团队设置或规范，只做浏览、焦点移动和一次被强制拒绝的剪贴板写入。`scripts/e2e-authoring.mjs` 只创建 **一篇一次性本地草稿**（第二个浏览器页面用于制造真实保存冲突，不创建额外草稿），并在结束时经真实确认界面删除；它不提交 PR、不访问 GitHub、不碰已有草稿/标准/设置。`scripts/e2e-bridge.mjs` 只在当前测试会话里写入 / 激活 **一次性测试流程**（id 为确定性 `onboard-…`，再次运行会原地更新同一个流程，不产生重复流程；脚本不删除它），不写团队仓库、不改标准 / 草稿 / 设置；它要求验证 profile 同时装载真实 `deepseek-flow`。`scripts/e2e-doctor.mjs` 会在验证 profile 的 `history.json` 中临时创建 / 导入 / 恢复快照，结束时删除所有本次产生的条目（保留采纳的基线）；它只对 GitHub 做**只读**探测，不改团队仓库、草稿或设置（恢复默认不恢复历史设置）。`scripts/e2e-review.mjs` 会在显式授权后**真实合并一个、关闭一个**预先创建的一次性受管 PR 并清理其分支——它需要专用夹具与 `ONBOARD_E2E_REVIEW_WRITE=1`，默认拒绝运行，不用于日常回归。它们都请使用独立验证 profile，不要拿日常 profile 当试验场。真实 PR 流程（创建 / 提交 / 合并 / 关闭）的证据单独留痕。
+`scripts/e2e.mjs` **只读**，不会改你的团队设置或规范，只做浏览、焦点移动和一次被强制拒绝的剪贴板写入。`scripts/e2e-authoring.mjs` 只创建 **一篇一次性本地草稿**（第二个浏览器页面用于制造真实保存冲突，不创建额外草稿），并在结束时经真实确认界面删除；它不提交 PR、不访问 GitHub、不碰已有草稿/标准/设置。`scripts/e2e-bridge.mjs` 只在当前测试会话里写入 / 激活 **一次性测试流程**（id 为确定性 `onboard-…`，再次运行会原地更新同一个流程，不产生重复流程；脚本不删除它），不写团队仓库、不改标准 / 草稿 / 设置；它要求验证 profile 同时装载真实 `deepseek-flow`。`scripts/e2e-doctor.mjs` 会在验证 profile 的 `history.json` 中临时创建 / 导入 / 恢复快照，结束时删除所有本次产生的条目（保留采纳的基线）；它只对 GitHub 做**只读**探测，不改团队仓库、草稿或设置（恢复默认不恢复历史设置）。`scripts/e2e-review.mjs` 会在显式授权后**真实合并一个、关闭一个**预先创建的一次性受管 PR 并清理其分支——它需要专用夹具与 `ONBOARD_E2E_REVIEW_WRITE=1`，默认拒绝运行，不用于日常回归。`scripts/e2e-insights-race.mjs` 只对验证 profile 的本机洞察台账做并发重置探针（需要已有播种数据；会清空台账，归档时后接一次 `e2e-insights` 重新播种）。它们都请使用独立验证 profile，不要拿日常 profile 当试验场。真实 PR 流程（创建 / 提交 / 合并 / 关闭）的证据单独留痕。
 
 ```powershell
 # 1. 构建并存档证据目录
@@ -37,12 +39,15 @@ node scripts/build.mjs
 # 3. 复制终端打印的 URL（带 token），然后：
 $env:ONBOARD_E2E_URL = "http://127.0.0.1:56873/?token=..."
 $env:ONBOARD_E2E_SHOTS = ".tmp/e2e-shots"
-$env:ONBOARD_E2E_SESSION = "可视化项目规范共享与自动同步插件"
+$env:ONBOARD_E2E_SESSION = "同频 Onboard Sync 插件验收测试"  # 可选；脚本默认用此标题，并通过会话搜索打开
 $env:PLAYWRIGHT_PATH = "D:/agent working/dsh-deepseek-flow/node_modules/playwright"  # 或 npm i -D playwright
 node scripts/e2e.mjs
 node scripts/e2e-authoring.mjs
 node scripts/e2e-bridge.mjs
 node scripts/e2e-doctor.mjs
+node scripts/e2e-insights.mjs   # 仅独立验证 profile：会重置并播种本机洞察，见下
+node scripts/e2e-insights-race.mjs  # R09 并发探针：需要已有播种台账；结束会清空台账
+node scripts/e2e-insights.mjs   # R09 之后复跑，恢复播种终态
 # 仅在一次性审阅夹具仓库上、且明确要真实合并/关闭时：
 # $env:ONBOARD_E2E_REVIEW_WRITE = "1"
 # $env:ONBOARD_E2E_REVIEW_PRS = ".tmp/v7-prs.json"
@@ -51,7 +56,7 @@ node scripts/e2e-doctor.mjs
 
 脚本会依次覆盖：
 
-1. **10 个视图 × 6 个视口**（1440×900、1180×860、1080×860、900×800、768×900、390×844）：
+1. **11 个视图 × 6 个视口**（1440×900、1180×860、1080×860、900×800、768×900、390×844）：
    - 页面与主滚动区无横向溢出；
    - 顶栏按钮 / 星标 / 状态徽标无裁切；
    - 任何可见元素不越过根容器右边界（装饰性轨道、遮罩和 Toast 除外）；
@@ -117,6 +122,21 @@ node scripts/e2e-doctor.mjs
 
 > **未由该 E2E 覆盖、由单测 / Host 测试覆盖的体检与时光机行为**：坏 JSON / 错 schema / 超 3 MiB（按 UTF-8 字节计，含中文多字节文件）/ 重复 id / 受保护快照满仓清理等边界由 `test/time-machine.test.mjs`（16 项）与 `test/history-host.test.mjs`（6 项）覆盖；体检不写任何 GitHub / 文件、probe 失败降级由 `test/doctor.test.mjs`（14 项）与 `test/github-probe.test.mjs`（6 项）覆盖；E2E 中的跨仓拦截是真实 UI 路径，其余非法导入不逐一走浏览器；恢复时「同时恢复设置」的可选分支与恢复前等待在飞同步结束由 `applyHistoryRestore` 实现并纳入代码审阅，**未单独写自动化测试**（E2E 使用默认不恢复设置）；真实卸载 / 重装后历史保留未作为 E2E 项（重启后读回由第 3 组真实刷新 + Host 重启测试覆盖）。`e2e-doctor.mjs` 会临时改动验证 profile 的 `history.json` 与工作副本，结束时清理并恢复基线；它只读探测私有仓库，不改标准仓库、草稿或设置。
 
+`e2e-insights.mjs` 的 **112 项检查（按脚本实际输出分 10 组：3 + 28 + 14 + 43 + 3 + 9 + 3 + 2 + 3 + 4）**；R09/R10 另由 `e2e-insights-race.mjs` 的 12 项并发探针覆盖：
+
+1. **打开与隐私前置**：导航暴露包括「团队洞察」在内的 11 个视图并在真实 DSH shell 打开；观测前隐私承诺已可见；
+2. **重置模态与本地不变量**：`role=alertdialog` + `aria-modal`、初始焦点在安全取消、Tab 陷阱、Escape / 取消不重置且焦点归还；确认真实重置后出现「仅清空本机观测计数」Toast、`state.json` 新增活动标记且**不触发 GitHub 同步往返**；`insights.json` 计数清零、`history.json` 字节不变、设置 / 同步缓存 / 草稿不变；空态 11 条全部「尚未用到」、0% 环、无最近观测；
+3. **真实验收会话播种**：向固定验收会话发送一条测试消息，触发真实系统提示词组装与 5 次 `onboard_*` 真实工具调用（1 次 list、2 次 get、2 次 search）→ 实测 `promptRenders=6`、`promptChars=6252`、`avgPromptChars=1042`、`toolCalls=5`、`searchMisses=0`、`omitted=0`、`truncatedRenders=0`；覆盖 **active 8 / read 1 / silent 2**（`verify-before-delivery` 主状态 active 同时累计读取；`ui-craft-bar`、`versioned-iterations` 在预算外且未触达）；所有观测继承真实会话工作区 `D:/agent working`；不修改设置 / 草稿 / 同步内容，`history.json` 字节不变；
+4. **重载后逐项对账（43 项）**：手动刷新只重取 insights；四张统计卡、6 态图例、覆盖摘要与逐行状态 / 计数、趋势图 14 个日桶与逐日无障碍、质量信号、建议、工作区热度（播种的 1 个工作区不截断；24 工作区全量由独立大型夹具另测）、最近时间线全部（11 条全部渲染）与 `analyzeInsights` 一致（含 R01 / R02 / R04 / R05 / R07 / R08 整改）；`仅读取` 行显示 on-demand 层，不再出现旧的误导标签；无「未归属工作区」；隐私页脚可见；
+5. **隐私**：`insights.json`、页面与导出均无 prompt / 模型回复 / 检索词 / token；ledger 不含 `query`、`prompt`、`transcript` 字段；
+6. **导出与剪贴板**：下载事件与文件名 `onboard-insights-<owner>-<repo>-<UTC日期>.md`；报告含 Team Insights 标题、真实覆盖摘要、仅读取标准 id 与真实工作区路径；不含 prompt / query / token；复制成功 Toast；剪贴板与下载报告一致（忽略生成时间戳）；
+7. **标准抽屉**：点「仅读取」行打开该规范详情抽屉；Escape 关闭并把焦点还给该行触发按钮；
+8. **通往体检**：建议链接跳到体检与时光机；返回后洞察仍显示真实台账；
+9. **截图 / 移动端**：390px 无横向溢出；保存暗色 1440 × 5、浅色 1440 × 1、暗色 390 × 3（另有重置模态与空态共 11 张）；
+10. **终态不变量**：整轮操作后设置 / 草稿 / 同步内容不变、`history.json` 字节不变；浏览器导航 / 刷新 / 截图不改变观测总数；0 console error / pageerror；终态 `recent 11`。
+
+> **未由该 E2E 覆盖、由单测 / Host 测试、并发探针、独立大型夹具或代码审阅覆盖的团队洞察行为**：`test/insights.test.mjs`（18 项）覆盖空 / 损坏 / 旧 schema 台账清洗、各上限（40 事件 / 24 工作区 / 14 天 / 12 标准-工作区）、六态优先级与合并计数（已停用 > 已注入 > 仅读取 > 预算外 > 仅检索 > 尚未用到）、预算省略与截断、重复 get 只取首个 id、search 多 / 空 id、检索未命中、`ruleTokens` 与质量信号分类、十四天 UTC 补零、工作区标签归一化、Markdown 安全转义（HTML / 危险链接 / 代码跨度 / 表格）与导出；`test/insights-host.test.mjs`（8 项）覆盖真实 Host 接线、**仅真实 system prompt 组装才计数**（预览 / 模拟不计数）、文件原子写 / 损坏备份 / 重启读回、reset 落盘且不清标准 / 历史、reset 两阶段写失败回滚（内存 / 磁盘 / 活动一致）、**R10 并发 reset 与防抖 flush 的串行化（成功不复活旧账本、失败保留并发观测并对账）**、`insightsExport` 无 token。`e2e-insights-race.mjs`（12 项）在真实浏览器里覆盖 R09/R10 的静默重载 / 重置竞态（旧响应晚到不得覆盖空态）。**独立大型夹具**（归档于 `docs/iterations/evidence/v9/large/` 的 `large-setup.mjs` / `large-check.mjs` 与 `e2e-insights-large.log`，**15/15**）覆盖 40 条 recent 全量 DOM、24 个工作区、历史注入但当前停用的累计口径、disabled 态与 390 布局；它们不计入 `e2e-insights.mjs` 的 112 项，且需停验证服务、备份 profile 后运行。E2E 的播种依赖真实模型恰好调用指定工具（一次运行实测 5 次）；未在浏览器中穷举所有上限 / 损坏文件 / 多工作区，也未真实测试浏览器关闭后的自动刷新 tick（自动刷新 loop 由源码审阅与 Host 常数 300s 说明）；**没有做像素级截图回归**，视觉结论以 `v9-reviewer` 的独立走查为准。脚本不修改团队仓库或标准仓库；但会在验证 profile 留下播种后的本机观测台账（`recent` 11 条、含 `D:/agent working` 路径）与 reset / seed 活动，下一次运行先重置。
+
 > 端到端脚本在本机通过 `PLAYWRIGHT_PATH` 复用另一个检出的 Playwright；仓库本身不把浏览器二进制塞进依赖。
 
 ---
@@ -140,6 +160,7 @@ reviewer 的权限与边界：
 - [v6.0.0 复审](iterations/reviews/v6.0.0.md)（流程桥与 v6 回归；结论与逐项处置见复审记录）
 - [v7.0.0 复审](iterations/reviews/v7.0.0.md)（审阅室与 v7 回归；结论与逐项处置见复审记录）
 - [v8.0.0 复审](iterations/reviews/v8.0.0.md)（体检与时光机 + v8 回归；结论与逐项处置见复审记录）
+- [v9.0.0 复审](iterations/reviews/v9.0.0.md)（团队洞察 + v9 回归；结论与逐项处置见复审记录）
 
 ---
 
@@ -155,6 +176,7 @@ reviewer 的权限与边界：
 | v6.0.0 | 96 通过 | 通过（842 字面类 + 12 动态前缀 + v6 源码契约） | 81 项八视图 + 34 项创作工坊 + 64 项流程桥（含真实 DSF 导入 / 激活 / 会话存储读回 + 同一求值器验证条件门 + 拦截 RPC 模拟 DSF 不可用）+ 5 项定向修复探针 | 有（v6-reviewer 独立复审：首轮 0 P0 / 0 P1、1 P2 视觉 + 1 组文档不实 + 4 P3，全部关闭；终审 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3**（复验中另发现 4 处 P3 文档口径，已于打 tag 前修正并复核）；详见 [v6 复审记录](iterations/reviews/v6.0.0.md)） |
 | v7.0.0 | 129 通过 | 通过（988 字面类 + 13 动态前缀；未新增 v7 审阅源码契约） | 81 项九视图 + 34 项创作工坊 + 64 项流程桥 + 50 项审阅室（真实 GitHub 合并 PR #7 / 关闭 PR #8；此前还验证过 PR #3–#6） | 有（v7-reviewer 独立复审：首轮 **PASS WITH FIXES** — 0 P0 / 1 P1 / 4 P2 / 4 P3；最终复核运行态 0 P0 / 0 P1，P1-1 与 P2-1…P2-4 已关闭（P2-4 为文档口径修正）；最终结论见 [v7 复审记录](iterations/reviews/v7.0.0.md)） |
 | v8.0.0 | 171 通过 | 通过（1109 字面类 + 15 动态前缀；未新增 v8 源码契约） | 93 项十视图 + 34 项创作工坊 + 64 项流程桥 + 56 项体检与时光机（真实只读探测 + 真实快照创建 / 刷新持久化 / 导出 / 导入 / 恢复 / 同视图恢复后自动重检退步 / 恢复基线并重校验 / 清理）；v7 的 50 项审阅室证据沿用其冻结轮（v8 未重跑真实写路径） | 有（v8-reviewer 独立复审：首轮 PASS WITH FIXES — 0 P0 / 1 P1 / 2 P2 / 4 P3；复审追加 1 项 P2 残留（自动复检失败时错误态卡死）；全部整改后最终复核 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3 未关闭** — 正常探针 27/27、HTTP 500 故障注入 16/16，最终构建 / 证据 / 截图哈希独立核对通过；详见 [v8 复审记录](iterations/reviews/v8.0.0.md)） |
+| v9.0.0 | 197 通过 | 通过（1227 字面类 + 15 动态前缀；未新增 v9 源码契约；含最终整改后重建的 Host bundle） | 99 项十一视图 + 34 项创作工坊 + 64 项流程桥 + 56 项体检与时光机 + 112 项团队洞察（10 组：真实重置 / 空态 / 5 次工具调用播种 / 逐项对账 / 隐私 / 导出与剪贴板 / 抽屉 / 体检跳转 / 390 可读性与触控 / 终态；6 renders / 6252 chars / active 8 + read 1 + silent 2）+ 12 项 R09/R10 并发探针（挂起真实旧响应 863 ms 后释放仍为空态）+ 15 项独立大型夹具（40 recent / 24 工作区 / 390 单列；不计入 112） + 8 项 Host 并发与原子性测试；v7 的 50 项审阅室证据沿用其冻结轮（v9 未重跑真实写路径） | 有（v9-reviewer 独立复审：首轮 PASS WITH FIXES — 0 P0 / 1 P1 / 5 P2 / 3 P3；终审新增 R10 P2 / R11 P2 / R12 P3；全部整改后最终复核 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3 未关闭**；独立重跑 197/197、112/112、12/12、smoke 与并发/重置/恶意载荷探针；详见 [v9 复审记录](iterations/reviews/v9.0.0.md)） |
 
 v5 的实测环境：Windows / DSH `0.3.0-rc.2` / 独立 `onboard-verify` profile / 真实私有仓库 `kanghelyu/dsh-onboard-sync-standards`（11 条标准；经创作工坊真实提交并合并 2 个 PR）。最终冻结构建 `lib/client.rev = d7ad2cc9ebf4`（`lib/client.js` 683,015 字节；`lib/index.js` 157,328 字节，sha256 `c6c00a80a6a5eaee28b77ddd3a2627d8d09d4c7c5068a372bae3f2eb523f871a`），验证实例 PID 45144；最终创作工坊 E2E 证据见 `.tmp/v5-final-fix3/authoring-e2e.log`（34/34，含动画静止后 390px PR 对话框帧）。截图存于 [`docs/screenshots/v5/`](screenshots/)（46 张）；v4 截图保留在 `docs/screenshots/v4/`。
 
@@ -164,9 +186,36 @@ v7 的实测环境：同上验证 profile（`dsh-onboard-sync@7.0.0` + `deepseek
 
 v8 的实测环境：同上验证 profile（`dsh-onboard-sync@8.0.0` + `deepseek-flow@0.11.0`），真实私有仓库 `kanghelyu/dsh-onboard-sync-standards`（HEAD `bb852c20ad3eea5465ac1db7680272f5a6f4f95e`，v8 未写入）；冻结构建 `lib/client.rev = 493828c46959`（`lib/client.js` 1,083,198 字节，sha256 `a6d36f2687164f336e4e7bf09c2573994c3f53c5e309ae5f4a39fb85337318d0`；`lib/index.js` 323,674 字节，sha256 `8956efab8fdff69bbe37d6a4029a0222f220417342bfe0b35c1765cbccc5ccb5`），验证实例 PID 44512；单测 171/171，`e2e.mjs` 93/93（10 视图），`e2e-authoring.mjs` 34/34，`e2e-bridge.mjs` 64/64，`e2e-doctor.mjs` 56/56。四套与 v8 相关的 E2E 在同一冻结构建上重跑；证据日志归档于 [`docs/iterations/evidence/v8/`](iterations/evidence/v8/)（含 10 项冻结物与校验值）；体检 / 时光机截图存于 [`docs/screenshots/v8/`](screenshots/v8/)（18 张：暗色 1440 13 张、浅色 1440 2 张、暗色 390 3 张）。
 
+v9 的实测环境：同上验证 profile（`dsh-onboard-sync@9.0.0` + `deepseek-flow@0.11.0`），真实私有仓库 `kanghelyu/dsh-onboard-sync-standards`（HEAD `bb852c20ad3eea5465ac1db7680272f5a6f4f95e`，v9 只读）；冻结构建 `lib/client.rev = f8541a803f10`（`lib/client.js` 1,182,356 字节，sha256 `3cc5bd181f94dae2debeaf94d84ee4113868ab069e0ab18427815a45fea897ee`；`lib/index.js` 374,528 字节，sha256 `3da9b5f60709e7e72ec61f4bf0b00c7fba21ac9dc8bf02e3d5b34354f079bd37`）。R10–R12 终审整改后的最终归档运行：14:36 单测 **197/197** 与 smoke PASS；14:37 重启验证实例 **PID 40216**（`.tmp/server-v9m.log`）；14:38 `e2e-insights.mjs` **112/112**（10 组）；14:39 `e2e-insights-race.mjs` **12/12**（挂起旧响应 863 ms、确认重置 302 ms、重置后 528 ms 释放；清空台账）；14:40 复跑 `e2e-insights.mjs` **112/112** 恢复播种终态（归档 ledger / report / summary 取此轮）；14:41–14:43 `e2e.mjs` **99/99**（11 视图）；14:43–14:44 `e2e-authoring.mjs` **34/34**；连续跑批中 `e2e-bridge.mjs` 63/64、`e2e-doctor.mjs` 56 项中 1 项各出现一次 `ERR_CONNECTION_CLOSED` 瞬时 console error，**14:48–14:49 单独重跑流程桥 64/64、14:50 单独重跑体检 56/56** 均通过且无 `requestfailed`；14:51–14:52 在最终构建上跑独立大型夹具 **15/15**（临时 PID 22556，`.tmp/server-v9-large.log`）；恢复 profile 的 `state.json` / `insights.json` 后启动最终实例 **PID 40296**（`.tmp/server-v9n.log`）。0 console / page error（瞬时失败与单独重跑均如实披露）。证据日志归档于 [`docs/iterations/evidence/v9/`](iterations/evidence/v9/)（14 个证据文件 + README、`large/` 7 个文件：4 张截图、summary 与 2 个脚本）；团队洞察截图存于 [`docs/screenshots/v9/`](screenshots/v9/)（11 张：暗色 1440 5 张、浅色 1440 1 张、暗色 390 3 张、重置模态 1440、空态 1440；采自 12:43–12:44 同一 client 构建，R10 仅改 Host、画面与统计一致）。v7 的真实写路径（`e2e-review.mjs` 50 项）沿用其冻结轮；v9 没有 GitHub 写接口，只改了 E2E 入口 helper。e2e-doctor 的 56 项在 v9 构建上回归通过，并作为 `e2e-doctor.log` 一并归档。
+
 ### 人工视觉走查
 
-自动化只能证明「没溢出、没裁切、焦点没丢」，不能证明「好看」。v4 / v5 / v6 / v7 / v8 另做了逐屏人工走查，记录在 [docs/iterations/v5.0.0.md](iterations/v5.0.0.md)、[docs/iterations/v6.0.0.md](iterations/v6.0.0.md)、[docs/iterations/v7.0.0.md](iterations/v7.0.0.md) 与 [docs/iterations/v8.0.0.md](iterations/v8.0.0.md) 的「视觉走查」一节：1440 下的桌面视图、创作工坊校验 / 预览 / PR 表单 / 开放 / 合并状态、流程桥拓扑 / 步骤 / WORKFLOW.md / 真实 DSF Flow Studio，以及原有模态叠层退化场景。v7 由 `v7-reviewer` 独立检查了 1440 的队列 / 门禁 / diff / 合并确认 / 归档与 390 归档阅读，**未逐屏走查 1180、空态与关闭确认模态**；其余由作者截图（含 390 / 768 / 900 / 1180 归档矩阵）与 E2E 的无溢出 / 焦点 / 可读断言覆盖，不宣称 reviewer 逐屏走过。v8 作者逐屏检查了最终 18 张截图（1440 暗 / 浅、390 体检 / 时光机 / 对比、创建 / 恢复模态、退步 / 恢复 / 清理状态），确认健康度环与证据条、分组折叠、时间线卡片、diff 对比、模态表单、移动端堆叠没有遮挡或破版；v8-reviewer 的独立检查范围以 [v8 复审记录](iterations/reviews/v8.0.0.md) 为准，不把作者走查写成 reviewer 走查。走查范围与残余项（含 390 模态 / Toast 未实测、v7 深色仅令牌验证）逐条写在对应迭代记录的「视觉走查」与边界中。
+自动化只能证明「没溢出、没裁切、焦点没丢」，不能证明「好看」。v4 / v5 / v6 / v7 / v8 另做了逐屏人工走查，记录在 [docs/iterations/v5.0.0.md](iterations/v5.0.0.md)、[docs/iterations/v6.0.0.md](iterations/v6.0.0.md)、[docs/iterations/v7.0.0.md](iterations/v7.0.0.md) 与 [docs/iterations/v8.0.0.md](iterations/v8.0.0.md) 的「视觉走查」一节：1440 下的桌面视图、创作工坊校验 / 预览 / PR 表单 / 开放 / 合并状态、流程桥拓扑 / 步骤 / WORKFLOW.md / 真实 DSF Flow Studio，以及原有模态叠层退化场景。v7 由 `v7-reviewer` 独立检查了 1440 的队列 / 门禁 / diff / 合并确认 / 归档与 390 归档阅读，**未逐屏走查 1180、空态与关闭确认模态**；其余由作者截图（含 390 / 768 / 900 / 1180 归档矩阵）与 E2E 的无溢出 / 焦点 / 可读断言覆盖，不宣称 reviewer 逐屏走过。v8 作者逐屏检查了最终 18 张截图（1440 暗 / 浅、390 体检 / 时光机 / 对比、创建 / 恢复模态、退步 / 恢复 / 清理状态），确认健康度环与证据条、分组折叠、时间线卡片、diff 对比、模态表单、移动端堆叠没有遮挡或破版；v8-reviewer 的独立检查范围以 [v8 复审记录](iterations/reviews/v8.0.0.md) 为准，不把作者走查写成 reviewer 走查。走查范围与残余项（含 390 模态 / Toast 未实测、v7 深色仅令牌验证）逐条写在对应迭代记录的「视觉走查」与边界中。**v9** 的 11 张截图由 `e2e-insights.mjs` 在同一 client 构建上真实采集（暗色 1440 五张、浅色 1440 一张、暗色 390 三张、重置模态与空态各一张），E2E 的 `role=alertdialog` / focus / inert / 溢出 / 字号 / 热区断言覆盖其交互与布局；作者以 E2E 断言与截图集核对状态，不把 DOM 断言冒充审美结论。`v9-reviewer` 逐张查看了 11 张归档图 + 4 张大型夹具图：1440 暗色整体层级 / 排版 / 主题完成度较高，空态和重置模态清晰、无裁切破版；390 无横向溢出但原 7.5–11px 小字与 27–33px 热区问题成立，R06 整改后复测达标。其独立视觉走查的未覆盖范围（浅色播种态完整交互、1180/1080/900/768 人工走查、像素基线等）见 [v9 复审记录](iterations/reviews/v9.0.0.md) 与 v9 迭代记录 §5。
+
+### v9 重点修过的真实宿主问题
+
+| 问题 | 根因 | 处理 |
+| --- | --- | --- |
+| 重置洞察后活动记录只存在内存，重启 / 持久化对账时丢失 | `insightsReset` 只写活动与内存台账，未等待 `persist()`；防抖写也未触发立即落盘 | `await this.persist()` 后再清内存并 `flushInsights()`；E2E 第 2 组断言重置后 `state.json` 立即出现活动标记、磁盘 `insights.json` 归零；单测覆盖 Host reset 落盘 |
+| 重置会顺带触发一次 GitHub 同步往返，导致缓存 / etag 变化 | reset 后调用 `refresh()`，而观测数据本不依赖同步 | reset 后只清零并重新读取 insights，不调用 `refresh`；E2E 断言重置前后设置 / 缓存 / 草稿不变、无同步活动写入、`history.json` 字节一致 |
+| 覆盖口径脚注与真实优先级不一致，读者可能误判六态归类 | UI 脚注写「已注入→仅读取→仅检索→预算外→尚未用到」，漏了已停用且顺序错；实际 `coverageStatus` 优先级是 已停用 > 已注入 > 仅读取 > 预算外 > 仅检索 > 尚未用到 | 改写脚注为真实优先级并逐态注解；新增单测断言六态及优先级；随后重建、重启、全套 E2E 重跑并重拍 11 张截图 |
+| DSH 重启后验证脚本找不到验收会话，E2E 无法自动打开插件 | 重启落在新会话，旧脚本依赖既有页面状态 / 手工切换；旧文档里的会话标题也不是实际固定标题 | 新增 `scripts/lib/e2e-open.mjs` 共享入口：优先识别插件 / 当前会话，否则用侧栏「搜索会话」按固定标题 `同频 Onboard Sync 插件验收测试` 打开验收会话，再点导航；五个 E2E 共用并把默认标题统一 |
+| 真实会话里的工具调用一开始没有归属工作区，所有事件落在「未归属」 | 宿主工具 handlers 的调用上下文未稳定带 cwd；只从 args.cwd 读取不足 | `toolCwd(args, exec)` 合并参数 / exec 会话 cwd / workingDirectory 服务并归一化；真实验收会话的 11 条最近观测全部归属 `D:/agent working`；历史回退标签仅保留给旧台账 |
+| 导出 / 复制对账时剪贴板文本与下载报告不一致（仅换行差异） | 浏览器剪贴板写入 / 读取会把 `\r\n` 规范化为 `\n`（或平台差异），产品导出本身是 LF | 导出与复制共用同一 Markdown 生成器（LF）；E2E 对剪贴板 / 下载文本做换行归一化后再逐字对账；未放宽内容断言 |
+| 重置前后 300 秒自动刷新令测试误报设置 / etag 变动 | 测试窗口跨过自动刷新 tick 时会正常重取远端；原先要求所有设置字段完全不变边界过宽 / 过窄不稳定 | 断言收窄为真实不变量：同步缓存内容仍存在、草稿 / 快照历史 / 标准内容不变；允许 etag / 时间戳随正常自动刷新变化，同时断言 reset 本身无同步往返 |
+| 占据「读取」语义的状态标签不够精确，且旧文案容易读成已注入 | exclusive 状态 `read` 在 UI 上只写「读取」，与 `active` 的注入语义相邻；见 `docs` 质量审查 | 统一改为「仅读取」「仅检索」，并在页脚 / 帮助中解释六态互斥与 reached 口径；E2E 断言 `read` 行的专属标签与脚注；单测锁定分类 |
+| R01：最近观测只渲染 8 条而账本 / 面板计数显示 11 条；旧 E2E 以 `slice(0,8)` 当期望，属于自证循环 | 组件沿用了早期“近 8 条”摘要的截断，E2E 期望照抄了同一截断；文档却宣称全量展示 | 删除截断，渲染全部 `analysis.recent`（≤40）；E2E 逐条对照全量事件、断言旧截断不成立；大型夹具 40 条全渲染 + 滚动可见；07 截图重拍 |
+| R02：重置失败时内存 / 磁盘 / 活动三份状态可能分裂 | 两阶段写（state 与 insights）不原子，失败顺序不同会留下半重置状态，停止时还会把空账本写回 | `insightsReset` 推进写队列，先 `flushInsights` 再按“账本 → state”两阶段写，任一步失败回滚旧账本、内存只在两步都成功后提交；新增 Host 失败注入测试 |
+| R03：Markdown 导出只转义 `|` 与换行，HTML / 危险链接 / 反引号原样输出 | 导出把标题、工作区等当普通文本拼接，未区分表格与代码跨度上下文 | 新增 `escapeMd` / `markdownCode` / `markdownCell`，所有插值按上下文转义（HTML、链接语法、代码跨度、表格管道与换行）；单测加入恶意载荷 |
+| R04：工作区热度只展示前 6 个，文档却称最多 24 个 | 组件沿用了早期摘要的 `slice(0, 6)`，未随账本上限升级 | 渲染全部 ≤24 个工作区并用 `many-grid` 自动换列；大型夹具 24 个工作区实测可见；E2E 断言不截断 |
+| R05：「已注入 N 条规范 · 占标准库 X%」用了 active 而非累计 `injectedStandards` | 文案模板误用了当前活跃数；播种态二者恰好都是 8，掩盖了差异 | 改用 `injectedStandards`；大型夹具（历史注入后停用）实测显示 2/2；E2E 增加口径断言 |
+| R06：390 下关键说明字号仅 7.5–11px、操作热区 27–33px | 移动端媒体查询沿用了过小的说明字号，按钮未设最小触控高度 | 390 容器查询整体提升字号（说明 ≥12px、donut 副标签与上限 11.5px、趋势轴 ≥11px）、主操作 ≥44×44px；E2E 逐项量测 14 个字号与 ≥5 个热区；11 张截图重拍 |
+| R07：趋势图逐日注入 / 工具次数读屏不可见 | 逐日元素只有 `title` 与 `aria-label`，无角色，未进入无障碍树 | 每个日桶加 `role="img"` 与完整 `aria-label`；E2E 读取无障碍树断言每日计数；单测保留 14 桶结构 |
+| R08：`tool_list` 观测文案写成「浏览当前注入预算内的 N 条规范」 | 误把标准索引工具当预算内列表；实际 `onboard_list` 支持过滤且不受注入预算约束 | 改为标签「浏览规范」+ 描述「列出当前可见的 N 条规范索引」；E2E 对齐真实调用与文案 |
+| R09：静默重载与重置 / 手动刷新存在竞态，旧响应可能覆盖重置后的 analysis | 静默 `loadInsights` 不设 busy、`seqRef` 守卫只覆盖部分路径，旧读取可晚到落地 | `loadInsights` 返回 `{ok, seq, analysis, error}`，每次读取递增 `seqRef`，仅最新序号可写状态；手动刷新复用同一守卫，重置提交前先递增使在途读取失效并从 RPC 返回落地；`e2e-insights-race.mjs` 用真实挂起旧响应验证（12/12） |
+| R10（终审）：reset 两阶段写与 2.5s 防抖落盘未共用串行链 | state 已写成功但 reset 尚未提交内存时，新观测 / 防抖写可插入，成功后旧观测在磁盘“复活”；state 写失败时并发观测又可能被回滚覆盖 | `flushInsights` 的 dirty 检查 / 清 dirty / 快照 / 写盘整体迁入 `insightsWriteChain`；`insightsReset` 在同一链内排队，阻塞后到的 flush；成功时一并清掉窗口内新观测，失败时保留新观测并 dirty=true 待对账；新增 2 项 Host 并发测试，终审独立复核关闭 |
+| R11（终审）：文档把大型夹具（40 recent / 24 工作区）计入 112 项 `e2e-insights`，并引用仓库中不存在的独立脚本路径 | 测试说明把归档夹具与常规 E2E 混写，并虚构了 `scripts/` 下的入口 | `CHANGELOG` / `ARCHITECTURE` / `README` / `ACCEPTANCE` / 证据 README 全面拆分：112 项 E2E 只含常规播种；大型夹具 15/15 为 `evidence/v9/large/` 归档脚本与日志；清除虚构入口表述 |
+| R12（终审）：R08 实际文案、evidence README 的 v9 净增数（22 应为 24）等残留不一致 | R08 修复后文档仍引旧文案；Host 测试计数写错 | 统一为标签「浏览规范」+「列出当前可见的 N 条规范索引」（错误示例仅保留在整改行）；证据 README 改为 `18 + 8 = 26`、`197 − 171 = 26`；全仓 grep 对齐 |
 
 ### v8 重点修过的真实宿主问题
 
@@ -264,6 +313,9 @@ v8 的实测环境：同上验证 profile（`dsh-onboard-sync@8.0.0` + `deepseek
 - 体检的探测失败分支（401 / 403 / 404 / 截断 / 限流）、`restoredFrom` 警告、报告 diff 由单测 / Host 测试覆盖；E2E 走的是真实全绿、真实退步、真实恢复全绿路径，没有在浏览器里模拟 GitHub 5xx。
 - 本机快照不是远端备份、不加密、不跨设备同步；卸载插件 / 清理 dataDir 会丢失。导入只校验结构、大小与仓库，不验证内容真实性或与 GitHub 的一致性；导入后恢复只是本机工作副本，`etag` 置空并带 `restoredFrom`，下一次同步（手动、定时或重启后）会重新向远端校验。若在恢复后、同步前退出，下次启动会从恢复的缓存 + `restoredFrom` 标记继续并提示未远端校验；下一次成功同步后标记清除。
 - 快照上限 24 条 / 仓；自动捕捉与恢复前存档在满仓时不挤占受保护快照（跳过并记录）；显式创建 / 导入在满仓时清理最旧一条并返回 `evicted`；用户可删除包括基线在内的任意快照，删空后本轮不会自动重建基线（下一次有内容变化时新增自动快照，重启或手动创建可重新建立基线）。跨仓 / 坏 JSON / 超 3 MiB / 重复 id / 满仓清理的边界由单测与 Host 测试覆盖，不在浏览器 E2E 逐一走；E2E 覆盖跨仓真实上传路径以及完整创建 / 导入 / 恢复 / 退步 / 恢复 / 清理链。
+- v9 团队洞察是**本机、单 profile 的行为观测**，不是团队遥测、不做跨设备同步、不上传 GitHub。它只统计真实系统提示词组装产生的注入（`text.length`、只含本次真正进入 combined prompt 的 always / matching 标准）与 `onboard_list` / `onboard_get` / `onboard_search` 的成功调用；`onboard_sync`、RPC、页面预览 / 注入实验室 / 体检 / 流程桥 / 审阅室、模型对工具结果的后续推理、人工阅读 GitHub 都不计入。`promptRenders` 是提示词组装次数（不是会话数或独立用户数）；`avgPromptChars` 是四舍五入的平均字符数；覆盖六态是「本机最近真实使用」的行为代理，不等于团队培训结论；质量信号为启发式建议；十四天按 UTC 日切；工作区显示去协议 / 归一化标签，ledger 与导出可含真实本机 cwd 路径（不要公开分享台账 / 报告）；事件上限 40、工作区 24、日桶 14、单标准工作区 12，更早数据被截断。重置不可撤销、不触发同步、不影响标准 / 设置 / 缓存 / 草稿 / 快照。导出在浏览器端生成，含标准标题、覆盖、命中计数与工作区，不含 prompt 文本、检索词、模型输出、token 或会话内容。
+- v9 的 `e2e-insights.mjs` **仅用于独立验证 profile**：它会重置本机洞察台账，并向「同频 Onboard Sync 插件验收测试」会话发送一条真实测试消息，依赖模型按提示调用 5 次 `onboard_*` 工具（实测一次通过；模型行为不是确定性的，若未触发工具则脚本失败而不是伪造数据）。脚本结束时不会删除播种后的台账（`recent` 11 条、含 `D:/agent working` 路径）与 reset / seed 两条活动；不会修改标准仓库、团队设置、规范缓存、草稿或快照历史。空 / 损坏台账、上限、六态优先级、预算省略、重复 / 空 id、检索未命中、质量启发式、Markdown 安全转义由 18 项纯函数测试覆盖；真实 Host 接线、预览不计数、重置落盘、原子写 / 损坏备份 / 重启读回、reset 两阶段写失败回滚与 R10 并发 reset / 防抖 flush 串行化由 8 项 Host 测试覆盖。未在浏览器 E2E 中穷举：24 工作区 / 14 天 / 40 事件与 24 条快照的上限、坏文件、真实跨午夜 / 跨天翻转、浏览器关闭后的自动刷新 tick、多个工作区的真实切换；这些边界由单测、Host 测试和独立大型夹具（15 项）分别覆盖一部分，未覆盖部分仍是边界。`e2e-insights-race.mjs` 单独覆盖静默重载 / 重置并发（12 项）：它在已有播种台账上挂起一次真实刷新响应，确认真实重置后释放旧响应，断言页面与磁盘保持空态；结束时台账为空，归档须再运行一次 `e2e-insights.mjs` 播种。390 是桌面浏览器模拟视口；不做像素级截图基线；视觉结论以 `v9-reviewer` 的独立走查为准，不把自动布局断言写成审美结论。
+- v9 的 E2E 在真实 DSH 中覆盖 11 视图 × 6 视口（99 项）与洞察 10 组（112 项），另有 R09/R10 并发探针 12 项与独立大型夹具 15 项，但未重跑 `e2e-review.mjs` 的真实写路径（v9 未改任何 GitHub 写接口 / 审阅室逻辑；50 项证据沿用 v7 冻结轮）；`e2e-authoring`、`e2e-bridge`、`e2e-doctor` 均在 v9 最终构建上回归通过（流程桥 / 体检在连续跑批中出现过一次 `ERR_CONNECTION_CLOSED` 瞬时错误，单独重跑全绿，已如实披露）。复现 `e2e-insights` 需要干净地重启验证实例（或可识别的验收会话和模型可用）；seed 需要真实模型工具循环，与 `e2e-doctor`、`e2e-insights-race` 一样应当串行执行，不要并发运行会改台账或快照的脚本；race 之后须再跑一次 insights 恢复播种终态。
 - v8 的 E2E 在默认设置下恢复快照（恢复历史设置 / 在飞同步 abort 分支由代码审阅确认，未单独自动化测试）；真实 GitHub 写路径沿用 v7 冻结轮（PR #7 / #8），v8 没有任何 GitHub 写接口或 UI 动作，因此未重跑 `e2e-review.mjs`。
 - v8-reviewer 的独立检查范围（截帧、布局、RPC 行为、文档核对）以 [v8 复审记录](iterations/reviews/v8.0.0.md) 为准；E2E 未逐屏走查 1180 / 768 / 900，v8 的响应式矩阵由 1440 / 390 实际截帧 + 容器查询规则与既有 v7 矩阵回归共同覆盖。
 
@@ -274,7 +326,7 @@ v8 的实测环境：同上验证 profile（`dsh-onboard-sync@8.0.0` + `deepseek
 一个版本只有同时满足以下条件才允许打 tag：
 
 1. 核心测试、客户端烟雾测试全部通过；
-2. 最新构建已安装/加载到独立验证 profile，并由真实宿主端到端脚本验证（`e2e.mjs` + 涉及作者域时 `e2e-authoring.mjs` + 涉及流程桥时 `e2e-bridge.mjs`，且真实 DSF 插件在场 + 涉及审阅室时在一次性夹具上以显式 opt-in 运行 `e2e-review.mjs` + 涉及体检 / 时光机时运行 `e2e-doctor.mjs`）；
+2. 最新构建已安装/加载到独立验证 profile，并由真实宿主端到端脚本验证（`e2e.mjs` + 涉及作者域时 `e2e-authoring.mjs` + 涉及流程桥时 `e2e-bridge.mjs`，且真实 DSF 插件在场 + 涉及审阅室时在一次性夹具上以显式 opt-in 运行 `e2e-review.mjs` + 涉及体检 / 时光机时运行 `e2e-doctor.mjs` + 涉及团队洞察时运行 `e2e-insights.mjs`，涉及并发读取 / 重置边界时再运行 `e2e-insights-race.mjs` 并复跑 `e2e-insights.mjs` 恢复播种终态）；
 3. 独立 reviewer 的 P0 / P1 清零，P2 有明确处置或剩余项说明；
 4. `CHANGELOG.md`、`docs/iterations/vX.Y.Z.md`、复审记录、版本号（`package.json` 与 `PLUGIN_VERSION`）齐全；
 5. 在真实 DSH 中留存至少一组最终截图或可复现脚本；

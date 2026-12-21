@@ -58,11 +58,20 @@ import {
   parseImportBundle,
   snapshotRepositorySlug
 } from "./time-machine.js";
+import {
+  analyzeInsights,
+  createEmptyInsights,
+  normalizeInsights,
+  recordInjection,
+  recordToolCall,
+  renderInsightsMarkdown
+} from "./insights.js";
 import { DRAFT_CONFLICT_REMOTE_CODE } from "../shared/remote-errors.js";
 
-export const PLUGIN_VERSION = "8.0.0";
+export const PLUGIN_VERSION = "9.0.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
+const INSIGHTS_PERSIST_DEBOUNCE_MS = 2500;
 
 // Review Room reads PRs straight from GitHub. Listing evaluates at most this
 // many open PRs in full; each detail is three extra requests, so the cap keeps
@@ -77,6 +86,7 @@ function parseReviewNumber(value) {
 const PROMPT_SECTION_ORDER = 610;
 const PROMPT_REPLACEMENT = "Team onboarding standards were updated.";
 const PROMPT_RETIREMENT = "Team onboarding standards are no longer active.";
+const INSIGHTS_RESET_MESSAGE = "团队洞察已重置：本机观测计数已清空，规范、快照与设置保持不变。";
 
 const ACTION_LABELS = { create: "新增", update: "修订", rename: "原地重命名" };
 const ACTIVATION_LABELS_FOR_PR = { always: "常驻", matching: "项目触发", manual: "按需" };
@@ -207,6 +217,10 @@ export class OnboardHost {
     this.mutationChain = Promise.resolve();
     this.writeChain = Promise.resolve();
     this.writeHistoryChain = Promise.resolve();
+    this.insights = createEmptyInsights();
+    this.insightsDirty = false;
+    this.insightsPersistTimer = null;
+    this.insightsWriteChain = Promise.resolve();
     this.activitySeq = 0;
     this.systemPrompt = null;
     this.detachPrompt = null;
@@ -248,6 +262,23 @@ export class OnboardHost {
     } catch (error) {
       this.logger.warn?.(`[onboard-sync] history load skipped: ${error?.message ?? error}`);
       this.addActivity("error", `本机历史文件读取失败，本次以空历史继续（${error?.message ?? error}）。`);
+    }
+    this.insights = createEmptyInsights();
+    this.insightsDirty = false;
+    try {
+      if (typeof this.store.readInsights === "function") {
+        const rawInsights = await this.store.readInsights();
+        if (rawInsights?.__corrupt) {
+          this.addActivity("error", `洞察台账损坏，已备份并重置（${rawInsights.__backup ?? "未知路径"}）。`);
+        } else if (rawInsights) {
+          const payload =
+            rawInsights.insights && typeof rawInsights.insights === "object" ? rawInsights.insights : rawInsights;
+          this.insights = normalizeInsights(payload);
+        }
+      }
+    } catch (error) {
+      this.logger.warn?.(`[onboard-sync] insights load skipped: ${error?.message ?? error}`);
+      this.addActivity("error", `洞察台账读取失败，本次以空台账继续（${error?.message ?? error}）。`);
     }
     this.meta = {
       lastAttemptAt: typeof raw?.meta?.lastAttemptAt === "string" ? raw.meta.lastAttemptAt : null,
@@ -330,6 +361,7 @@ export class OnboardHost {
     try {
       await this.mutationChain.catch(() => {});
       await this.writeHistoryChain.catch(() => {});
+      await this.flushInsights().catch(() => {});
       await this.persist();
     } catch {
       // best-effort flush on shutdown
@@ -381,7 +413,22 @@ export class OnboardHost {
 
   renderPromptForContext(context) {
     const cwd = normalizeCwd(context?.session?.header?.cwd);
-    return renderCombinedPrompt(this.cache, this.settings, cwd).text;
+    const combined = renderCombinedPrompt(this.cache, this.settings, cwd);
+    // Only real system-prompt renders are counted here. preview(), previews in
+    // the Injection Lab and status polling reuse renderCombinedPrompt without
+    // touching the observation ledger, so the metrics cannot be inflated by UI
+    // or tests that merely look at the prompt.
+    if (combined.text) {
+      this.insights = recordInjection(this.insights, {
+        cwd,
+        includedIds: combined.included,
+        omittedIds: combined.omitted,
+        chars: combined.chars,
+        truncated: combined.truncated
+      });
+      this.scheduleInsightsPersist();
+    }
+    return combined.text;
   }
 
   renderCombined(cwd) {
@@ -949,6 +996,17 @@ export class OnboardHost {
         overall: this.lastDoctorReport?.overall ?? null
       },
       storage: { dataDir: this.root, statePath: this.store.statePath, seed: Boolean(this.cache?.seed) },
+      insights: {
+        hasActivity: this.insights.totals.promptRenders + this.insights.totals.toolCalls > 0,
+        promptRenders: this.insights.totals.promptRenders,
+        promptChars: this.insights.totals.promptChars,
+        toolCalls: this.insights.totals.toolCalls,
+        toolGets: this.insights.totals.toolGets,
+        toolSearches: this.insights.totals.toolSearches,
+        toolLists: this.insights.totals.toolLists,
+        searchMisses: this.insights.totals.searchMisses,
+        omitted: this.insights.totals.omitted
+      },
       sourceUrl: this.cache?.sourceUrl ?? `https://github.com/${this.settings.repository.owner}/${this.settings.repository.repo}`
     };
   }
@@ -988,18 +1046,49 @@ export class OnboardHost {
   // Tool handlers
   // -------------------------------------------------------------------------
 
-  toolList(args = {}) {
+  /**
+   * Resolve the workspace a tool call belongs to without changing the
+   * tool's public parameters: an explicit args.cwd wins, otherwise use the
+   * calling session's cwd from the DSH tool execution context. Attribution is
+   * best-effort — an unresolvable workspace is simply omitted, never guessed.
+   */
+  toolCwd(args = {}, exec = {}) {
+    const explicit = normalizeCwd(args?.cwd);
+    if (explicit) return explicit;
+    const candidates = [
+      exec?.cwd,
+      exec?.agent?.session?.header?.cwd,
+      exec?.session?.header?.cwd,
+      exec?.agent?.session?.cwd,
+      exec?.session?.cwd
+    ];
+    for (const candidate of candidates) {
+      const cwd = normalizeCwd(candidate);
+      if (cwd) return cwd;
+    }
+    // Fallback for hosts that expose cwd through the workingDirectory service.
+    try {
+      const service = this.ctx?.get?.("workingDirectory");
+      const session = exec?.agent?.session ?? exec?.session;
+      const fromService = session ? service?.get?.(session) : "";
+      return normalizeCwd(fromService);
+    } catch {
+      return "";
+    }
+  }
+
+  toolList(args = {}, exec = {}) {
     const effective = effectiveStandards(this.cache, this.settings);
     const query = typeof args.query === "string" ? args.query.trim() : "";
     const activation = ACTIVATIONS.includes(args.activation) ? args.activation : null;
     const includeDisabled = args.includeDisabled === true;
-    const cwd = normalizeCwd(args.cwd);
+    const cwd = this.toolCwd(args, exec);
     let items = effective.filter((s) => includeDisabled || s.enabled);
     if (activation) items = items.filter((s) => s.effectiveActivation === activation);
     if (query) items = items.filter((s) => standardMatchesQuery(s, query));
     items = sortStandards(items);
     const origin = this.cache?.repository;
-    return {
+    const result = {
       source: this.cache ? (this.cache.seed ? "seed" : "github") : "none",
       repository: origin ? `${origin.owner}/${origin.repo}@${origin.ref}` : null,
       revision: this.cache?.revision ?? null,
@@ -1020,9 +1109,17 @@ export class OnboardHost {
         ? { hint: "Call onboard_get(id) for the full rule, checklist and guidance; onboard_search(query) ranks by relevance." }
         : { hint: query ? "No standard matched. Call onboard_list without query to see all available standards." : "No enabled standards. The user can enable or sync them in Onboard Sync." })
     };
+    this.insights = recordToolCall(this.insights, {
+      tool: "list",
+      ids: items.map((s) => s.id),
+      cwd,
+      count: items.length
+    });
+    this.scheduleInsightsPersist();
+    return result;
   }
 
-  toolGet(args = {}) {
+  toolGet(args = {}, exec = {}) {
     const id = typeof args.id === "string" ? args.id.trim().toLowerCase() : "";
     if (!id) throw new Error("缺少 id。请先调用 onboard_list 或 onboard_search。");
     const effective = effectiveStandards(this.cache, this.settings);
@@ -1032,22 +1129,29 @@ export class OnboardHost {
       throw new Error(`找不到标准「${id}」。可用 id：${ids || "（当前没有标准）"}`);
     }
     const origin = this.cache?.repository;
-    return {
+    const result = {
       ...publicStandard(found, {}),
       revision: this.cache?.revision ?? null,
       source: this.cache ? (this.cache.seed ? "seed" : "github") : "none",
       repository: origin ? `${origin.owner}/${origin.repo}@${origin.ref}` : null,
       ...(found.enabled ? {} : { notice: "该标准已在本机停用，不会自动注入；如果用户需要，可在 Onboard Sync 面板中启用。" })
     };
+    this.insights = recordToolCall(this.insights, {
+      tool: "get",
+      ids: [found.id],
+      cwd: this.toolCwd(args, exec)
+    });
+    this.scheduleInsightsPersist();
+    return result;
   }
 
-  toolSearch(args = {}) {
+  toolSearch(args = {}, exec = {}) {
     const query = typeof args.query === "string" ? args.query.trim() : "";
     if (!query) throw new Error("缺少 query。描述你想查的主题、技术栈或关键词。");
     const limit = clampInt(args.limit, { min: 1, max: 10, fallback: 5 });
     const matches = searchStandards(this.cache, this.settings, query, { limit });
     const origin = this.cache?.repository;
-    return {
+    const result = {
       query,
       source: this.cache ? (this.cache.seed ? "seed" : "github") : "none",
       revision: this.cache?.revision ?? null,
@@ -1065,6 +1169,16 @@ export class OnboardHost {
       hint: matches.length ? "Call onboard_get(id) to read the full standard before applying it." : "No match. Try onboard_list to see every available standard.",
       ...(origin ? { repository: `${origin.owner}/${origin.repo}@${origin.ref}` } : {})
     };
+    // The query text itself is intentionally not recorded; only the matched
+    // ids and counts reach the local ledger.
+    this.insights = recordToolCall(this.insights, {
+      tool: "search",
+      ids: matches.map((s) => s.id),
+      cwd: this.toolCwd(args, exec),
+      count: matches.length
+    });
+    this.scheduleInsightsPersist();
+    return result;
   }
 
   async toolSync() {
@@ -1904,6 +2018,179 @@ export class OnboardHost {
   }
 
   // -------------------------------------------------------------------------
+  // Team Insights (local-only observation ledger)
+  // -------------------------------------------------------------------------
+
+  /** Aggregate the current ledger against the standards currently in effect. */
+  insightsAnalysis() {
+    const effective = effectiveStandards(this.cache, this.settings);
+    return analyzeInsights(this.insights, { standards: effective });
+  }
+
+  /** Markdown report for the user-initiated download; never sent anywhere automatically. */
+  insightsExport() {
+    const analysis = this.insightsAnalysis();
+    const markdown = renderInsightsMarkdown(analysis);
+    const repository = this.cache?.repository ?? this.settings.repository;
+    const slug =
+      `${repository?.owner ?? "team"}-${repository?.repo ?? "standards"}`
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "team";
+    const filename = `onboard-insights-${slug}-${new Date().toISOString().slice(0, 10)}.md`;
+    return { ok: true, markdown, filename, analysis };
+  }
+
+  /**
+   * Clear only the local observation counts. The synced working copy, local
+   * snapshots, drafts, settings and standards repository are never touched.
+   *
+   * Reset is a two-file commit (insights.json + the reset marker in state.json)
+   * that runs on the SAME serialized ledger chain as debounced flushes. Nothing
+   * is swapped into memory until BOTH writes have succeeded. The empty ledger is
+   * written first; if the state write then fails, the previous ledger is
+   * restored so a reported failure really does leave the old ledger intact.
+   * The old memory ledger is never cleared on a failed attempt, so stop()/the
+   * debounced flush cannot later persist an empty ledger by accident.
+   *
+   * Observations that arrive while the two files are being written are cleared
+   * with the reset, and a debounce flush queued during that window re-checks
+   * `insightsDirty` only after reset has settled. It therefore cannot snapshot
+   * the old window and write it back after the empty ledger lands. On failure,
+   * observations made during the attempt remain in memory and dirty=true so the
+   * next flush (or stop()) reconciles disk with the retained data.
+   */
+  async insightsReset() {
+    this.clearInsightsTimer();
+    const resetFailure = (cause) => {
+      const error = new Error("重置失败，当前洞察数据已保留，请稍后重试。");
+      error.code = "insights_reset_failed";
+      error.cause = cause;
+      return error;
+    };
+    // Queue behind any pending state write and hold writeChain for the whole
+    // two-file commit. Inside, enqueue on the ledger chain as well: this both
+    // waits for in-flight ledger writes and serializes every future flush
+    // behind the reset until it settles.
+    const run = this.writeChain.catch(() => {}).then(async () => {
+      const job = this.insightsWriteChain.catch(() => {}).then(async () => {
+        // First settle a pending debounced ledger write. If this fails, the old
+        // ledger is still the source of truth and nothing below is attempted.
+        const oldLedger = normalizeInsights(this.insights);
+        if (this.insightsDirty) {
+          this.insightsDirty = false;
+          try {
+            await this.store.writeInsights(oldLedger);
+          } catch (error) {
+            this.insightsDirty = true;
+            throw resetFailure(error);
+          }
+        }
+
+        const oldActivity = this.activity.slice();
+        const nextActivity = [
+          {
+            id: `act-${Date.now().toString(36)}-${this.activitySeq + 1}`,
+            at: nowIso(),
+            kind: "insights",
+            message: INSIGHTS_RESET_MESSAGE
+          },
+          ...oldActivity
+        ].slice(0, LIMITS.maxActivity);
+        const nextState = this.buildPersistedState(nextActivity);
+        const emptyLedger = createEmptyInsights();
+
+        let ledgerWritten = false;
+        try {
+          // Write the empty ledger first. A failure here leaves state.json
+          // untouched (no orphan reset activity).
+          await this.store.writeInsights(emptyLedger);
+          ledgerWritten = true;
+          await this.store.writeState(nextState);
+        } catch (error) {
+          if (ledgerWritten) {
+            try {
+              await this.store.writeInsights(oldLedger);
+            } catch (rollbackError) {
+              // The ledger on disk may now be empty while memory still holds the
+              // old data. Mark it dirty so the next debounced write / stop()
+              // restores the old ledger; never silently accept the loss.
+              this.insightsDirty = true;
+              this.logger.warn?.(`[onboard-sync] insights reset rollback failed: ${rollbackError?.message ?? rollbackError}`);
+            }
+          }
+          // Observations that arrived during this attempt have already set
+          // insightsDirty=true; leave that flag alone so they are persisted.
+          throw resetFailure(error);
+        }
+
+        // Commit in memory only after both files are durable. Any observation
+        // that arrived during the commit belongs to the old window and is
+        // cleared here; its queued debounce will see dirty=false on this same
+        // chain and become a no-op. New observations after this line start
+        // from the fresh ledger.
+        this.clearInsightsTimer();
+        this.activitySeq += 1;
+        this.activity = nextActivity;
+        this.insights = emptyLedger;
+        this.insightsDirty = false;
+        return { ok: true, analysis: this.insightsAnalysis() };
+      });
+      this.insightsWriteChain = job.catch(() => {});
+      return job;
+    });
+    this.writeChain = run.catch(() => {});
+    return run;
+  }
+
+  clearInsightsTimer() {
+    if (this.insightsPersistTimer) {
+      clearTimeout(this.insightsPersistTimer);
+      this.insightsPersistTimer = null;
+    }
+  }
+
+  scheduleInsightsPersist() {
+    this.insightsDirty = true;
+    if (this.insightsPersistTimer) return;
+    // Debounced so a burst of tool calls or prompt renders in one turn produces
+    // one small local write instead of hammering the disk.
+    this.insightsPersistTimer = setTimeout(() => {
+      this.insightsPersistTimer = null;
+      void this.flushInsights().catch((error) => {
+        this.logger.warn?.(`[onboard-sync] insights persist failed: ${error?.message ?? error}`);
+      });
+    }, INSIGHTS_PERSIST_DEBOUNCE_MS);
+    if (typeof this.insightsPersistTimer.unref === "function") this.insightsPersistTimer.unref();
+  }
+
+  /**
+   * Write the ledger if it changed. Serialized through insightsWriteChain.
+   * Both the dirty check and the snapshot are taken inside the serialized job:
+   * a flush queued while a reset is committing must not capture pre-reset data
+   * and overwrite the empty ledger after it lands.
+   */
+  async flushInsights() {
+    this.clearInsightsTimer();
+    const run = this.insightsWriteChain.catch(() => {}).then(async () => {
+      if (!this.insightsDirty) return false;
+      this.insightsDirty = false;
+      const snapshot = normalizeInsights(this.insights);
+      try {
+        if (typeof this.store.writeInsights !== "function") return true;
+        await this.store.writeInsights(snapshot);
+      } catch (error) {
+        this.insightsDirty = true;
+        this.logger.warn?.(`[onboard-sync] insights persist failed: ${error?.message ?? error}`);
+        throw error;
+      }
+      return true;
+    });
+    this.insightsWriteChain = run.catch(() => {});
+    return run;
+  }
+
+  // -------------------------------------------------------------------------
   // Activity & persistence
   // -------------------------------------------------------------------------
 
@@ -1919,13 +2206,13 @@ export class OnboardHost {
     if (this.activity.length > LIMITS.maxActivity) this.activity.length = LIMITS.maxActivity;
   }
 
-  async persist() {
-    const state = {
+  buildPersistedState(activity = this.activity) {
+    return {
       version: 1,
       savedAt: nowIso(),
       settings: this.settings,
       cache: this.cache,
-      activity: this.activity.slice(0, LIMITS.maxActivity),
+      activity: activity.slice(0, LIMITS.maxActivity),
       drafts: this.drafts,
       meta: {
         lastAttemptAt: this.status.lastAttemptAt ?? this.meta.lastAttemptAt ?? null,
@@ -1933,6 +2220,10 @@ export class OnboardHost {
         lastCheckedAt: this.meta.lastCheckedAt ?? null
       }
     };
+  }
+
+  async persist() {
+    const state = this.buildPersistedState();
     this.writeChain = this.writeChain
       .catch(() => {})
       .then(() => this.store.writeState(state));

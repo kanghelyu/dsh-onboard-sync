@@ -1,0 +1,101 @@
+{
+  "checks": 15,
+  "failures": [],
+  "caps": {
+    "eventCount": 40,
+    "wsCount": 24,
+    "injected": "9",
+    "rendersSub": "已注入 9 条规范 · 占标准库 82%",
+    "legends": {
+      "active": 8,
+      "read": 1,
+      "searched": 0,
+      "budget": 0,
+      "silent": 1,
+      "disabled": 1
+    },
+    "donut": "规范触达覆盖 82%：9 / 11 条规范已被注入、读取或检索命中",
+    "actions": [
+      {
+        "h": 36,
+        "w": 100
+      },
+      {
+        "h": 36,
+        "w": 139
+      },
+      {
+        "h": 36,
+        "w": 130
+      },
+      {
+        "h": 36,
+        "w": 36
+      },
+      {
+        "h": 27,
+        "w": 115
+      }
+    ]
+  },
+  "recentVisible": {
+    "total": 40,
+    "inView": 10
+  },
+  "wsLayout": [
+    {
+      "top": 248,
+      "left": 573
+    },
+    {
+      "top": 248,
+      "left": 991
+    },
+    {
+      "top": 305,
+      "left": 573
+    }
+  ],
+  "mobile": {
+    "scroll": 383,
+    "client": 383,
+    "overflow": [],
+    "ws": [
+      {
+        "top": 1673,
+        "left": 24
+      },
+      {
+        "top": 1736,
+        "left": 24
+      }
+    ],
+    "actions": [
+      {
+        "cls": "ob-ins-act.ob-ins-act--primary",
+        "w": 105,
+        "h": 44
+      },
+      {
+        "cls": "ob-ins-act.ob-ins-act--ghost",
+        "w": 144,
+        "h": 44
+      },
+      {
+        "cls": "ob-copy.ob-ins-act",
+        "w": 142,
+        "h": 44
+      },
+      {
+        "cls": "ob-ins-act.ob-ins-act--icon",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "cls": "ob-ins-suggest__go",
+        "w": 123,
+        "h": 44
+      }
+    ]
+  }
+}

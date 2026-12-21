@@ -25,8 +25,8 @@ export function registerTools(ctx, host) {
       cwd: { type: "string", description: "Optional workspace path; adds matched=true/false to matching-mode standards so you can tell which apply here." }
     },
     output: jsonOutput,
-    async execute(args) {
-      return host.toolList(args ?? {});
+    async execute(args, exec) {
+      return host.toolList(args ?? {}, exec);
     }
   }));
 
@@ -37,8 +37,8 @@ export function registerTools(ctx, host) {
       id: { type: "string", required: true, description: "Standard id, e.g. verify-before-delivery or dsh-plugin-boundaries." }
     },
     output: jsonOutput,
-    async execute(args) {
-      return host.toolGet(args ?? {});
+    async execute(args, exec) {
+      return host.toolGet(args ?? {}, exec);
     }
   }));
 
@@ -50,8 +50,8 @@ export function registerTools(ctx, host) {
       limit: { type: "integer", description: "Maximum matches to return (1–10, default 5)." }
     },
     output: jsonOutput,
-    async execute(args) {
-      return host.toolSearch(args ?? {});
+    async execute(args, exec) {
+      return host.toolSearch(args ?? {}, exec);
     }
   }));
 
@@ -116,7 +116,10 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
       ["historyCompare", "historyCompare"],
       ["historyExport", "historyExport"],
       ["historyImport", "historyImport"],
-      ["historyRestore", "historyRestore"]
+      ["historyRestore", "historyRestore"],
+      ["insights", "insights"],
+      ["insightsExport", "insightsExport"],
+      ["insightsReset", "insightsReset"]
     ]);
   }
 
@@ -237,6 +240,21 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
   /** Restore a local snapshot into the working copy (local only). request: { id, restoreSettings? } */
   async historyRestore(request) {
     return this.host.historyRestore(request ?? {});
+  }
+
+  /** Aggregated local Team Insights: coverage, trends, quality gaps and suggestions. */
+  async insights() {
+    return { ok: true, analysis: this.host.insightsAnalysis() };
+  }
+
+  /** User-initiated Markdown report for manual download; nothing is sent automatically. */
+  async insightsExport() {
+    return this.host.insightsExport();
+  }
+
+  /** Clear only the local observation ledger; standards, snapshots and settings stay untouched. */
+  async insightsReset() {
+    return this.host.insightsReset();
   }
 }
 

@@ -18,10 +18,11 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { ensureOnboardApp } from "./lib/e2e-open.mjs";
 
 const require = createRequire(import.meta.url);
 const url = process.argv[2] || process.env.ONBOARD_E2E_URL;
-const sessionTitle = process.env.ONBOARD_E2E_SESSION || "可视化项目规范共享与自动同步插件";
+const sessionTitle = process.env.ONBOARD_E2E_SESSION || "同频 Onboard Sync 插件验收测试";
 const shots = process.env.ONBOARD_E2E_SHOTS || "";
 const failures = [];
 let checks = 0;
@@ -73,26 +74,9 @@ async function openApp(page) {
     await resume.first().click();
     await page.waitForTimeout(500);
   }
-  let session = page.getByText(sessionTitle, { exact: true }).first();
-  if (!(await session.count())) {
-    // A fresh DSH process collapses older conversations behind this control.
-    const expand = page.getByText(/展开其余\s*\d+\s*个会话/).first();
-    if (await expand.count()) {
-      await expand.click();
-      await page.waitForTimeout(900);
-    }
-    session = page.getByText(sessionTitle, { exact: true }).first();
-  }
-  if (await session.count()) {
-    await session.click();
-    await page.waitForTimeout(2200);
-  }
-  const tab = page.getByText("同频 Onboard", { exact: true }).first();
-  if (await tab.count()) {
-    await tab.click();
-  }
-  await page.waitForSelector(".ob-root", { timeout: 25000 });
-  await page.waitForTimeout(1800);
+  // Restart-safe: switches tab when already inside the session, otherwise
+  // finds the acceptance session through DSH's own sidebar search.
+  await ensureOnboardApp(page, sessionTitle, { waitMs: 1800 });
 }
 
 const VIEWS = [
@@ -104,6 +88,7 @@ const VIEWS = [
   ["injection", "注入实验室"],
   ["flow", "标准流"],
   ["activity", "同步动态"],
+  ["insights", "团队洞察"],
   ["doctor", "体检与时光机"],
   ["settings", "设置"]
 ];
@@ -215,6 +200,10 @@ try {
     for (const [id, label] of VIEWS) {
       if (id !== "overview") await gotoView(page, label);
       if (id === "review") await page.waitForTimeout(700);
+      if (id === "insights") {
+        await page.waitForSelector('.ob-ins[data-ins-ready="true"]', { timeout: 12000 });
+        await page.waitForTimeout(900);
+      }
       if (id === "doctor") {
         await page.waitForSelector(".ob-doc-hero", { timeout: 12000 });
         await page.waitForTimeout(900);
@@ -231,7 +220,7 @@ try {
       }
     }
   }
-  assert(failures.length === failuresBefore, "十视图 × 六视口全部通过");
+  assert(failures.length === failuresBefore, "十一视图 × 六视口全部通过");
 
   // -------------------------------------------------------------------------
   // 2) Accessibility & modal layering at desktop width.

@@ -1,0 +1,52 @@
+{
+  "startedAt": "2026-12-21T06:39:07.022Z",
+  "before": {
+    "renders": 6,
+    "recent": 11,
+    "reachedPct": 82
+  },
+  "timeline": [
+    {
+      "t": 18776,
+      "event": "seeded-insights-visible"
+    },
+    {
+      "t": 18845,
+      "event": "reset-dialog-open"
+    },
+    {
+      "t": 18850,
+      "event": "refresh-request-intercepted",
+      "request": 2
+    },
+    {
+      "t": 18861,
+      "event": "stale-response-captured-before-reset",
+      "status": 200,
+      "bytes": 11795,
+      "rpc": "onsync/insights",
+      "preReset": true
+    },
+    {
+      "t": 19185,
+      "event": "reset-confirmed-and-dialog-closed",
+      "confirmMs": 302
+    },
+    {
+      "t": 19711,
+      "event": "empty-ledger-rendered"
+    },
+    {
+      "t": 19715,
+      "event": "stale-pre-reset-response-released",
+      "heldMs": 863,
+      "afterResetMs": 528
+    },
+    {
+      "t": 21128,
+      "event": "probe-finished",
+      "checks": 12,
+      "failures": 0
+    }
+  ]
+}

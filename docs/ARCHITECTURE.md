@@ -2,7 +2,7 @@
 
 ## 一句话
 
-**一个 Host 状态机，三种出口（system prompt / tools / RPC），一条受 PR 约束的写回路径，一座把规范编译成 DeepSeek Flow 的流程桥，一张带门禁的审阅台，一间可体检可回退的本机时光机，一块原生可视化工作台。**
+**一个 Host 状态机，三种出口（system prompt / tools / RPC），一条受 PR 约束的写回路径，一座把规范编译成 DeepSeek Flow 的流程桥，一张带门禁的审阅台，一间可体检可回退的本机时光机，一本只记真实使用的本机观测账本，一块原生可视化工作台。**
 
 ## 模块图
 
@@ -14,11 +14,11 @@ GitHub (private repo)
    │     默认分支 head → 新分支 → 提交文件 → 创建 Pull Request
    │     fetchReviewDetail / mergePullRequest(squash) / closePullRequest / deleteBranch（审阅室）
    ▼
-core.js + authoring.js + flow-bridge.js + review.js + doctor.js + time-machine.js + github-probe.js ── 解析/校验/优先级/预算/检索/匹配/diff/作者域/流程编译/审阅门禁/诊断/快照/只读探测纯函数
+core.js + authoring.js + flow-bridge.js + review.js + doctor.js + time-machine.js + github-probe.js + insights.js ── 解析/校验/优先级/预算/检索/匹配/diff/作者域/流程编译/审阅门禁/诊断/快照/只读探测/观测分析纯函数
    │
    ▼
 OnboardHost (onboard.js) ── 唯一状态所有者
-   ├─ store.js    state.json 与 history.json 原子写入 / seed 回退 / 损坏备份
+   ├─ store.js    state.json / history.json / insights.json 原子写入 / seed 回退 / 损坏备份
    ├─ 定时器       15s–24h、暂停、退避、去重、ETag
    ├─ systemPrompt.section({ name: "onboard-sync:standards", order: 610, ... })
    ├─ 工具          onboard_list / onboard_get / onboard_search / onboard_sync
@@ -27,13 +27,15 @@ OnboardHost (onboard.js) ── 唯一状态所有者
    │                流程桥：bridgePreview（纯编译，不写任何状态）
     │                审阅室：reviewList / reviewDetail / reviewMerge / reviewClose（写操作进串行队列）
     │                体检与时光机：doctorRun / historyCreate / historyDelete / historyCompare / historyExport / historyImport / historyRestore
+    │                团队洞察：insights / insightsExport / insightsReset（本机只读分析 / 导出 / 清空台账）
    └─ GitHubClient  读快照（ETag） + 提 PR（Git Data API） + PR 审阅 / squash merge / close / 分支清理
    │
    ▼
-client (React 19 / DSH slots) ── 10 个视图 + 命令面板 + 详情抽屉 + Toast
+client (React 19 / DSH slots) ── 11 个视图 + 命令面板 + 详情抽屉 + Toast
    └─ 流程桥 UI ──显式点击──▶ DeepSeek Flow 自己的 dflow RPC（put / activate / allFlows）
    └─ 审阅室 UI ──显式确认──▶ onsync/reviewMerge | reviewClose（Host 重读 PR + 门禁复核后写 GitHub）
    └─ 体检与时光机 UI ──只读──▶ onsync/doctorRun（单次只读探测）；快照动作只改本机 history.json / cache
+   └─ 团队洞察 UI ──▶ onsync/insights | insightsExport | insightsReset（只改/读本机 insights.json；重置不触发同步）
 ```
 
 ## 文件职责
@@ -47,14 +49,15 @@ client (React 19 / DSH slots) ── 10 个视图 + 命令面板 + 详情抽屉 
 | `src/host/github-probe.js` | 体检用只读探测：仓库元数据、默认分支、递归树（截断报错）、manifest、仓库权限位、速率限制；错误归一化 | 不拉标准正文、不写 GitHub、不落盘 |
 | `src/host/doctor.js` | 体检纯函数：5 组 22 项检查（连接 / 同步与缓存 / 注入 / 创作 / 历史）、`overall` / `summary` / `reportMarkdown`、`renderDoctorReport`、`diffDoctorReports` | 不做 I/O、不访问网络、不持久化报告 |
 | `src/host/time-machine.js` | 时光机纯函数：快照捕获 / 规范化 / 24 条上限 / 五种 kind（`auto` / `baseline` / `manual` / `import` / `before-restore`）/ 自动快照去重与保护、对比、便携导出导入（UTF-8 字节上限）、恢复（可选设置）、当前视图 | 不做 I/O、不访问 GitHub、不包含 token / ETag / 草稿 |
+| `src/host/insights.js` | 团队洞察纯函数：本地观测账本（计数 / 规范 id / 工作区标签 / 时间戳）、注入与工具事件记录、六态互斥覆盖、14 天趋势、工作区热度、规则重复 / 冲突启发式、gaps / suggestions、Markdown 导出 | 不存提示词正文 / 检索词 / 会话内容；不访问网络；不修改标准、设置或提示词 |
 | `src/shared/bridge-contract.js` | 无依赖的共享契约：模式标签与说明、上下限（最多 6 条标准、反馈 1–5 轮、规则块 2400、步骤提示词 4200、每标准最多 4 个检查点） | 不含业务算法 |
 | `src/host/github.js` | 令牌解析（环境变量 → `gh auth token`）、GitHub Trees/Blobs 拉取、ETag/304、错误归一化、大小上限；`proposeChange` 建分支 / 提交 / 开 PR，`fetchPullRequest` 查状态；`listPullRequests` / `fetchReviewDetail` / `mergePullRequest`（要求 `sha` 为 7–64 位十六进制、squash，响应必须 `merged === true` 且有 sha）/ `closePullRequest` / `deleteBranch`（仅受管分支） | 不写缓存，不决定重试节奏，不直写默认分支；合并 / 关闭只由 Host 状态机调用 |
-| `src/host/store.js` | `state.json` 与 `history.json` 原子写、读取容错与损坏备份、`seed/` 载入 | 不理解业务字段；不把快照混入 `state.json` |
-| `src/host/onboard.js` | 状态机、调度、设置/覆盖、草稿与提交编排（服务端重校验、并发保护、提案状态）、审阅编排（列表 / 详情 / 合并 / 关闭、写队列、`headSha` 复核、分支清理、刷新、草稿回写）、基线 / 自动快照、体检编排（只读探测 + 内存报告 diff）、历史编排（创建 / 删除 / 对比 / 导出 / 导入 / 恢复）、提示绑定、工具处理、活动时间线 | 不直接渲染 UI；不把体检报告落盘；不新增注入文本或工具 |
-| `src/host/index.js` | DSH 入口：装配、注册 4 个工具、Typert RPC（5 个作者域方法 + `bridgePreview` + 4 个审阅方法 + 7 个体检 / 历史方法）、响应式绑定 `systemPrompt` | 不含业务算法；不注册 DSF RPC |
+| `src/host/store.js` | `state.json` / `history.json` / `insights.json` 原子写、读取容错与损坏备份、`seed/` 载入 | 不理解业务字段；不把快照 / 观测台账混入 `state.json` |
+| `src/host/onboard.js` | 状态机、调度、设置/覆盖、草稿与提交编排（服务端重校验、并发保护、提案状态）、审阅编排（列表 / 详情 / 合并 / 关闭、写队列、`headSha` 复核、分支清理、刷新、草稿回写）、基线 / 自动快照、体检编排（只读探测 + 内存报告 diff）、历史编排（创建 / 删除 / 对比 / 导出 / 导入 / 恢复）、团队洞察编排（真实注入 / 工具调用记录、防抖写、导出、重置）、提示绑定、工具处理、活动时间线 | 不直接渲染 UI；不把体检报告落盘；不新增注入文本或工具；不把提示词 / 检索词写入台账 |
+| `src/host/index.js` | DSH 入口：装配、注册 4 个工具、Typert RPC（5 个作者域方法 + `bridgePreview` + 4 个审阅方法 + 7 个体检 / 历史方法 + 3 个团队洞察方法）、响应式绑定 `systemPrompt` | 不含业务算法；不注册 DSF RPC |
 | `src/shared/remote-errors.js` | RPC 错误契约：构造带业务 `code` 的 `RemoteError`（用于 `draft-conflict` 等），与宿主错误类型对齐 | 不存放业务校验逻辑 |
 | `src/client/modal.js` | 可复用的模态焦点 hook `useModalFocus`：Esc / Tab 循环 / 背景 inert / 焦点归还（含等待 inert 解除的 `restoreWhenReady`） | 不渲染具体 UI |
-| `src/client/*` | React 工作台（10 个视图、命令面板、抽屉、Toast、创作工坊 / 审阅室 / 体检与时光机 Portal 模态、流程桥、审阅室）；同步 / 创作 / 审阅 / 历史 / 设置的写操作经 RPC 回到 Host；流程桥只在用户点击后调用 DSF 自己的 `dflow/*` RPC；体检只读 | 不直接访问文件系统或 GitHub；流程桥不写本地状态；审阅室不自行判定可合并；体检 / 历史不直接读写 `history.json` |
+| `src/client/*` | React 工作台（11 个视图、命令面板、抽屉、Toast、创作工坊 / 审阅室 / 体检与时光机 / 团队洞察重置 Portal 模态、流程桥、审阅室、团队洞察）；同步 / 创作 / 审阅 / 历史 / 设置 / 洞察重置的写操作经 RPC 回到 Host；流程桥只在用户点击后调用 DSF 自己的 `dflow/*` RPC；体检只读；洞察只读分析（除显式重置） | 不直接访问文件系统或 GitHub；流程桥不写本地状态；审阅室不自行判定可合并；体检 / 历史 / 洞察不直接读写本地 JSON 文件 |
 | `scripts/build.mjs` | 构建 `lib/index.js` 与 `lib/client.js`；存在同级标准仓库时同步 `seed/` | 不产生网络请求 |
 
 ## 单一事实来源
@@ -214,6 +217,39 @@ Doctor 视图（只读；报告只在进程内存）
 - **注入零变化**：v8 不修改 `renderResidentPrompt` / `renderContextualPrompt`、`LIMITS` 预算、4 个 `onboard_*` 工具或 `systemPrompt.section`；体检 / 历史视图本身不改变上下文，只有用户显式恢复旧快照才会临时改变工作副本，并在下一次同步时回到远端。
 - **测试守卫**：`time-machine.test.mjs` 16 项（捕获 / 限额 / 同仓导入 / UTF-8 字节上限 / 对比 / 恢复设置 / 满仓清理与自动跳过）；`doctor.test.mjs` 14 项（22 项检查 / 严重度 / diff / 恢复警告）；`github-probe.test.mjs` 6 项（只读路径 / 权限 / 限流 / 截断 / 错误）；`history-host.test.mjs` 6 项（v7 升级基线、二次刷新仍 auto、手动 / 对比 / 导出导入 / 恢复、跨仓拒绝、满仓显式清理）；`e2e-doctor.mjs` 56 项（含同视图恢复自动重检、模态初始焦点）。
 
+## 团队洞察（v9）
+
+```text
+真实出口（仅这两类会写账本）
+  ├─ DSH 组装系统提示词 → renderPromptForContext(context)
+  │       └─ renderCombinedPrompt(cache, settings, cwd)
+  │            → { text, includedIds, omittedIds, chars, truncated }
+  │            → 仅 text 非空时 recordInjection(...)
+  └─ Agent 工具成功返回前
+          onboard_list / onboard_get / onboard_search
+            → recordToolCall({ tool, ids, cwd, count })（不传 query）
+                    │
+                    ▼
+        OnboardHost.insights（内存账本，schema v1）
+          ├─ recordInjection / recordToolCall 纯函数更新（上限 40 / 24 / 14 / 12）
+          ├─ 2.5s 防抖 + 串行 flush → dataDir/insights.json（原子写；损坏备份后重建）
+          └─ analyzeInsights({ standards, now }) 纯函数（只在读取 / 导出时按当前库补齐标题与状态）
+                    │
+                    ▼
+        第 11 视图「团队洞察」/ RPC insights · insightsExport · insightsReset
+          ├─ 覆盖六态（互斥）：disabled → active → read → budget → searched → silent
+          ├─ 14 天 UTC 趋势、工作区热度、gaps / suggestions、最近观测（UI 全部 40，导出前 20）
+          └─ 重置（两阶段、失败回滚）：结算在途写 → 写空账本 → 写 reset 活动 state → 提交内存并 flush；不调用 refresh()
+```
+
+- **只观测真实路径**：`renderPromptForContext` 是 DSH 系统提示词的唯一组装入口；`preview()`、注入实验室、体检与测试渲染复用同一渲染器但不经过它，不计入。`promptRenders` 是组装次数而非会话数，一次模型回合可能多次组装；`chars = combined.text.length`（UTF-16 码元），`avgPromptChars = round(promptChars / promptRenders)`。工具仅 `list / get / search` 的成功路径记录，`onboard_sync`、参数校验失败与 RPC 不计。
+- **互斥主渠道与累计计数**：`coverageStatus` 固定优先级 `disabled` → `active` → `read` → `budget` → `searched` → `silent`；判定基于 enabled 与累计计数。`injectedStandards` / `readStandards` 是累计口径，可能与互斥分类不同；`reached = active + read + searched`，预算外 / 停用 / 尚未用到不算触达。同一标准可同时有注入、读取和检索命中。
+- **数据最小化**：账本字段只有计数、标准 id、工作区标签与时间戳，没有 `query`、prompt、会话内容、模型回答或 token。工作区为实际 cwd（可含本机绝对路径），进入 UI / 导出 / 归档证据；标准标题由 app 层在分析 / 导出时按当前库补齐，不存进账本。导出 Markdown 为浏览器端生成，不含规则正文或凭据。
+- **工作区归属**：`toolCwd` 依次取 `args.cwd` → `exec.cwd` → `exec.agent.session.header.cwd` → `exec.session.header.cwd` → `exec.agent.session.cwd` → `exec.session.cwd` → `workingDirectory` 服务；全空为 `""`（UI 显示「未绑定工作区」），不猜路径。真实种子轮中 5 次工具调用与 6 次注入全部归到 `D:/agent working`。
+- **持久化与重置**：`readInsights` 缺失 / 空返回 `null`，损坏 rename 为 `insights.corrupt-<ms>.json` 并告警；`writeInsights` 先写临时文件再 rename。`flushInsights` 的 dirty 检查、清 dirty、快照与写盘整体在 `insightsWriteChain` 内串行执行，写失败保留 dirty，`stop()` 时 flush。`insightsReset` 在同一串行链上排队（阻塞后到的防抖 flush）：等待在途写完成后**先写空账本到 `insights.json`，再写带有 reset 活动的 `state.json`，两步都成功才替换内存并把空账本 flush 到磁盘**；任一写入失败回滚内存与磁盘、保留原 state/活动并报错，不触发同步、不改设置 / 缓存 / 草稿 / 历史。reset 两阶段期间的新观测归旧窗口：成功提交时一并清掉，失败时保留并标 dirty 待对账（R10）。`getStatus().insights` 只暴露汇总字段，不返回账本正文。
+- **竞态守卫与导出安全**：`loadInsights` 返回 `{ ok, seq, analysis, error }`，客户端 `seqRef` 单调递增，只有最新序号的响应能写状态；静默重载、手动刷新与 reset 后的核对共用该守卫，reset 确认时先递增序号并使在途旧读失效。`renderInsightsMarkdown` 对标题、工作区、质量信号、建议与最近活动统一做 Markdown/HTML 转义（`<>`、危险 URL 协议、强调符、反引号与完整代码跨度），表格额外转义 `|` 与换行；页面由 React 文本节点渲染。
+- **测试守卫**：`insights.test.mjs` 18 项（schema / 上限 / 坏数据清洗 / 注入省略去重 / 未归属工作区 / get-search-list 与不存 query / 规则相似度与冲突 / 空态 / 六态与聚合缺口 / 互斥优先级 / 质量信号 / Markdown 导出与恶意载荷转义）；`insights-host.test.mjs` 8 项（真实渲染计一次而预览与状态轮询不计、真实工具与 miss、query 不落盘、重启读回与 debounce / 坏文件备份、cwd 回退、reset 本地性、reset 两阶段磁盘失败回滚、R10 并发 reset 与防抖 flush 串行化）；`e2e-insights.mjs` 112 项覆盖真实宿主 11 个视图下的重置、真实会话播种、逐项对账（含 R01 全量 11 条 recent、R05 累计口径、R07 逐日 a11y、R08 实际文案、390 字号/触控与终态一致性）、隐私、导出 / 剪贴板、抽屉焦点、体检跳转与截图；40 条 recent / 24 工作区等大账本由独立归档大型夹具 **15 项**（`docs/iterations/evidence/v9/large/` 的 `large-setup.mjs` / `large-check.mjs` 与 `e2e-insights-large.log`，不计入 112 项）覆盖；`e2e-insights-race.mjs` 12 项探针验证 R09 延迟旧响应（挂起 863 ms，重置后 528 ms 释放仍为空态）。
+
 ## 注入分层与预算
 
 `renderResidentPrompt(cache, settings)`：
@@ -249,18 +285,20 @@ state.json       settings + cache + activity + meta + drafts + proposals
                  （原子写；损坏时备份为 state.corrupt-*.json）
 history.json     本机快照 { version, savedAt, entries[] }，最多 24 条 / 仓
                  （独立原子写；损坏时备份为 history.corrupt-*.json）
+insights.json    本机观测台账 { version, savedAt, insights }，最多 40 事件 / 24 工作区 / 14 天
+                 （独立原子写；损坏时备份为 insights.corrupt-*.json 后以空账本继续）
 ```
 
-`seed` 来自安装包自带 `seed/`（随标准仓库同步，当前 11 条）；首次离线/远端不可用时可立即展示种子标准，并在状态中标记 `source: "seed"`。草稿以及已提交 PR 的 `proposal` 元数据保存在同一状态文件，按 `repositoryKey` 隔离；不保存令牌，也不保存 GitHub 响应中的敏感头。快照单独存 `history.json`（每条含当前仓库、规范、清单、覆盖与注入设置 / 刷新间隔 / 暂停态，不含 token、ETag、草稿或 PR 元数据）；体检报告只在进程内存。
+`seed` 来自安装包自带 `seed/`（随标准仓库同步，当前 11 条）；首次离线/远端不可用时可立即展示种子标准，并在状态中标记 `source: "seed"`。草稿以及已提交 PR 的 `proposal` 元数据保存在同一状态文件，按 `repositoryKey` 隔离；不保存令牌，也不保存 GitHub 响应中的敏感头。快照单独存 `history.json`（每条含当前仓库、规范、清单、覆盖与注入设置 / 刷新间隔 / 暂停态，不含 token、ETag、草稿或 PR 元数据）；体检报告只在进程内存；团队洞察存 `insights.json`（不含提示词正文、检索词、草稿、快照或 token）。
 
 ## 客户端
 
 - 入口 `src/client/entry.jsx` 通过 DSH slots 注册会话级标签页；在 viewArea 之上做一次最小高度适配（`flex:1 1 0; height:100%; min-height:0`），卸载时恢复，避免 DSH 外层布局变化导致滚动裁切。布局以 `.ob-root` 为 **inline-size 容器**，所有响应式规则使用 `@container ob (...)`，不依赖浏览器视口宽度，因此嵌入 DSH 侧栏旁时仍按实际可用宽度排版。
-- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、状态轮询（页面可见时每 3s 读一次 `status` 对齐倒计时；GitHub 轮询完全由 Host 调度器负责，客户端只负责显示与手动触发）、命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」「打开体检与时光机」动作）、规范抽屉、Toast 与主题探测。应用通过 `ResizeObserver` 观察根节点宽度：`<=900px` 进入紧凑导航，`hasData` 变化时重新观察；`sessionId` 从 `entry.jsx` 透传给流程桥。审阅室与体检 / 时光机接入同一 `call` / `mutate` / `pushToast`，写请求一律发送 `{ request: { ... } }`（Typert RPC 约定）；体检视图进入时自动 `doctorRun`，报告只存组件态。
+- `src/client/app.jsx` 负责取数（`connection.rpc.call("/api", "onsync/<method>", { args: { request } })`）、状态轮询（页面可见时每 3s 读一次 `status` 对齐倒计时；GitHub 轮询完全由 Host 调度器负责，客户端只负责显示与手动触发）、命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」「打开体检与时光机」「打开团队洞察」动作）、规范抽屉、Toast 与主题探测。应用通过 `ResizeObserver` 观察根节点宽度：`<=900px` 进入紧凑导航，`hasData` 变化时重新观察；`sessionId` 从 `entry.jsx` 透传给流程桥。审阅室、体检 / 时光机与团队洞察接入同一 `call` / `mutate` / `pushToast`，写请求一律发送 `{ request: { ... } }`（Typert RPC 约定）；体检视图进入时自动 `doctorRun`，报告只存组件态；洞察在挂载、仓库 / 规范修订变化时静默重取 `insights`，刷新按钮只重取分析、不触发 GitHub 同步。
 - 导航抽屉、规范抽屉、命令面板、创作工坊的删除确认 / PR 表单与审阅室的合并 / 关闭确认可以叠层，统一登记在 **modal 栈**：只有最上层响应 Esc / Tab，Tab 在层内循环；打开期间背景 `inert`（布尔值 / `undefined` —— React 19 不再把空字符串当作 `inert` 真值），关闭后焦点归还到仍然可见的触发按钮。创作工坊与审阅室的对话框都经 `createPortal` 渲染到 `.ob-root` 顶层（不在会被 `inert` 的 `.ob-shell` 内），共享 `src/client/modal.js` 的 `useModalFocus`；焦点归还等待关闭中的子树解除 `inert` 后重试（`restoreWhenReady`），PR 对话框通过 `returnFocusRef` 记住提交按钮，即使它在准备提交时被暂时禁用也能准确归还。正文 Markdown 编辑器有显式 `:focus-visible` 环。
 - 复制按钮调用异步剪贴板并检查 Promise；失败时保留原文、Toast 提示「复制失败」，不会把按钮改成「已复制」。亮色/暗色跟随 DSH 的 `data-theme` / `prefers-color-scheme`，通过 `--ob-*` 令牌与 DSH `--dsw-*` 变量对齐。
 - 视图主体为展示组件；所有写操作（暂停、预算、覆盖、切换仓库、草稿保存/删除、提交与刷新 PR、审阅合并 / 关闭、快照创建 / 删除 / 导入 / 恢复）经 RPC 落到 Host 后重新读取 `status`。Host 返回新对象后，状态较旧的子视图通过 `key={u}` 重挂，避免尺寸/局部状态残留。创作工坊的本地表单态专门处理脏状态、跨视图修订跳转与离开确认。审阅室在 `mutate` 成功后先乐观归档详情与队列（终态、禁用动作、切换筛选），再以 `reviewList` / `reviewDetail` 的实时结果覆盖；详情加载带序号令牌，快速切换 PR 时旧响应不会覆盖新选择；列表每 30 秒静默刷新，详情仅按需 / 显式刷新。体检与时光机的模态（新建 / 恢复 / 导入 / 删除 / 导出）同样走 App 级 `useModalFocus`；`historyRestore` / `historyImport` / `historyCreate` 成功后会重读 `status`，对比结果由 `historyCompare` 单独取回；关闭模态后焦点归还触发按钮。
-- 样式分 10 个模块（`styles-core` 令牌与布局、`styles-overview`、`styles-standards`、`styles-flow`、`styles-settings`、`styles-overlays`、`styles-authoring`、`styles-bridge`、`styles-review`、`styles-doctor`，由聚合入口 `styles.js` 引入），全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持容器查询（1180 / 1080 / 900 / 760 / 640 / 400 等宽度带）、明暗主题与 `prefers-reduced-motion`。
+- 样式分 11 个模块（`styles-core` 令牌与布局、`styles-overview`、`styles-standards`、`styles-flow`、`styles-settings`、`styles-overlays`、`styles-authoring`、`styles-bridge`、`styles-review`、`styles-doctor`、`styles-insights`，由聚合入口 `styles.js` 引入），全部以 `ob-` 前缀隔离，避免污染 DSH 宿主；支持容器查询（1180 / 1080 / 900 / 760 / 640 / 400 等宽度带）、明暗主题与 `prefers-reduced-motion`。
 
 ## 扩展点
 
@@ -271,7 +309,8 @@ history.json     本机快照 { version, savedAt, entries[] }，最多 24 条 / 
 - **流程桥扩展点**：`flow-bridge.js` 的 prompt 生成、节点布局、模式与预算都是纯函数；新增节点类型或门型时同步更新单测与 `docs/SECURITY.md` 的信任边界，并在真实 DSF Studio 中复验。
 - **审阅室扩展点**：`review.js` 的路径白名单、分支正则、字段对比、行级 diff 与四道门禁都是纯函数；新增受管文件类型或合并策略时，必须同时更新白名单、门禁、单测、`docs/SECURITY.md` 与真实 E2E 夹具。写动作只应在 `enqueueMutation` 内、重读并重校验之后发生。
 - **体检 / 时光机扩展点**：`doctor.js` 的检查组与 `github-probe.js` 的只读请求是纯函数 / 单次调用；新增检查时不得在体检路径引入写操作，并同步更新 `SECURITY.md`、单测与 E2E。`time-machine.js` 的捕获 / 导入 / 恢复是纯变换；新增 `kind` 或设置字段时必须同步更新限额、保护策略、恢复回执与 `history-host` 测试。历史读写只允许经 Host 写队列与 `store.historyPath`。
-- **后续路线**：v9 团队洞察、v10 场景配方与交付，见 `CHANGELOG.md` 与 `docs/ROADMAP.md`。
+- **团队洞察扩展点**：新增观测来源时必须先证明它属于“真实抵达模型 / 真实工具调用”，经纯函数记录器进入账本；不得向 schema 加入提示词、query 或会话自由文本。新增覆盖状态 / 状态优先级 / 上限时要同步 `insights.test.mjs`、UI 图例与脚注、Markdown 导出和 `SECURITY.md`。只读 RPC 不得写台账；`insightsReset` 是唯一清空入口，且绝不能触发同步或影响其他本机数据。
+- **后续路线**：v10 场景配方与交付，见 `CHANGELOG.md` 与 `docs/ROADMAP.md`。
 
 ## 不变量（测试守护）
 
@@ -303,3 +342,8 @@ history.json     本机快照 { version, savedAt, entries[] }，最多 24 条 / 
 26. 恢复只能改本机工作副本：`cache.etag` 置空并带 `restoredFrom` / 警告，不调用 GitHub、不改草稿 / 提案 / 活动；默认不覆盖设置，勾选时只恢复刷新间隔 / 暂停 / 注入 / 覆盖；下一次同步必须重新向远端校验；恢复前若有在飞同步，必须先 abort 并等待其过期结果（恢复后重新校验由真实 E2E 守护；在飞同步 abort 分支由代码审阅确认，未单独自动化测试）。
 27. 快照导入必须校验格式 / 版本 / 大小（≤3 MiB）/ schema / 同仓；跨仓快照不得导入或恢复；重复 id 不覆盖现有条目；导出 JSON 不含 token / ETag / 本机路径（单测 + E2E 守护）。
 28. v8 不得新增 system prompt 文本、工具或修改注入预算；体检 / 时光机的界面操作不改变注入，只有显式恢复旧快照会临时改变本机工作副本（单测 / smoke / E2E 守护）。
+29. 洞察只记录真实系统提示词组装（非空 `combined.text`）与 `onboard_list` / `onboard_get` / `onboard_search` 成功调用；预览、状态轮询、注射实验室、体检 / 流程桥 / 审阅室 RPC 与 `onboard_sync` 不得增加计数（Host 测试 + 真实浏览器 E2E 守护）。
+30. 洞察账本不得含提示词正文、检索 query、会话内容、模型回答或凭据；只能含计数、规范 id、工作区标签与时间戳；导出 / 页面检查无 token、无 prompt / query / transcript 字段（单测 + E2E 守护）。
+31. 重置洞察必须清理台账并持久化 reset 活动，保持设置 / 同步缓存内容 / 草稿 / 快照历史不变，且不触发 GitHub 同步或网络请求；UI 刷新只重取 `insights`（Host 测试 + 真实 E2E 守护）。
+32. 覆盖六态互斥优先级必须为 `disabled → active → read → budget → searched → silent`；UI 脚注、图例、报告与 `coverageStatus` 一致；`reached` 不含预算外 / 停用 / 未用（单测 + E2E 守护）。
+33. v9 不得新增或修改 system prompt 文本、工具 schema / 描述或注入预算；`renderCombinedPrompt` 输出与 v8 保持一致，观测仅作为副作用不改变返回值（单测 / smoke / 真实 E2E 守护）。

@@ -1,8 +1,72 @@
-# 界面截图（v8.0.0）
+# 界面截图（v9.0.0）
+
+`v9/` 下 11 张截图来自**真实 DSH Web GUI**（`onboard-verify` profile，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，HEAD `bb852c20ad3eea5465ac1db7680272f5a6f4f95e`；同时装载真实 `deepseek-flow 0.11.0`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自最终冻结构建 `lib/client.rev = f8541a803f10`（`lib/client.js` 1,182,356 字节，sha256 `3cc5bd181f94dae2debeaf94d84ee4113868ab069e0ab18427815a45fea897ee`；`lib/index.js` 374,528 字节，sha256 `3da9b5f60709e7e72ec61f4bf0b00c7fba21ac9dc8bf02e3d5b34354f079bd37`），截图采集轮实例 PID 3044（`.tmp/server-v9i.log`）；R10–R12 仅改 Host，client 产物未变，最终证据轮使用 PID 40216（`.tmp/server-v9m.log`，14:37–14:52）与最终实例 PID 40296（`.tmp/server-v9n.log`，14:52 起）。采集时间 2026-12-21 12:43–12:44（Asia/Shanghai；R01–R09 全部整改并重建后的重拍，截图均在回滚大型夹具、恢复正常播种之后采集）。暗色为宿主默认，浅色通过 `page.emulateMedia({ colorScheme: "light" })` 让宿主与插件同时切换。`v8/`、`v7/` 及更早目录保留为存档；截图是真实运行记录，不是像素级回归基线。另有 4 张大型夹具截图在 [`docs/iterations/evidence/v9/large/`](../iterations/evidence/v9/large/)（14:51，40 条 recent / 24 工作区 / 390 顶部），不混入正常状态截图集。
+
+## v9.0.0 · 团队洞察 Team Insights
+
+`e2e-insights.mjs` 在真实插件上跑通 10 组 112 项：真实重置模态（焦点 / Esc / 取消 / 确认）→ 重置后空态与本地不变量 → 在真实验收会话「同频 Onboard Sync 插件验收测试」中触发 5 次真实 `onboard_*` 工具调用 → 逐项对照本机台账（6 次提示词渲染 / 6252 字符 / 5 次工具调用 / 11 条标准：8 已注入、1 仅读取、2 尚未用到）→ 隐私检查 → Markdown 导出与剪贴板复制 → 覆盖地图抽屉与焦点回归 → 推荐跳转体检再返回 → 390 可读性与触控（R06）→ 终态一致性。R01–R09 整改后：`07` 显示全部 11 条最近活动；`01` 重置模态初始焦点在安全按钮「先不重置」；390 三张为加大字号与热区后的重拍。数据来自实际注入钩子与工具调用，不是 mock RPC。重置与播种会改写验证 profile 的 `insights.json`，结束时台账保留播种结果；不改标准、设置、草稿与快照历史。
+
+证据生成命令：
+
+```powershell
+$env:ONBOARD_E2E_URL = "http://127.0.0.1:56873/?token=..."   # 从 .tmp/server-v9i.log 取实际地址
+$env:PLAYWRIGHT_PATH = "D:/agent working/dsh-deepseek-flow/node_modules/playwright"
+$env:ONBOARD_E2E_SHOTS = ".tmp/v9i-e2e"
+node scripts/e2e-insights.mjs    # 10 组 112 项：重置 / 空态 / 真实观测 / 对账 / 隐私 / 导出 / 抽屉 / 体检跳转 / 可读性 / 终态
+```
+
+### 桌面 · 暗色 1440 × 900（团队洞察关键状态）
+
+| 重置确认 · 真模态（背景 inert；初始焦点在「先不重置」） | 重置后空态（全部尚未用到） | 洞察总览 · 统计与覆盖率 |
+| --- | --- | --- |
+| ![重置确认模态](v9/01-insights-reset-dialog-1440.png) | ![团队洞察空态](v9/02-insights-empty-1440.png) | ![团队洞察总览](v9/03-insights-top-1440.png) |
+| **14 天观察趋势（逐日数值可被辅助技术读取）** | **标准覆盖地图（互斥主渠道）** | **质量信号与行动建议** |
+| ![观察趋势](v9/04-insights-trend-1440.png) | ![覆盖地图](v9/05-insights-coverage-1440.png) | ![质量信号](v9/06-insights-quality-1440.png) |
+| **最近观测（11 条真实事件全部展示）** | | |
+| ![最近观测](v9/07-insights-recent-1440.png) | | |
+
+### 桌面 · 浅色 1440 × 900
+
+| 浅色 · 团队洞察总览（累计注入口径：8 条已注入 / 占标准库 73%） |
+| --- |
+| ![浅色团队洞察](v9/08-insights-light-1440.png) |
+
+### 手机 · 390 × 844（暗色）
+
+| 390px · 洞察顶部与统计 | 390px · 覆盖地图 | 390px · 观察趋势 |
+| --- | --- | --- |
+| ![390 团队洞察顶部](v9/09-insights-390-top.png) | ![390 覆盖地图](v9/10-insights-390-coverage.png) | ![390 观察趋势](v9/11-insights-390-trend.png) |
+
+### 自动断言覆盖的矩阵（v9）
+
+- `e2e-insights.mjs`：**112/112**，10 组（3 + 28 + 14 + 43 + 3 + 9 + 3 + 2 + 3 + 4）。1440×900 暗色关键状态（重置模态、空态、总览、趋势、覆盖、质量、最近观测）、1440×900 浅色总览、390×844 暗色顶部 / 覆盖 / 趋势；390 校验 `.ob-main__scroll` 与 `document.body` 无横向溢出、无越界元素（装饰性 `.ob-ins-hero__bg` 被容器裁切，按设计排除）、14 个字号探针达到下限、≥5 个主操作均 ≥44×44px；重置、导出、抽屉、体检跳转与终态一致性均走真实宿主；全程 0 console / page error。
+- **大型夹具**（辅助证据，不动正常截图）：`large-check.mjs` 15/15；40 条 recent 全量渲染、24 个工作区不截断（1440 两列 / 390 单列）、累计注入 9 条（active 8 + disabled 1）口径、六态含已停用、390 操作热区；截图与 15 项实测摘要见 [`evidence/v9/large/`](../iterations/evidence/v9/large/)。
+- `e2e.mjs`：**十一视图 × 六视口**（1440×900、1180×860、1080×860、900×800、768×900、390×844）的布局 / 导航 / 无溢出 / 焦点 / 命令面板等覆盖到团队洞察视图；`99/99`（视图矩阵截图在 `.tmp/v9i-main/`，未全部归档）。
+- 其它真实验收同构建回归：`e2e-authoring` 34/34、`e2e-bridge` 64/64（含真实 DSF）、`e2e-doctor` 56/56；单测 **197/197**、客户端 smoke **1227** 字面 + 15 动态前缀。
+- 证据日志：[`docs/iterations/evidence/v9/`](../iterations/evidence/v9/README.md)，其中 `e2e-insights.log`（112/112）、`e2e-insights-large.log`（15/15）、`e2e-main.log`（99/99）、`e2e-authoring.log`、`e2e-bridge.log`、`e2e-doctor.log`、`insights-ledger.json`、`insights-report.md`、`insights-summary.json` 与 `large/` 7 文件；截图原目录 `.tmp/v9i-e2e/`（UTF-16 捕获日志归档时已转存为 UTF-8）。
+- 独立复审：`v9-reviewer` 首轮 `PASS WITH FIXES`（1 P1 + 5 P2 + 3 P3）→ 终审新增 R10（P2）/ R11（P2）/ R12（P3）→ 全部整改后最终复核 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3 未关闭**（累计 12 项全部关闭）；最终结论与覆盖范围见 [`reviews/v9.0.0.md`](../iterations/reviews/v9.0.0.md)。
+
+### 截图文件校验和（v9，11 张）
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `v9/01-insights-reset-dialog-1440.png` | 300,720 | `2c8bf65a3c3904843d0a3362995f246cf16e87b170f360257fea96cb366c90cd` |
+| `v9/02-insights-empty-1440.png` | 548,619 | `8ba726a21f28c63303acf47406b9d7e0f0b16e1f20314f66894815d8a6b6be3b` |
+| `v9/03-insights-top-1440.png` | 536,217 | `3cebb24c31264bf3ad61307cf8f09489e6b3368aeae7db391cfe81613c0d1e18` |
+| `v9/04-insights-trend-1440.png` | 421,447 | `d5f34d53850e5fc3a91426cea03436dc0fceaea185b6b448420f99d1bc5a623e` |
+| `v9/05-insights-coverage-1440.png` | 404,966 | `b08d7d5ddd13faf31c1573cb552810d5e13192ec71e5c4592c7ac5412fbfe84c` |
+| `v9/06-insights-quality-1440.png` | 442,877 | `f7e64b00629723575f373bc9f35b613aae11d4c75ec4b6e375865913976f0d6a` |
+| `v9/07-insights-recent-1440.png` | 410,977 | `090b2138acf9e3018fe78aaaebe7bd2db8caf3a9b9847e56d82905fb1b6da42e` |
+| `v9/08-insights-light-1440.png` | 513,685 | `df42d09a0a7e42ff14f90e23347b420fd799990f89e399ce482a64fb3a219046` |
+| `v9/09-insights-390-top.png` | 214,930 | `26440fe9fe5ce78c0066f4c04330dd9ddc64b75e97f5c45c78055699a9ca79b1` |
+| `v9/10-insights-390-coverage.png` | 159,034 | `af7d781887fe1642eade535f544c198c9107dfe3591b0d90457d69110623b155` |
+| `v9/11-insights-390-trend.png` | 162,170 | `5bf4c2bbed8288bba87d001231425d09b57b29f218af9aca4bd95bbb4af0b941` |
+
+---
+
+## v8.0.0 存档 · 体检与时光机 Doctor & Time Machine
 
 `v8/` 下 18 张截图来自**真实 DSH Web GUI**（`onboard-verify` profile，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，HEAD `bb852c20ad3eea5465ac1db7680272f5a6f4f95e`；同时装载真实 `deepseek-flow 0.11.0`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自最终冻结构建 `lib/client.rev = 493828c46959`（`lib/client.js` 1,083,198 字节，sha256 `a6d36f2687164f336e4e7bf09c2573994c3f53c5e309ae5f4a39fb85337318d0`；`lib/index.js` 323,674 字节，sha256 `8956efab8fdff69bbe37d6a4029a0222f220417342bfe0b35c1765cbccc5ccb5`），验证实例 PID 44512；采集时间 2026-12-21 09:40–09:43（Asia/Shanghai；首轮复审整改与追加 P2 残留修复后的最终重拍）。暗色为宿主默认，浅色通过 `page.emulateMedia({ colorScheme: "light" })` 让宿主与插件同时切换。`v7/` 及更早目录保留为存档。
-
-## v8.0.0 · 体检与时光机 Doctor & Time Machine
 
 `e2e-doctor.mjs` 在真实插件上跑通：真实 GitHub 只读体检（5 个检查组 22 项）、首次基线 / 手动快照 / 跨仓导入拒绝 / 同仓导入 / 差异对比 / 恢复前自动存档 / 恢复后体检退化 / 恢复基线 / 真实同步恢复全绿 / 逐条清理；结束时只留本机基线，测试可重复执行。截图里出现的 `onboard-sync-snapshot-*.json` 由真实「导出」按钮下载，JSON 证据已脱敏归档到 `docs/iterations/evidence/v8/`。
 

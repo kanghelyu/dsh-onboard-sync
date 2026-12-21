@@ -26,6 +26,7 @@ import { StandardsView } from "./views/standards.jsx";
 import { AuthoringView } from "./views/authoring.jsx";
 import { ReviewView } from "./views/review.jsx";
 import { DoctorView } from "./views/doctor.jsx";
+import { InsightsView } from "./views/insights.jsx";
 import { BridgeView } from "./views/bridge.jsx";
 import { clientErrorCodeFor } from "../shared/remote-errors.js";
 import { InjectionView } from "./views/injection.jsx";
@@ -46,6 +47,7 @@ const NAV_ITEMS = [
   { id: "injection", label: "注入实验室", icon: "injection", hint: "Injection Lab · 预览上下文注入" },
   { id: "flow", label: "标准流", icon: "flow", hint: "Standard Flow · 从仓库到上下文" },
   { id: "activity", label: "同步动态", icon: "activity", hint: "Activity · 每一次同步与覆盖" },
+  { id: "insights", label: "团队洞察", icon: "target", hint: "Team Insights · 看见哪些标准真正抵达 Agent" },
   { id: "doctor", label: "体检与时光机", icon: "shield", hint: "Doctor & Time Machine · 先诊断，再回到任何一刻" },
   { id: "settings", label: "设置", icon: "settings", hint: "Settings · 节奏与数据源" }
 ];
@@ -338,6 +340,7 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
       { key: "act:authoring", group: "操作", icon: "pen", title: "打开创作工坊", desc: "起草与修订团队规范，提交可评审的 Pull Request", keywords: "authoring studio draft pr 创作 工坊 草稿 提交 修订 规范", run: () => { onNavigate("authoring"); onClose(); } },
       { key: "act:review", group: "操作", icon: "gitPull", title: "打开审阅室", desc: "逐字段、逐行审阅规范 PR，核验门禁后合并或关闭", keywords: "review room pr 审阅 评审 合并 merge close 关闭 门禁 diff", run: () => { onNavigate("review"); onClose(); } },
       { key: "act:doctor", group: "操作", icon: "shield", title: "打开体检与时光机", desc: "一键诊断同步链路，保存、对比并恢复本机规范快照", keywords: "doctor history time machine 体检 诊断 时光机 快照 恢复 历史 snapshot restore", run: () => { onNavigate("doctor"); onClose(); } },
+      { key: "act:insights", group: "操作", icon: "target", title: "打开团队洞察", desc: "查看标准触达覆盖、注入趋势、检索缺口与质量建议", keywords: "insights analytics coverage usage 洞察 覆盖 统计 趋势 缺口 质量 触达", run: () => { onNavigate("insights"); onClose(); } },
       { key: "act:bridge", group: "操作", icon: "bridge", title: "打开流程桥", desc: "把选中的团队规范编译成 DeepSeek Flow 工作流并导入当前会话", keywords: "bridge flow deepseek flow 流程 桥 门禁 工作流 编译 导入 激活", run: () => { onNavigate("bridge"); onClose(); } },
       { key: "act:settings", group: "操作", icon: "settings", title: "调整同步节奏与数据源", desc: "刷新间隔、暂停、仓库与本地覆盖", keywords: "settings 设置 间隔 仓库 覆盖", run: () => { onNavigate("settings"); onClose(); } }
     ].filter((item) => has(`${item.title} ${item.desc} ${item.keywords}`));
@@ -876,6 +879,8 @@ export function App({ connection, sessionId }) {
     viewNode = <ReviewView data={data} now={now} call={call} mutate={mutate} pushToast={pushToast} navigate={navigate} portalRootRef={rootRef} />;
   } else if (view === "doctor") {
     viewNode = <DoctorView data={data} now={now} call={call} mutate={mutate} refresh={refresh} refreshing={refreshing} pushToast={pushToast} portalRootRef={rootRef} />;
+  } else if (view === "insights") {
+    viewNode = <InsightsView data={data} now={now} call={call} pushToast={pushToast} navigate={navigate} openStandard={openStandard} portalRootRef={rootRef} />;
   } else if (view === "flow") {
     viewNode = <FlowView data={data} now={now} navigate={navigate} openStandard={openStandard} setFilter={setFilter} refresh={refresh} refreshing={refreshing} />;
   } else if (view === "activity") {

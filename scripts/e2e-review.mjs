@@ -24,10 +24,11 @@
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ensureOnboardApp } from "./lib/e2e-open.mjs";
 
 const require = createRequire(import.meta.url);
 const url = process.argv[2] || process.env.ONBOARD_E2E_URL;
-const sessionTitle = process.env.ONBOARD_E2E_SESSION || "可视化项目规范共享与自动同步插件";
+const sessionTitle = process.env.ONBOARD_E2E_SESSION || "同频 Onboard Sync 插件验收测试";
 const shots = process.env.ONBOARD_E2E_SHOTS || "";
 const fixturePath = process.env.ONBOARD_E2E_REVIEW_PRS || ".tmp/v7-prs.json";
 const failures = [];
@@ -101,12 +102,7 @@ async function openApp() {
   await page.waitForTimeout(3500);
   const resume = page.getByRole("button", { name: "继续", exact: true });
   if (await resume.count()) { await resume.first().click(); await page.waitForTimeout(500); }
-  const session = page.getByText(sessionTitle, { exact: true }).first();
-  if (await session.count()) { await session.click(); await page.waitForTimeout(2200); }
-  const tab = page.getByText("同频 Onboard", { exact: true }).first();
-  if (await tab.count()) await tab.click();
-  await page.waitForSelector(".ob-root", { timeout: 25000 });
-  await page.waitForTimeout(1500);
+  await ensureOnboardApp(page, sessionTitle, { waitMs: 1500 });
 }
 
 const filterButton = (label) => page.locator(".ob-review-filter", { hasText: label }).first();

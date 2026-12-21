@@ -19,10 +19,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
+import { ensureOnboardApp } from "./lib/e2e-open.mjs";
 
 const require = createRequire(import.meta.url);
 const url = process.argv[2] || process.env.ONBOARD_E2E_URL;
-const sessionTitle = process.env.ONBOARD_E2E_SESSION || "可视化项目规范共享与自动同步插件";
+const sessionTitle = process.env.ONBOARD_E2E_SESSION || "同频 Onboard Sync 插件验收测试";
 const shots = process.env.ONBOARD_E2E_SHOTS || "";
 const failures = [];
 let checks = 0;
@@ -98,7 +99,8 @@ const { evaluateFlowLogic } = await import(pathToFileURL(resolveDsfEvaluator()).
 const browser = await chromium.launch({ channel: "msedge", headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const consoleErrors = [];
-page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
+page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(`${message.text()} @ ${message.location().url || "(no url)"}:${message.location().lineNumber ?? "?"}`); });
+page.on("requestfailed", (request) => { console.log(`  · requestfailed ${request.method()} ${request.url().slice(0, 160)} — ${request.failure()?.errorText || "?"}`); });
 page.on("pageerror", (error) => consoleErrors.push(`PAGEERROR ${error.message}`));
 
 async function openApp() {
@@ -106,18 +108,7 @@ async function openApp() {
   await page.waitForTimeout(3500);
   const resume = page.getByRole("button", { name: "继续", exact: true });
   if (await resume.count()) { await resume.first().click(); await page.waitForTimeout(500); }
-  let session = page.getByText(sessionTitle, { exact: true }).first();
-  if (!(await session.count())) {
-    // A fresh DSH process collapses older conversations behind this control.
-    const expand = page.getByText(/展开其余\s*\d+\s*个会话/).first();
-    if (await expand.count()) { await expand.click(); await page.waitForTimeout(900); }
-    session = page.getByText(sessionTitle, { exact: true }).first();
-  }
-  if (await session.count()) { await session.click(); await page.waitForTimeout(2200); }
-  const tab = page.getByText("同频 Onboard", { exact: true }).first();
-  if (await tab.count()) await tab.click();
-  await page.waitForSelector(".ob-root", { timeout: 25000 });
-  await page.waitForTimeout(1600);
+  await ensureOnboardApp(page, sessionTitle, { waitMs: 1600 });
 }
 
 async function gotoBridge() {

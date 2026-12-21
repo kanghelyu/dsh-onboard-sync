@@ -17,6 +17,7 @@ DSH Agent 与会话；PR 上的评审者只看到 Pull Request；合并后默认
 - 远端内容进入 system prompt 前会经过：纯文本化（压缩空白/换行）、单行 rule 限制、字符预算截断、固定模板包裹。它可能影响模型回答（这是产品目的），但不能单独授予工具权限或改变插件代码；敏感操作仍受 DSH 自身工具权限控制。
 - 本地 UI 不直接访问 GitHub 或文件系统；所有写设置/覆盖/草稿/提交/审阅动作都经 Typert RPC 校验。草稿不是标准，不会进入提示词、工具或团队仓库，直到用户显式提 PR 且被合并。审阅室的合并 / 关闭也需要用户在 Portal 模态里二次确认。
 - v8 的体检只读、快照只在本地：体检对 GitHub 只做一次只读探测；时光机读写 `history.json` 并可在用户确认后替换本机 cache，不新增任何 GitHub 写动作；体检与历史都不新增提示词或工具。
+- v9 的团队洞察是一本**本机、最小化**的观测账本：不访问网络、不上报、不进入 system prompt / 工具结果 / 同步缓存；只记录真实上下文注入与 `onboard_*` 工具调用的计数、规范 id、工作区标签与时间戳；不新增工具或提示词，重置只清 `insights.json`。
 
 ## 令牌
 
@@ -54,6 +55,7 @@ DSH Agent 与会话；PR 上的评审者只看到 Pull Request；合并后默认
 | 审阅列表 / 详情 | 最多 40 个 PR；开放 PR 摘要最多 8 个；单 PR ≤ 40 个文件；单文件正文 ≤ 20,000 字符；PR body 行级 diff ≤ 700 行 / 160k 矩阵；正文 diff ≤ 400 行 / 700 行 / 160k 矩阵；展示侧再裁剪 |
 | 历史快照 | 每仓最多 24 条；标签 ≤ 60 字符；单条与导入文件 ≤ 3 MiB；仅接受本插件导出的 `onboard-sync-snapshot@1` 且同仓；`history.json` 损坏时备份为 `history.corrupt-*.json` |
 | 体检报告导出 | 仅由用户点击「导出 JSON」触发；内容 `{ report, diff, previousAt }`，只含状态 / 检查结果 / 标准 id 摘要与 Markdown 报告，不含 token、请求头或本机路径；报告本身不落盘 |
+| 团队洞察台账 | `recent` ≤ 40 条、工作区 ≤ 24 个、UTC 日桶 ≤ 14 天、每标准工作区 ≤ 12；计数为非负整数、id 限 72 字符；只存计数 / 规范 id / 工作区标签 / 时间戳，不存 prompt、query、模型输出或 token；`insights.json` 损坏时备份为 `insights.corrupt-*.json` 后从空账本继续 |
 
 YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 frontmatter 的单条标准被跳过并进入 `warnings`，不会拖垮整次同步；**manifest 明确列出的文件缺失**则整次拒绝，避免静默丢标准。
 
@@ -94,6 +96,18 @@ YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 fr
 - **零新增写面与提示词面**：v8 不新增 GitHub 写入、不新增 `onboard_*` 工具或 system prompt 文本、不修改注入预算；快照与体检只在用户打开第 10 个视图 / 主动确认时使用；只有显式恢复旧快照会临时改变本机工作副本，并在下一次同步时被远端校正。
 - **验证**：`time-machine.test.mjs` 16 项、`doctor.test.mjs` 14 项、`github-probe.test.mjs` 6 项、`history-host.test.mjs` 6 项；`e2e-doctor.mjs` 56 项真实浏览器验收（真实只读探测、真实快照 / 导出 / 导入 / 恢复 / 同视图自动重检退步 / 恢复 / 清理）；坏 JSON / 3 MiB 字节上限 / 满仓 UI 提示不在固定 E2E 中模拟；跨仓导入由 E2E 真实上传覆盖；恢复设置 off/on 由 `time-machine.test.mjs` 的纯函数 / Host 测试与 reviewer 探针覆盖（固定 E2E 未勾选）；恢复前等待在飞同步的 abort 分支未单独自动化测试，由代码审阅确认。
 
+## 团队洞察安全（v9）
+
+- **零新增网络面**：v9 的 `insights`、`insightsExport` 与 `insightsReset` 都是本地 RPC；不访问 GitHub、不发遥测、不写远端。`insightsExport` 仅返回 Markdown 文本与文件名，下载由浏览器端触发；`insightsReset` 不触发同步、不改设置 / 同步缓存 / 草稿 / 历史 / 快照。
+- **只观测真实出口，不观测内容**：注入记录来自 `renderPromptForContext` 中成功且 `combined.text` 非空的真实组装，只取 `includedIds` / `omittedIds` / `chars` / `truncated`；工具记录只取成功的 `onboard_list` / `onboard_get` / `onboard_search`，不把 `query` 传给记录器。`recordToolCall` 只接受 `list` / `get` / `search`，未知工具忽略；`normalizeInsights` 拒绝坏 schema / 旧版本 / 非对象并清洗计数、id、工作区与时间。schema 中**没有**可以承载 prompt、query、模型回答或会话正文的字段。
+- **工作区路径即敏感数据**：`workspaces` 与 `recent[].cwd` 保存本机真实 cwd（或空串）；工作区标签会显示在 UI、导出 Markdown 与归档证据中。分享导出文件、截图或证据前必须检查路径；`insights.json` 未加密，依赖本机账户与文件系统权限，共享电脑请使用独立 DSH profile。
+- **上限与写入**：`recent` 40、`workspaces` 24、`daily` 14、每标准工作区 12；写入为 2.5 秒防抖 + 串行 flush + 原子 rename，损坏文件先备份后从空账本继续；写失败保留 dirty 并下次重试 / `stop()` 时再 flush，不假装已落盘。测试直接读取 `insights.json` 验证不含 token / prompt / 模型响应；页面与导出也断言无 token。
+- **重置语义与失败原子性**：唯一清空入口 `insightsReset`，不清标准、设置、缓存、草稿、历史；UI 使用 Portal `alertdialog`（`role=alertdialog`、`aria-modal`、初始焦点取消、Tab 循环、Esc、背景 inert、焦点归还），不可撤销必须明确告知。重置在写链上排队：等待在途写 → **先写空账本，再写带 reset 活动的 state**，两步都成功后才替换内存并 flush 空账本；任一步失败回滚旧账本与 state、保留旧活动并报错，不伪报成功、不留下磁盘/内存分裂。独立 Host 测试注入 `state.json` 或 `insights.json` 写失败，确认旧账本与内存均保持且后续 `stop()` 不会把空账本写回。
+- **不改变注入面**：v9 不新增或修改 system prompt 文本、工具 schema / 描述与注入预算；`recordInjection` 仅作为真实渲染的副作用，不修改 `combined` 返回值。预览 / 注入实验室 / 体检 / 流程桥 / 审阅室 / `onboard_sync` 不计入观测，避免自我观测污染。
+- **Markdown 导出的注入面**：导出内容包含标准标题、工作区标签、质量信号与最近活动，这些字段可能来自仓库作者或本机路径。`renderInsightsMarkdown` 对所有文本统一做 Markdown/HTML 转义（`<`、`>`、危险链接协议、强调符、反引号、完整代码跨度），表格单元格另转义 `|` 与换行，避免导出的 `.md` 在外部查看器中执行 HTML 或生成 `javascript:` 链接；页面内仍由 React 文本节点渲染。独立测试用 `<img onerror>`、`<script>`、`[点我](javascript:alert(1))`、反引号与管道符载荷验证无原始危险序列。
+- **并发读取守卫**：客户端以 `seqRef` 单调序号只接受最新 `insights` 响应；静默重载、手动刷新、`inert` 模态与 reset 后核对共用守卫，reset 确认时先递增序号使挂起的旧响应失效。真实浏览器探针（`e2e-insights-race.mjs`）挂起旧刷新响应 863 ms，确认重置（302 ms）后于重置后 528 ms 释放，验证随后 1.4 s 仍为空态、磁盘为空、无 console/page error。
+- **验证**：`insights.test.mjs` 18 项（schema、清洗、上限、六态互斥优先级、预算去重、不存 query、启发式、导出与恶意载荷转义）；`insights-host.test.mjs` 8 项（预览 / 状态轮询不计、真实工具与 miss、query 不落盘、重启 / 防抖 / 坏文件备份、cwd 回退、reset 本地性与两阶段磁盘失败回滚、R10 并发 reset 与防抖 flush 串行化）；`e2e-insights.mjs` 112 项真实浏览器验收（含隐私与剪贴板 / 导出检查、390 字号/触控与逐日 a11y、全量播种 11 条 recent 与 1 个工作区）；独立归档大型夹具 15 项（40 recent / 24 工作区 / 390 单列）；`e2e-insights-race.mjs` 12 项真实并发探针。未在浏览器 E2E 中模拟：坏 `insights.json`、跨午夜翻转、300 秒自动刷新 tick；这些由单测 / Host 测试或代码审阅覆盖，并在 `ACCEPTANCE.md` 写明；并发 reset / 防抖 flush 与磁盘失败回滚由 Host 单测和 R09/R10 探针 / 复审探针覆盖。网络抓包级“重置零同步请求”未做，由代码路径与本地不变量断言支撑。
+
 ## 流程桥（v6）
 
 - **最小信任扩展**：流程桥不引入新的网络、凭据或文件写入面。编译在 Host 的 `flow-bridge.js` 纯函数中完成；预览 / 导出 / 复制只经只读 RPC `onsync/bridgePreview`，**不写 `state.json`、不调用 DSF**。用户显式点击「导入并激活」后，由客户端直接调用 DeepSeek Flow 插件自己的 `dflow/allFlows`、`dflow/put`、`dflow/activate`；DSF 按自己的权限模型把流程写入当前会话的 DSF 存储。本插件不直接读写 `~/.dsh/deepseek-flow/`，也不绕过 DSF 的校验与修订检查。
@@ -114,6 +128,7 @@ YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 fr
 - 提交 PR 失败（权限不足、分支已存在、网络/限流、校验失败）：草稿保留，错误脱敏后回显并记录活动；不创建虚假的 `proposal`，不把失败当成已提交。
 - 审阅室合并 / 关闭失败（权限不足、PR 已变化、合并冲突、分支清理失败、合并后刷新失败）：区分「未写入」「写入成功但后续失败」——前者不改本地归档，后者保留真实成功状态并如实提示；不把合并失败显示为成功，也不把刷新失败显示为合并失败。
 - 体检探测失败：报告标记对应连接 / 同步项为 warn / fail 并给出脱敏建议，不抛出未处理错误、不伪报全绿；`history.json` 损坏：备份后以空历史启动并记录活动；快照导入 / 恢复失败：不改变现有历史与工作副本，返回脱敏 `ValidationError`；恢复后同步失败：保留已恢复的本机副本与 `restoredFrom` 标记，医生继续提示未远端校验。
+- 洞察台账损坏 / 写失败：启动时坏 `insights.json` 备份为 `insights.corrupt-<ms>.json` 并记 warning 活动，以空账本继续；写入失败保留 dirty，下次调度或 `stop()` 时重试，失败不阻塞同步与工具；导出 / 刷新失败只在洞察视图内提示，不影响标准库与设置；重置失败时保留当前台账并提示。
 - 仓库缓存来自 v5 之前的旧版本、缺少 `manifestFiles`：先强制完整刷新再决定 manifest 为显式登记还是自动扫描，避免把显式清单误判为自动扫描。
 
 ## 隐私
@@ -121,6 +136,7 @@ YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 fr
 - 默认采集：无遥测、无分析上报；只访问配置的 GitHub 仓库。
 - 本机落盘：`dataDir/state.json` 保存设置、最新标准缓存、活动、草稿与 PR 提案元数据（编号、URL、状态、分支、标题）；v7 审阅室列表与详情仅缓存在进程内存，不写入 `state.json`。不保存令牌、会话内容、工作区文件或 GitHub 响应头；活动时间线会记录审阅动作的 PR 编号、标题与合并 sha。
 - v8 新增 `dataDir/history.json` 保存本机快照（规范、清单、覆盖、注入设置、刷新间隔、暂停态；不含 token / ETag / 草稿 / PR 元数据）；最近一次体检报告只在进程内存；活动时间线会记录快照创建 / 删除 / 导入 / 恢复的动作与 id / label（不含 token）。导入 / 导出文件由用户选择路径，导出体检报告或快照 JSON 会写到用户指定位置。
+- v9 新增 `dataDir/insights.json` 保存本机观测账本（计数、标准 id、UTC 日桶、工作区路径标签、最近事件类型 / id / 时间 / 截断与省略标记；**不含**提示词正文、检索词、模型回答、会话内容、token 或 GitHub 响应头）；活动时间线会记录「团队洞察已重置」一条（不含 token）。导出 Markdown 与复制内容包含规范标题 / id、覆盖与计数、真实工作区路径与启发式信号；不含规则正文或凭据。导出文件由用户保存到本地选择的位置，分享前请自行审查路径与团队信息。
 - 面板「隐私」卡片展示当前 `dataDir`、`state.json` 路径与令牌来源，便于审计与清理；清理历史可删除 `history.json` 或在界面逐条删除快照。
 - 卸载/清理：删除 profile 依赖并删除 `dataDir` 即可；不修改 DSH 全局配置或其他插件。
 
@@ -135,3 +151,4 @@ YAML 解析使用 `yaml` 包的安全解析；不允许自定义 tag。畸形 fr
 - 体检不检查 GitHub Actions / 分支保护 / CODEOWNERS / CI 状态，也不验证 token 的写权限（仅反映 GitHub 返回的 `permissions` 位）；不做后台定时体检或自动修复；最近一次报告只在 Host 进程内存，重启后 diff 重新开始。
 - 本机快照不是远端备份、不跨设备同步、不加密；卸载插件或删除 dataDir 会丢失历史；恢复后若远端已前进，下一次同步会回到远端最新状态；导入快照的内容真实性由导入者自行负责。恢复时若同时勾选「恢复设置」，会一并恢复当时的注入 / 刷新间隔 / 暂停 / 覆盖设置（仓库始终固定为当前仓）。
 - 体检与时光机未做真实 GitHub 写操作（v8 无写路径）；跨仓 / 损坏 / 超限导入与满仓清理的 UI 错误分支由单测 / Host 测试覆盖，未在浏览器 E2E 中逐一走。
+- 团队洞察是**本机视角**，不是团队级遥测：看不到其他开发者 / 设备上的注入与工具调用，也不能证明标准改变了回答质量；覆盖是行为代理而非培训成效；质量信号（重复 / 冲突）为规则文本启发式，存在误报 / 漏报，不调用模型、不自动修改标准；只统计 `onboard_*` 工具与系统提示词装配，无法观测模型是否真正遵循了规则、用户是否手工阅读了 GitHub、以及本插件之外注入的规范。工作区路径会出现在 UI / 导出 / 归档证据中；`insights.json` 不加密、不跨设备同步、不随卸载保留（位于 dataDir，可删除）。重置不可撤销。浏览器未穷举上限 / 坏文件 / 并发 / 跨午夜 / 自动刷新 tick，见 `ACCEPTANCE.md`。

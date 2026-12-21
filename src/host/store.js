@@ -13,6 +13,7 @@ export class OnboardStore {
     this.root = resolve(root);
     this.statePath = join(this.root, "state.json");
     this.historyPath = join(this.root, "history.json");
+    this.insightsPath = join(this.root, "insights.json");
     this.seedDir = resolve(seedDir);
   }
 
@@ -84,6 +85,40 @@ export class OnboardStore {
     const payload = JSON.stringify({ version: 1, savedAt: nowIso(), entries }, null, 2);
     await writeFile(temp, payload, "utf8");
     await rename(temp, this.historyPath);
+  }
+
+  // Team Insights is a local-only observation ledger. It never carries prompt
+  // text, search queries or credentials; a damaged file is kept for inspection
+  // and the next observation window starts clean.
+  async readInsights() {
+    let raw;
+    try {
+      raw = await readFile(this.insightsPath, "utf8");
+    } catch (error) {
+      if (error?.code === "ENOENT") return null;
+      throw error;
+    }
+    try {
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("insights root is not an object");
+      return data;
+    } catch (error) {
+      const backup = join(this.root, `insights.corrupt-${Date.now()}.json`);
+      try {
+        await rename(this.insightsPath, backup);
+      } catch {
+        // ignore backup failure; the next write will replace it
+      }
+      return { __corrupt: String(error?.message ?? error), __backup: backup };
+    }
+  }
+
+  async writeInsights(insights) {
+    await this.ensure();
+    const temp = `${this.insightsPath}.tmp-${process.pid}-${Date.now()}`;
+    const payload = JSON.stringify({ version: 1, savedAt: nowIso(), insights }, null, 2);
+    await writeFile(temp, payload, "utf8");
+    await rename(temp, this.insightsPath);
   }
 
   async loadSeed(repository) {

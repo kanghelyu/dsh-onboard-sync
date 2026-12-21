@@ -2,6 +2,29 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v9.0.0 — 2026-12-21 — Team Insights
+
+主题：把“标准写下来了”推进到“标准到底有没有真的用上”。新增第 11 个视图**团队洞察**：在**本机**记录真实系统提示词组装带来的注入与真实 `onboard_list / onboard_get / onboard_search` 工具调用，把“哪些规范已抵达模型、哪些只被读取 / 检索、哪些被预算挤出、哪些从未用到”呈现为一本可导出、可重置的观测账本；并给出 14 天趋势、工作区热度、互斥覆盖地图与启发式质量信号。v9 **没有新增提示词文本、没有新增 Agent 工具、没有修改工具 schema、没有新增 GitHub 写路径、没有云端遥测**；观测只保存在本机 `insights.json`。
+
+### 团队洞察
+- 新增纯函数模块 `src/host/insights.js`（921 行）：`INSIGHTS_VERSION = 1`，账本只含计数、规范 id、工作区标签与时间戳；上限 `recent 40 / workspaces 24 / daily 14（UTC）/ 每标准工作区 12`。`recordInjection` / `recordToolCall` 只记录真实注入与 `list / get / search` 成功调用（`onboard_sync`、RPC、页面预览 / 注入实验室 / 体检 / 流程桥 / 审阅室不计）；不保存提示词正文、检索 query、模型回答、会话内容或 token。`normalizeInsights` 清洗坏数据；`analyzeInsights` 产出 totals、六态互斥覆盖、gaps、重复 / 冲突启发式与可执行建议；`renderInsightsMarkdown` 生成人工导出。
+- 覆盖主渠道固定优先级：**已停用 → 已注入 → 仅读取 → 预算外 → 仅检索 → 尚未用到**；`reached = active + read + searched`（预算外 / 已停用 / 尚未用到不计）。同一标准仍可累计注入、读取与检索命中次数，互斥的只是主渠道状态；`injectedStandards` / `readStandards` 为累计口径。
+- 新增独立文件 `dataDir/insights.json`（外层 `{ version, savedAt, insights }`），2.5 秒防抖 + 串行写链，原子 rename；损坏文件备份为 `insights.corrupt-<ms>.json` 并告警后以空账本继续；Host 停止时 flush。重置走两阶段失败原子路径：先等待在途写并写空账本，再持久化带 reset 活动的 state，全部成功后才替换内存并在写入链上 flush；任一步失败回滚旧账本、保留旧活动并报错，**不触发同步、不改设置 / 缓存 / 草稿 / 历史 / 快照**。
+- Host 接线：`renderPromptForContext` 只有在 `combined.text` 非空时记录一次真实注入；工具成功路径记录 `tool_get / tool_search / tool_list`，工作区按参数 cwd → 执行上下文 / 会话 cwd → `workingDirectory` 回退，全部缺失才显示「未绑定工作区」。新增 RPC `insights` / `insightsExport` / `insightsReset`；`getStatus().insights` 仅返回汇总，不暴露账本正文；仍只有 4 个 `onboard_*` 工具。
+
+### 界面
+- 新增第 11 个视图「团队洞察」（`view = insights`，`src/client/views/insights.jsx` 788 行 + `src/client/styles-insights.js` 444 行）：覆盖率环与六态图例、四张统计卡、14 天双序列 SVG 趋势（逐日值有可访问名称与 role=img）、工作区热度（全量展示最多 24 个）、规范覆盖地图（行内可开标准详情，Esc 还焦点；累计已注入口径用 `injectedStandards`）、质量信号与行动建议、最近观测全量渲染（最多 40 条，计数与列表一致）、隐私页脚；空态 / 加载骨架 / 错误重试。390px 下说明文字与交互热区达到复审后的可读性/触控下限。
+- `刷新数据` 只重取洞察 RPC，不触发 GitHub 同步；`导出 Markdown` / `复制 Markdown` 在浏览器端生成，文件名 `onboard-insights-<owner>-<repo>-<UTC 日期>.md`；重置使用 Portal `alertdialog`（初始焦点取消、Tab 循环、Esc、背景 inert、焦点归还、不可撤销说明）。
+- 新增设计令牌内的暗 / 浅色与 390 响应式样式；命令面板新增「打开团队洞察」；`app.jsx` 导航接入第 11 项；未引入图表 / 状态库依赖。
+
+### 验收与独立评审
+- `node --test test/*.test.mjs`：**197/197** 通过（v8 的 171 项全部保留；新增 `test/insights.test.mjs` 18 项、`test/insights-host.test.mjs` 8 项，共 +26；含互斥优先级组合、预算省略、去重、坏 schema、检索未命中、真实渲染不重复、预览不计数、重启读回、坏文件备份、cwd 回退、reset 本地性、reset 两阶段磁盘失败回滚、R10 并发 reset / 防抖 flush 串行化与 Markdown 安全转义）。
+- `scripts/client-smoke.mjs`：PASS，rev `f8541a803f10`，1227 字面 `ob-*` class + 15 动态前缀（未新增 v9 源码契约）。
+- 真实浏览器 E2E（同一最终冻结构建，R10–R12 整改后 14:36–14:52 重跑）：`scripts/e2e-insights.mjs` **112/112**（10 组：初始与隐私承诺、重置模态与本地不变量、真实验收会话播种 5 次工具调用、逐项对账 43 项（全量 11 条 recent、1 个工作区、累计口径、390 字号与热区、逐日 a11y）、隐私、导出 / 剪贴板、抽屉焦点与 R09 守卫、体检跳转、截图 / 390、终态一致性）；实测 **6 次提示词渲染 / 6252 字符 / 5 次工具调用（get 2、search 2、list 1）/ 0 miss / 0 省略 / 0 截断**，11 条规范覆盖 **8 已注入 + 1 仅读取 + 2 尚未用到**；全部观测归到真实会话工作区 `D:/agent working`。**独立归档大型夹具 15/15**（40 recent、24 工作区、390 单列；脚本与日志只在 `docs/iterations/evidence/v9/large/` 与 `e2e-insights-large.log`，不计入 112 项）；`scripts/e2e-insights-race.mjs` **12/12**（真实挂起旧刷新响应 863ms、确认重置 302ms、重置后 528ms 释放仍为空态；之后复跑洞察 **112/112** 重新播种）；`scripts/e2e.mjs` 扩到 **十一视图 99/99**；`scripts/e2e-authoring.mjs` **34/34**；`scripts/e2e-bridge.mjs` **64/64**（真实 DSF；连续跑批中曾出现 1 项 `ERR_CONNECTION_CLOSED`，14:48 单独重跑通过）；`scripts/e2e-doctor.mjs` **56/56**（连续跑批中曾 1 项同类瞬时错误，14:50 单独重跑通过）。0 console / page error（瞬时失败与重跑均披露）。
+- 冻结构建：`lib/client.rev = f8541a803f10`；`lib/client.js` 1,182,356 B / sha256 `3cc5bd181f94dae2debeaf94d84ee4113868ab069e0ab18427815a45fea897ee`；`lib/index.js` 374,528 B / sha256 `3da9b5f60709e7e72ec61f4bf0b00c7fba21ac9dc8bf02e3d5b34354f079bd37`。最终证据采集实例 PID 40216（`.tmp/server-v9m.log`，14:37），大型夹具临时实例 PID 22556（`.tmp/server-v9-large.log`，14:51），最终实例 PID 40296（`.tmp/server-v9n.log`）；证据归档 [docs/iterations/evidence/v9/](docs/iterations/evidence/v9/README.md)（14 个日志/导出物/时间线 + README + `large/` 7 文件）；截图 `docs/screenshots/v9/` 11 张 + 索引（取同一 client 构建的 12:44 官方运行）。
+- 真实联调 / 测试与独立复审发现并修复：首轮 9 项（1 P1 / 5 P2 / 3 P3）全部整改——最近观测截断 8 条而计数 11 条 → 全量渲染 ≤40 条并补大型夹具；工作区截断 6 条 → 全量 ≤24 并补双列/单列断言；累计「已注入」误用 active → 改用 `injectedStandards`；390 说明文字 7.5–11px、按钮 27–33px → 正文/轴/脚注/触控达标；趋势逐日无 a11y 名称 → role=img + 累计值；`tool_list` 文案误称预算内 → 改为「浏览规范 / 当前可见的标准索引」；重置两阶段非原子 → 空白账本→state→提交内存，失败回滚并补故障注入单测；Markdown 导出注入面 → 转义 HTML/危险链接/强调与完整代码跨度并补恶意载荷单测；静默加载/刷新与重置竞态 → `seqRef` 单调序号守卫 + 真实浏览器并发探针。**终审新增 3 项并全部关闭**：R10（P2）reset 两阶段与防抖 flush 未共用串行链 → 整体迁入 `insightsWriteChain` 并补 2 项并发测试；R11（P2）大型夹具误并入 112 项、文档虚构独立脚本入口 → 全面拆分并清除该表述；R12（P3）R08 实际文案与净增算术残留 → 按实际 UI 与 `18 + 8 = 26` 同步。更早的真实联调还修了：reset 活动不落盘、reset 误触发同步、真实会话 cwd 回退、旧标签易误读、覆盖脚注优先级与实现不一致、DSH 重启后旧 E2E 找不到验收会话（新增 `scripts/lib/e2e-open.mjs` + 会话搜索，5 个既有 E2E 接入）、剪贴板 CRLF 规范化误报、300s 自动刷新影响不变性断言。详见 [v9 迭代记录](docs/iterations/v9.0.0.md) §4.1 与 §4.3。
+- 独立 `v9-reviewer` 复审记录：[docs/iterations/reviews/v9.0.0.md](docs/iterations/reviews/v9.0.0.md)（首轮 `PASS WITH FIXES`，0 P0 / 1 P1 / 5 P2 / 3 P3；终审新增 R10 P2 / R11 P2 / R12 P3；全部整改后最终复核 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3 未关闭**）。
+
 ## v8.0.0 — 2026-12-21 — Doctor & Time Machine
 
 主题：给同步闭环补上**可观测性与可回退性**。新增第 10 个视图**体检与时光机**：一次显式点击，Host 对 GitHub 做一次只读探测，再把连接、同步与缓存、注入、创作、历史归并为 **5 组 22 项**检查，给出可操作修复建议与两次体检的 diff；同时把当前规范 / 清单 / 本机覆盖 / 注入设置保存为**本机快照**（最多 24 条），支持创建、对比、导出、同仓导入、恢复、恢复前自动存档。v8 **没有新增 system prompt 文本、没有新增 Agent 工具、没有新增 GitHub 写路径**。
