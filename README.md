@@ -168,17 +168,13 @@
 dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0/dsh-onboard-sync-10.0.0.tgz
 ```
 
-或直接从源码仓库安装（构建产物已随仓库提交）：
-
-```powershell
-dsh plugin --profile <你的profile> add github:kanghelyu/dsh-onboard-sync
-```
-
 把 `<你的profile>` 换成实际 DSH profile 名（`~/.dsh/profiles/` 下的目录名，例如 `web`、`desktop`）；装完重启对应 DSH profile。若之后在 dsh-market / DSH Discover 中看到本插件，也可以直接在市场里安装。
+
+> 公网 Release tarball 路径已在全新 profile 中实测安装并启动（见 [MARKETPLACE.md](docs/MARKETPLACE.md)）。`github:kanghelyu/dsh-onboard-sync` 简写依赖 pnpm 的 Git 拉取，本机公网测试 7 分钟未完成，**未纳入验收**，请优先使用上面的 Release tarball。
 
 ### 方式 B：DSH 插件面板
 
-在 DSH 的插件管理里安装本地 Bundle / 添加插件，目标目录指向本仓库根目录（已包含构建产物 `lib/`、`cordis.patch.yml` 与 `seed/`），或粘贴上方的 Release tarball 地址 / GitHub 仓库地址；安装后重启 DSH。
+在 DSH 的插件管理里安装本地 Bundle / 添加插件，目标目录指向本仓库根目录（已包含构建产物 `lib/`、`cordis.patch.yml` 与 `seed/`），或粘贴上方的 Release tarball 地址（已实测）；面板是否接受 GitHub 仓库地址取决于宿主版本，未纳入公网验收。安装后重启 DSH。
 
 ### 方式 C：写入本地 profile（开发者）
 

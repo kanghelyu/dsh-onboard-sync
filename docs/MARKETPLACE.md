@@ -40,6 +40,8 @@ Release 附件从冻结 v10 代码上重新打包，除构建产物外只多了�
 
 这次实测只验证**公开安装包能被真实 DSH 5 步装载并渲染**；业务验收仍以冻结构建 `c1ba50df1a16` 的五轮复审与全套 E2E 为准。安装日志与探针结果在 `.tmp/release-install-check.log`、`.tmp/release-install-probe.utf8.json`（不随仓库发布）。
 
+> 对照：等价的 `dsh plugin add github:kanghelyu/dsh-onboard-sync` 简写会走 pnpm 的 Git 拉取，本机公网测试超过 7 分钟仍未返回（网络连接停在建立状态），已终止并清理临时 profile。因此 README 只把 Release tarball 作为已实测路径，`github:` 简写与面板直接填 GitHub URL 均明确标为未验收。
+
 ## 3. 插件市场条目
 
 - 市场仓库：`awesome-dsh-plugin/awesome-dsh-plugin`，条目文件 **`data/plugins/kanghelyu__dsh-onboard-sync.yml`**（单文件投稿，未改 README；README 由上游合并后生成）。
