@@ -48,6 +48,7 @@ Release 附件从冻结 v10 代码上重新打包，除构建产物外只多了�
 - 提交 fork：`kanghelyu/awesome-dsh-plugin` 分支 `add-dsh-onboard-sync`，提交 `5d49a796` `Add kanghelyu/dsh-onboard-sync`（基于上游 `0f2b36b8`）。
 - **PR：[#25356](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)** — `Add kanghelyu/dsh-onboard-sync`。
 - 分类：`workflow`。条目说明只描述可核对的功能：私有 GitHub 规范仓同步、创作与审阅、配方级上下文注入、DeepSeek Flow 流程桥、交付前检查；没有最高级或营销词。
+- **关于分类（2026-12-22 复核）**：上游 `contributing.md` 的 `category` 是**单值**，只能从 23 个分类（`agi`、`ui`、`usage`、`theme`、`model`、`identity`、`session`、`memory`、`tools`、`wsl`、`browser`、`vision`、`voice`、`docs`、`skill`、`workflow`、`git`、`notify`、`dev`、`security`、`remote`、`market`、`fun`）中选一个，`scripts/lib/entries.mjs:209` 会拒绝未知值或非单值；没有 `team` 分类，也不能在一个条目上挂多个分类。上游评审说明明确写着分类体系会持续拆分/改名/合并（`security`、`browser`、`git`、`docs`、`remote`、`voice` 等都从大分类拆出），**不会因为分类打回投稿**，维护者认为更贴切时会直接重排，投稿者只需选最接近的一个。因此保留 `workflow`（工作流与自动化）：本插件把团队开发流程和守则共享、按场景装配并注入上下文，再串起创作、审阅、流程桥与交付检查；不在条目里另造 `team` 等新分类，也不拆成多个条目刷榜。若上游未来真正拆出团队/规范类，可由维护者重排，或随新版本更新条目。
 - `tarball` 固定到 `v10.0.0` 的带版本文件名，不使用 `latest/download/`（避免后续 release 轮换时链接失效）；`icon` 为 GitHub raw 托管的 `assets/icon-180.png`。
 - 商店截图由插件仓库根目录 [`screenshots.json`](../screenshots.json) 声明 8 张 v10 实测截图（概览、配方、交付、洞察、注入、编辑器、浅色、390 移动端），全部为仓库内真实文件；详细清单见 [docs/screenshots/README.md](screenshots/README.md)。
 
