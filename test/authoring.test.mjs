@@ -27,6 +27,7 @@ function existingFrom(overrides = {}) {
       tags: ["verify", "release"],
       checks: ["测试通过", "证据已附上"],
       rule: "交付前运行相关测试并附上证据。",
+      prompt: "Run relevant checks and attach evidence before delivery.",
       version: "2",
       body: "# 交付前先验证\n\n先跑通，再交付。",
       ...overrides
@@ -48,6 +49,7 @@ const validDraft = {
   workspaces: ["**/*.sql"],
   checks: ["检查 1", "检查 2"],
   rule: "修改 SQL 前先读取 schema。",
+  prompt: "Read the schema before changing SQL.",
   version: "1",
   body: "# 新规范\n\n详细说明。"
 };
@@ -89,6 +91,7 @@ test("an untouched copy of an existing standard is flagged as a no-op, an edit i
     workspaces: existing.match.workspaces,
     checks: existing.checks,
     rule: existing.rule,
+    prompt: existing.prompt,
     version: existing.version,
     body: existing.body,
     sourcePath: existing.sourcePath
@@ -111,7 +114,7 @@ test("validateDraft reports field-level errors and non-blocking warnings", () =>
   const empty = validateDraft({}, { existingStandards: [] });
   assert.equal(empty.ok, false);
   const fields = new Set(empty.errors.map((error) => error.field));
-  assert.deepEqual(fields, new Set(["id", "title", "rule"]));
+  assert.deepEqual(fields, new Set(["id", "title", "rule", "prompt"]));
 
   const badId = validateDraft({ ...validDraft, id: "Has Space" }, { existingStandards: [] });
   assert.equal(badId.ok, false);
@@ -127,6 +130,7 @@ test("validateDraft reports field-level errors and non-blocking warnings", () =>
       title: "只有标题",
       summary: "稀疏草稿。",
       rule: "这是一个非常非常长的常驻规则，".repeat(12),
+      prompt: "Keep each reply short and cite evidence.",
       activation: "matching",
       workspaces: ["src"],
       body: ""
@@ -460,6 +464,7 @@ test("resident-budget preflight appends new rules to an explicit manifest like t
       activation: "always",
       workspaces: [],
       rule: longRule,
+      prompt: "Always verify build artifacts and rehearse rollback before release; cite evidence.",
       body: "# Alpha\n\ndetail",
       sourcePath: "standards/alpha-now.md"
     },

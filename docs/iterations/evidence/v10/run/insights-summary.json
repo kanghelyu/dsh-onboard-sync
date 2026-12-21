@@ -1,0 +1,53 @@
+{
+  "totals": {
+    "promptRenders": 6,
+    "promptChars": 7776,
+    "toolCalls": 5,
+    "toolGets": 2,
+    "toolSearches": 2,
+    "toolLists": 1,
+    "searchMisses": 0,
+    "omitted": 0,
+    "truncatedRenders": 0,
+    "avgPromptChars": 1296
+  },
+  "coverage": {
+    "total": 11,
+    "active": 8,
+    "read": 1,
+    "searched": 0,
+    "budget": 0,
+    "disabled": 0,
+    "silent": 2,
+    "injectedStandards": 8,
+    "readStandards": 2
+  },
+  "workspaces": [
+    {
+      "cwd": "D:/agent working",
+      "label": "D:/agent working",
+      "renders": 6,
+      "chars": 7776,
+      "lastAt": "2026-12-21T14:21:18.638Z"
+    }
+  ],
+  "gapKinds": [
+    "manual-never-read"
+  ],
+  "suggestionIds": [
+    "healthy"
+  ],
+  "recentKinds": [
+    "injection",
+    "tool_search",
+    "injection",
+    "tool_get",
+    "injection",
+    "tool_get",
+    "injection",
+    "tool_search",
+    "injection",
+    "tool_list",
+    "injection"
+  ]
+}

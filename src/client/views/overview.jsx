@@ -48,6 +48,12 @@ function activityDetailText(event) {
 
 export function OverviewView({ data, now, navigate, openStandard, refresh, refreshing, setStandard, pushToast }) {
   const { settings, status, repository, injection, counts, standards, activity, manifest } = data;
+  const recipe = data.recipe || {};
+  const recipeActive = Boolean(recipe.applied && recipe.effectiveCounts);
+  // The three injection stats describe what is actually assembled into the
+  // prompt right now. With an active recipe they must follow its overlay; the
+  // standards library total above stays global because tools still read it all.
+  const viewCounts = recipeActive ? recipe.effectiveCounts : counts;
   const info = syncInfo(data);
   const paused = Boolean(settings.paused);
   const intervalMs = settings.refreshIntervalSeconds * 1000;
@@ -65,10 +71,10 @@ export function OverviewView({ data, now, navigate, openStandard, refresh, refre
   const recent = useMemo(() => [...(activity || [])].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 4), [activity]);
 
   const residentChars = injection?.resident?.chars ?? 0;
-  const residentMax = settings.injection.maxChars;
+  const residentMax = recipeActive ? recipe.maxChars : settings.injection.maxChars;
   const primarySession = injection?.activeSessions?.[0] || null;
   const contextualChars = primarySession?.contextual?.chars ?? 0;
-  const contextualMax = settings.injection.contextualMaxChars;
+  const contextualMax = recipeActive ? recipe.contextualMaxChars : settings.injection.contextualMaxChars;
   const showWarn = data.warnings?.length > 0;
   const showError = status.state === "error" && status.error;
 
@@ -114,9 +120,9 @@ export function OverviewView({ data, now, navigate, openStandard, refresh, refre
         <div className="ob-hero__art">
           <OrbitArt
             total={counts.total}
-            resident={counts.always}
-            matching={counts.matching}
-            manual={counts.manual}
+            resident={viewCounts.always}
+            matching={viewCounts.matching}
+            manual={viewCounts.manual}
             syncing={status.syncing}
             paused={paused}
           />
@@ -158,6 +164,17 @@ export function OverviewView({ data, now, navigate, openStandard, refresh, refre
           </div>
         </div>
       )}
+      {recipeActive && (
+        <div className="ob-inline-note ob-inline-note--mint" data-ob-overview-recipe>
+          <Icon name="layers" size={13} />
+          {recipe.warning ? (
+            <span>自动注入由场景配方「{recipe.activeName}」接管，但当前有提醒：{recipe.warning} 全局注入预算暂不生效，其余标准仍可被工具检索。</span>
+          ) : (
+            <span>自动注入正由场景配方「{recipe.activeName}」接管：{recipe.validCount} 条标准按配方分层与预算生效，全局注入预算暂不生效；其余 {Math.max(0, counts.total - recipe.validCount)} 条不进入自动注入，仍可被工具检索。</span>
+          )}
+          <button type="button" className="ob-textbtn" onClick={() => navigate("recipes")}>查看配方</button>
+        </div>
+      )}
 
       <section className="ob-stats" aria-label="核心指标">
         <article className="ob-stat" data-tone="neutral">
@@ -178,7 +195,7 @@ export function OverviewView({ data, now, navigate, openStandard, refresh, refre
             <span className="ob-stat__label">常驻注入 <em>ALWAYS</em></span>
             <span className="ob-stat__icon"><Icon name="bolt" size={17} /></span>
           </div>
-          <div className="ob-stat__value">{String(counts.always).padStart(2, "0")}<small>条</small><span className="ob-stat__side">≈ {formatChars(residentChars)} 字</span></div>
+          <div className="ob-stat__value">{String(viewCounts.always).padStart(2, "0")}<small>条</small><span className="ob-stat__side">≈ {formatChars(residentChars)} 字</span></div>
           <div className="ob-stat__foot">
             <span>每次会话自动生效</span>
             <i />
@@ -190,7 +207,7 @@ export function OverviewView({ data, now, navigate, openStandard, refresh, refre
             <span className="ob-stat__label">场景追加 <em>MATCHING</em></span>
             <span className="ob-stat__icon"><Icon name="target" size={17} /></span>
           </div>
-          <div className="ob-stat__value">{String(counts.matching).padStart(2, "0")}<small>条</small><span className="ob-stat__side">{primarySession ? `命中 ${primarySession.matched?.length ?? 0} 条` : "等待工作区"}</span></div>
+          <div className="ob-stat__value">{String(viewCounts.matching).padStart(2, "0")}<small>条</small><span className="ob-stat__side">{primarySession ? `命中 ${primarySession.matched?.length ?? 0} 条` : "等待工作区"}</span></div>
           <div className="ob-stat__foot">
             <span>仅当 glob 命中工作区时追加</span>
           </div>
@@ -200,9 +217,9 @@ export function OverviewView({ data, now, navigate, openStandard, refresh, refre
             <span className="ob-stat__label">按需检索 <em>ON DEMAND</em></span>
             <span className="ob-stat__icon"><Icon name="search" size={17} /></span>
           </div>
-          <div className="ob-stat__value">{String(counts.manual).padStart(2, "0")}<small>条</small><span className="ob-stat__side">0 字上下文占用</span></div>
+          <div className="ob-stat__value">{String(viewCounts.manual).padStart(2, "0")}<small>条</small><span className="ob-stat__side">0 字上下文占用</span></div>
           <div className="ob-stat__foot">
-            <span>onboard_search / onboard_get 展开</span>
+            <span>{recipeActive ? `工具仍可检索全部 ${counts.total} 条` : "onboard_search / onboard_get 展开"}</span>
           </div>
         </article>
       </section>
@@ -230,7 +247,7 @@ export function OverviewView({ data, now, navigate, openStandard, refresh, refre
               tone="mint"
               value={residentChars}
               max={residentMax}
-              badge={<span className="ob-meter__badge">{injection.resident?.included?.length ?? counts.always} 条</span>}
+              badge={<span className="ob-meter__badge">{injection.resident?.included?.length ?? viewCounts.always} 条</span>}
               caption={`每次会话都会带上 · 占预算 ${pct(residentChars, residentMax)}%`}
             />
             <PromptMeter
@@ -245,13 +262,13 @@ export function OverviewView({ data, now, navigate, openStandard, refresh, refre
           <div className="ob-budget__dist">
             <div className="ob-budget__dist-head">
               <span>分层分布</span>
-              <LaneLegend counts={counts} compact />
+              <LaneLegend counts={viewCounts} compact />
             </div>
             <div className="ob-distbar" aria-hidden="true">
-              {counts.always > 0 && <span className="ob-distbar__seg ob-distbar__seg--mint" style={{ flex: counts.always }} />}
-              {counts.matching > 0 && <span className="ob-distbar__seg ob-distbar__seg--cyan" style={{ flex: counts.matching }} />}
-              {counts.manual > 0 && <span className="ob-distbar__seg ob-distbar__seg--amber" style={{ flex: counts.manual }} />}
-              {counts.enabled === 0 && <span className="ob-distbar__empty">暂无启用的规范</span>}
+              {viewCounts.always > 0 && <span className="ob-distbar__seg ob-distbar__seg--mint" style={{ flex: viewCounts.always }} />}
+              {viewCounts.matching > 0 && <span className="ob-distbar__seg ob-distbar__seg--cyan" style={{ flex: viewCounts.matching }} />}
+              {viewCounts.manual > 0 && <span className="ob-distbar__seg ob-distbar__seg--amber" style={{ flex: viewCounts.manual }} />}
+                  {(viewCounts.injectable ?? viewCounts.enabled) === 0 && <span className="ob-distbar__empty">暂无可注入的规范</span>}
             </div>
             <div className="ob-budget__hint">
               <Icon name="info" size={13} />

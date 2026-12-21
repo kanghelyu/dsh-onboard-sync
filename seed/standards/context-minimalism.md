@@ -7,6 +7,7 @@ priority: core
 activation: always
 owner: ai-platform
 tags: [上下文, Prompt, 效率]
+prompt: "Keep only task-essential rules in context; load details on demand; never duplicate docs or prompts."
 rule: 只把当前任务必需的规范放进上下文：常驻一句可执行规则，细节按需读取，不复制整篇文档、不堆叠重复提示。
 checks:
   - 先问“这一步真的需要吗”，再决定是否注入

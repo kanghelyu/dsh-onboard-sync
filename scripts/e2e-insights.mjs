@@ -80,15 +80,15 @@ function readJsonFile(path) {
 function readInsightsEnvelope() { return readJsonFile(insightsPath); }
 function readLedger() { return readInsightsEnvelope()?.insights || null; }
 function readState() { return readJsonFile(statePath); }
-function activityCount(part) {
-  return (readState()?.activity || []).filter((entry) => String(entry.message || "").includes(part)).length;
+function activityIds() {
+  return new Set((readState()?.activity || []).map((entry) => entry.id).filter(Boolean));
 }
-async function waitForNewStateActivity(part, previousCount, timeout = 7000) {
+async function waitForNewStateActivity(part, previousIds, timeout = 12000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const state = readState();
-    const count = (state?.activity || []).filter((entry) => String(entry.message || "").includes(part)).length;
-    if (count > previousCount) return state;
+    const found = (state?.activity || []).some((entry) => String(entry.message || "").includes(part) && !previousIds.has(entry.id));
+    if (found) return state;
     await page.waitForTimeout(150);
   }
   return null;
@@ -319,7 +319,7 @@ try {
   await enterApp();
   const initialActivity = await openInsights();
   console.log("  · initial ledger activity:", initialActivity);
-  assert(await page.locator(".ob-nav__item").count() === 11, "navigation exposes eleven views including Team Insights");
+  assert(await page.locator(".ob-nav__item").count() === 13, "navigation exposes thirteen views including Team Insights and Delivery Health");
   assert((await page.locator(".ob-ins-head").innerText()).includes("团队洞察"), "Team Insights view is open in the real DSH shell");
   assert((await page.locator(".ob-ins-head").innerText()).includes("不含提示词正文"), "privacy promise is visible before observing anything");
 
@@ -364,7 +364,7 @@ try {
 
   await page.locator('[data-ins-action="reset"]').click();
   await page.waitForSelector('.ob-ins-dialog', { timeout: 5000 });
-  const resetMarkCountBefore = activityCount("团队洞察已重置");
+  const resetMarkIdsBefore = activityIds();
   await page.locator('[data-ins-action="confirm-reset"]').click();
   const resetToast = await toast("洞察数据已重置");
   assert(/本机观测计数已清空，起点重置为现在；规范与快照不受影响/.test(resetToast), "reset toast states that only local observation counters were cleared", resetToast);
@@ -372,7 +372,7 @@ try {
   // addActivity() persists state.json asynchronously right after the reset RPC
   // resolves. Wait for a NEW activity entry (count greater than before this
   // click, not any old entry from a previous run) before snapshotting.
-  const persistedResetState = await waitForNewStateActivity("团队洞察已重置", resetMarkCountBefore);
+  const persistedResetState = await waitForNewStateActivity("团队洞察已重置", resetMarkIdsBefore);
   assert(Boolean(persistedResetState), "reset wrote a new activity marker to state.json");
   await page.waitForTimeout(500);
 

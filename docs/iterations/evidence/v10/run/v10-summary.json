@@ -1,0 +1,47 @@
+{
+  "urlPort": "56874",
+  "sessionTitle": "同频 Onboard Sync 插件验收测试",
+  "stateDir": "D:/agent working/dsh-onboard-sync/.tmp/v10-data",
+  "recipes": [
+    {
+      "id": "recipe-4b23c1c4",
+      "name": "验收配方 · 发布与交付 2",
+      "standards": 3,
+      "maxChars": 1300,
+      "contextualMaxChars": 460
+    },
+    {
+      "id": "recipe-4de6f7d3",
+      "name": "发版检查",
+      "standards": 5,
+      "maxChars": 2400,
+      "contextualMaxChars": 300
+    },
+    {
+      "id": "recipe-d6b37dab",
+      "name": "发版检查 · 2",
+      "standards": 5,
+      "maxChars": 2400,
+      "contextualMaxChars": 300
+    }
+  ],
+  "activeRecipeId": "recipe-d6b37dab",
+  "baselineGuideDone": 2,
+  "finalGuideDone": 3,
+  "finalVerdict": "attention",
+  "mobileRecipes": {
+    "minFont": 11,
+    "smallVisible": 0,
+    "buttons": 25,
+    "tinyButtons": []
+  },
+  "mobileDelivery": {
+    "minFont": 11,
+    "smallVisible": 0
+  },
+  "downloads": {
+    "name": "onboard-release-kanghelyu-dsh-onboard-sync-standards-2026-12-21.md",
+    "bytes": 1415
+  },
+  "checks": 181
+}

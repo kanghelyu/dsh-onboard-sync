@@ -9,6 +9,7 @@ owner: design-engineering
 tags: [UI, 验收, 主题]
 match:
   workspaces: ["dsh-*", "*agent working*"]
+prompt: "Test UI changes in the real DSH app with real data across empty, error, long-text, light/dark, and narrow views."
 rule: 插件界面必须在运行中的 DSH 里用真实数据验收，覆盖加载、空态、错误、长文本、明暗主题和窄窗口，不以 mock 截图替代。
 checks:
   - 在 DSH 主界面打开面板，实际点击搜索、筛选、详情、设置与刷新

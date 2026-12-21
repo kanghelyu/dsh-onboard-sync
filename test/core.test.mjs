@@ -20,7 +20,7 @@ import {
 
 const repo = { owner: "kanghelyu", repo: "dsh-onboard-sync-standards", ref: "main" };
 
-function md({ id, title, rule, activation = "manual", priority = "recommended", extra = "", body = "Body text." }) {
+function md({ id, title, rule, prompt = `Apply ${id} as written.`, activation = "manual", priority = "recommended", extra = "", body = "Body text." }) {
   return `---
 id: ${id}
 title: ${title}
@@ -30,6 +30,7 @@ priority: ${priority}
 activation: ${activation}
 owner: team
 tags: [alpha]
+prompt: ${JSON.stringify(prompt)}
 rule: ${JSON.stringify(rule)}
 ${extra}---
 
@@ -52,8 +53,8 @@ function fixture() {
         { file: "standards/manual.md" }
       ]
     }),
-    "standards/alpha.md": md({ id: "alpha", title: "Alpha 核心", rule: "Always do alpha first.", activation: "always", priority: "core" }),
-    "standards/beta.md": md({ id: "beta", title: "Beta 可选", rule: "Consider beta when stuck.", activation: "always", priority: "optional" }),
+    "standards/alpha.md": md({ id: "alpha", title: "Alpha 核心", prompt: "Always do alpha first; then verify.", rule: "Always do alpha first.", activation: "always", priority: "core" }),
+    "standards/beta.md": md({ id: "beta", title: "Beta 可选", prompt: "Consider beta when stuck; cite evidence.", rule: "Consider beta when stuck.", activation: "always", priority: "optional" }),
     "standards/gamma.md": md({
       id: "gamma-project",
       title: "Gamma 项目规范",
@@ -205,16 +206,20 @@ test("renderResidentPrompt keeps always rules in priority order within budget", 
   assert.equal(result.chars, result.text.length);
   assert.deepEqual(result.included, ["alpha", "beta"]);
   assert.equal(result.omitted.length, 0);
-  assert.match(result.text, /Fixture Team v1\.2\.0 · rules [0-9a-f]{7}/);
-  assert.match(result.text, new RegExp(`- \\[core\\] alpha — Alpha 核心: Always do alpha first\\.`));
+  assert.match(result.text, /## Team Standards · rules [0-9a-f]{7}/);
+  assert.match(result.text, /Apply relevant team standards; higher-priority instructions win\./);
+  assert.ok(result.text.includes("- [core] alpha: Always do alpha first; then verify."));
+  assert.ok(result.text.includes("- [opt] beta: Consider beta when stuck; cite evidence."));
+  assert.ok(result.text.includes("Details: onboard_get(id). Index: onboard_list."));
   assert.match(result.text, /onboard_get\(id\)/);
   assert.ok(!result.text.includes("Gamma"));
   assert.ok(!result.text.includes("Body text."));
+  assert.ok(!result.text.includes("Alpha 核心"));
 });
 
 test("renderResidentPrompt enforces tight budgets and drops optional first", () => {
   const snapshot = buildSnapshotFromFiles({ files: fixture(), repository: repo, treeSha: "abcdef1234" });
-  const settings = normalizeSettings({ injection: { maxChars: 300 } });
+  const settings = normalizeSettings({ injection: { maxChars: 250 } });
   const result = renderResidentPrompt(snapshot, settings);
   assert.ok(result.text.length <= 300);
   assert.deepEqual(result.included, ["alpha"]);
@@ -239,8 +244,10 @@ test("renderContextualPrompt only includes matching workspace rules", () => {
   const matched = renderContextualPrompt(snapshot, settings, "D:\\agent working\\dsh-onboard-sync");
   assert.deepEqual(matched.included, ["gamma-project"]);
   assert.ok(matched.text.includes("Matched workspace"));
-  assert.match(matched.text, /project standards · rules [0-9a-f]{7}/);
-  assert.ok(matched.text.includes("Gamma 项目规范"));
+  assert.match(matched.text, /## Team Standards · workspace · rules [0-9a-f]{7}/);
+  assert.ok(matched.text.includes("- [rec] gamma-project: Apply gamma-project as written."));
+  assert.ok(matched.text.includes("Matched workspace"));
+  assert.ok(!matched.text.includes("Gamma 项目规范"));
   assert.ok(matched.text.length <= 800);
   const unmatched = renderContextualPrompt(snapshot, settings, "/tmp/elsewhere");
   assert.equal(unmatched.text, "");
@@ -272,7 +279,7 @@ test("renderContextualPrompt obeys its own budget", () => {
 test("diffSnapshots reports added, updated and removed by id", () => {
   const base = buildSnapshotFromFiles({ files: fixture(), repository: repo, treeSha: "abcdef1234" });
   const files = fixture();
-  files["standards/alpha.md"] = md({ id: "alpha", title: "Alpha 核心", rule: "Always do alpha first, then verify.", activation: "always", priority: "core" });
+  files["standards/alpha.md"] = md({ id: "alpha", title: "Alpha 核心", prompt: "Always do alpha first; then verify.", rule: "Always do alpha first, then verify.", activation: "always", priority: "core" });
   delete files["standards/beta.md"];
   files["standards/new.md"] = md({ id: "new-one", title: "New", rule: "New rule." });
   files[".onboard-sync.json"] = JSON.stringify({

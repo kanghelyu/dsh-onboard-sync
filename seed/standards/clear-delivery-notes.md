@@ -7,6 +7,7 @@ priority: optional
 activation: manual
 owner: engineering-guild
 tags: [沟通, 交付, 文档]
+prompt: "Lead with outcome and entry point, then evidence, then risks; match the user's language."
 rule: 交付说明先给结果与入口，再给验证证据，最后列风险与下一步；默认使用用户的语言，不回避未完成项。
 checks:
   - 结论、入口、证据、风险四段齐全

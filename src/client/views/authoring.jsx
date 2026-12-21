@@ -77,6 +77,7 @@ const TEMPLATES = [
       workspaces: [],
       checks: [],
       rule: "",
+      prompt: "",
       version: "1.0.0",
       body: "# 未命名规范\n\n## 背景\n\n写下这条规范要解决的问题。\n\n## 做法\n\n1. \n2. \n\n## 反例\n\n- \n"
     }
@@ -101,6 +102,7 @@ const TEMPLATES = [
       workspaces: ["packages/**"],
       checks: ["发布前确认版本号与变更记录已更新", "每一步产物可回滚，失败时能回到上一个稳定版本", "发布后完成冒烟验证并记录结果"],
       rule: "改动前先确认版本、依赖与回滚路径；按步骤执行并记录每一步的产物。",
+      prompt: "Confirm version, dependencies, and rollback before release; record evidence.",
       version: "1.0.0",
       body: "# 发布流程 SOP\n\n## 适用场景\n\n当需要把一批改动交付到共享环境时，按本流程执行。\n\n## 步骤\n\n1. **准备**：确认版本号、变更记录与回滚方案。\n2. **执行**：按小批次推进，每一步记录产物与结果。\n3. **验证**：执行冒烟检查；失败立即回滚。\n\n## 反例\n\n- 跳过验证直接全量发布。\n- 没有记录回滚路径就覆盖旧版本。\n"
     }
@@ -125,6 +127,7 @@ const TEMPLATES = [
       workspaces: [],
       checks: ["动手前先复现问题并确认影响范围", "异常没有被静默吞掉，失败路径有日志或明确报错", "修复后补一条回归验证并记录结果"],
       rule: "遇到构建、依赖或发布异常，先查本清单再重试，不要静默绕过。",
+      prompt: "On build, dependency, or release errors, check known pitfalls before retrying.",
       version: "1.0.0",
       body: "# 常见踩坑清单\n\n## 这个项目最容易踩的坑\n\n1. **只看现象就动手**：先复现并确认影响范围。\n2. **把异常吞掉**：失败路径必须有日志或明确报错。\n3. **修完不复盘**：补一条回归验证，避免同样的坑再踩一次。\n\n## 每次动手前\n\n- 查一遍最近变更与已知问题。\n- 修改后运行最小相关验证。\n"
     }
@@ -149,6 +152,7 @@ const TEMPLATES = [
       workspaces: ["**"],
       checks: ["能说出项目解决的核心问题与主要目录职责", "能在本地跑起最小验证并看懂输出", "知道卡住时在哪里记录问题、找谁确认"],
       rule: "接到新任务先读 README 与最近一次变更记录，再动手；不确定就记录问题并提问。",
+      prompt: "Before starting, read README and recent changes; ask when unclear.",
       version: "1.0.0",
       body: "# 项目快速上手\n\n## 第一次打开项目\n\n1. 读 README 的「这是什么」与「如何运行」。\n2. 找到你接下来要改的目录，先读附近的一篇现有规范。\n3. 跑一次最小验证，确认环境可用。\n\n## 遇到问题\n\n- 先在团队规范里搜索关键词。\n- 仍然卡住，就把复现步骤与已尝试的方法写进提问。\n\n## 推荐的第一条命令\n\n- 请替换成项目真实的安装与验证命令。\n"
     }
@@ -176,6 +180,7 @@ function formFromDraft(draft) {
     workspaces: Array.isArray(source.workspaces) ? [...source.workspaces] : [],
     checks: Array.isArray(source.checks) ? [...source.checks] : [],
     rule: source.rule || "",
+    prompt: source.prompt || "",
     version: source.version || "1.0.0",
     body: source.body || ""
   };
@@ -198,6 +203,7 @@ function payloadFromForm(form, sourcePath) {
     workspaces: form.workspaces.map((item) => item.trim()).filter(Boolean),
     checks: form.checks.map((item) => item.trim()).filter(Boolean),
     rule: form.rule,
+    prompt: form.prompt,
     version: form.version,
     body: form.body,
     ...(sourcePath ? { sourcePath } : {})
@@ -613,6 +619,7 @@ export function AuthoringView({ data, now, call, mutate, pushToast, openStandard
       workspaces: [...(standard.workspaces || standard.match?.workspaces || [])],
       checks: [...(standard.checks || [])],
       rule: standard.rule || "",
+      prompt: standard.prompt || "",
       version: standard.version || "1.0.0",
       body: standard.body || "",
       sourcePath: standard.sourcePath
@@ -1625,6 +1632,28 @@ export function AuthoringView({ data, now, call, mutate, pushToast, openStandard
                       </div>
                       <p className="ob-field__help">把步骤与解释放进正文，让常驻规则只保留一句真正需要每轮记住的话。</p>
                       <FieldMessages field="rule" errors={errors} warnings={warnings} />
+                    </div>
+                    <div className="ob-field">
+                      <label className="ob-field__label" htmlFor="ob-draft-prompt">英文提示词 prompt <span>agent 只会收到这一句（≤160 字符，单行英文）</span></label>
+                      <textarea
+                        id="ob-draft-prompt"
+                        className={cx("ob-input ob-textarea ob-ruleinput", form.prompt.length > 120 && "has-warn")}
+                        rows={2}
+                        value={form.prompt}
+                        maxLength={160}
+                        placeholder="Run tests before claiming done; report evidence."
+                        aria-invalid={errors.some((entry) => entry.field === "prompt") || undefined}
+                        onChange={(event) => updateForm({ prompt: event.target.value })}
+                      />
+                      <div className="ob-rulemeta">
+                        <div className="ob-rulemeter" aria-hidden="true">
+                          <span className={cx("ob-rulemeter__fill", form.prompt.length > 120 && "is-warn")} style={{ width: `${Math.min(100, (form.prompt.length / 160) * 100)}%` }} />
+                          <i className="ob-rulemeter__mark" style={{ left: "75%" }} />
+                        </div>
+                        <span className={cx("ob-rulemeta__count", form.prompt.length > 120 && "is-warn")}>{form.prompt.length} / 160 字符<em>建议 ≤ 120</em></span>
+                      </div>
+                      <p className="ob-field__help">自动注入、按需读取提示与流程桥只发送这一句英文 prompt；标题、rule 与正文保留给人与 onboard_get 阅读。写清动作与验收条件，不要复述整篇文档。</p>
+                      <FieldMessages field="prompt" errors={errors} warnings={warnings} />
                     </div>
                     <div className={cx("ob-field", form.activation !== "matching" && "is-soft")}>
                       <label className="ob-field__label" htmlFor="ob-draft-workspaces">工作目录匹配 workspaces <span>仅「场景追加」时生效</span></label>

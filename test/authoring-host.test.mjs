@@ -32,6 +32,7 @@ function standardFile(standard) {
   const id = standard.id;
   const title = standard.title ?? id;
   const rule = standard.rule ?? `Always follow ${id}.`;
+  const prompt = standard.prompt ?? `Follow ${id} and cite evidence.`;
   const activation = standard.activation ?? "always";
   const workspaces = standard.workspaces ?? [];
   const match = workspaces.length
@@ -51,6 +52,7 @@ function standardFile(standard) {
     match,
     "checks:",
     '  - "检查"',
+    `prompt: ${JSON.stringify(prompt)}`,
     `rule: ${JSON.stringify(rule)}`,
     "---",
     "",
@@ -122,6 +124,7 @@ function draft(overrides = {}) {
     workspaces: ["**/*.sql"],
     checks: ["检查 1"],
     rule: "修改 SQL 前先读取 schema。",
+    prompt: "Read the schema before changing SQL.",
     version: "1",
     body: "# 新规范\n\n详细说明。",
     ...overrides

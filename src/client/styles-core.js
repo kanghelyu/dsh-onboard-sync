@@ -255,19 +255,19 @@ export const core = String.raw`
 .ob-sidebar{flex:none;width:246px;min-height:0;display:flex;flex-direction:column;padding:14px 11px 10px;background:linear-gradient(180deg,color-mix(in srgb,var(--ob-sidebar) 94%,transparent),var(--ob-sidebar));border-right:1px solid var(--ob-border);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);z-index:25}
 .ob-sidebar__scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 4px 10px;display:flex;flex-direction:column;gap:13px;scrollbar-width:thin}
 .ob-sidebar__mobilehead{display:none;align-items:center;justify-content:space-between;padding:2px 4px 6px}
-.ob-nav{display:flex;flex-direction:column;gap:3px}
-.ob-nav__label{display:flex;align-items:baseline;gap:7px;padding:6px 9px 5px;font-size:10px;font-weight:700;letter-spacing:.16em;color:var(--ob-ink-3);text-transform:uppercase}
+.ob-nav{display:flex;flex-direction:column;gap:6px}
+.ob-nav__group{display:flex;flex-direction:column;gap:1px;min-width:0}
+.ob-nav__label{display:flex;align-items:baseline;gap:7px;padding:2px 9px 3px;font-size:10px;font-weight:700;letter-spacing:.16em;color:var(--ob-ink-3);text-transform:uppercase}
 .ob-nav__label i{font-style:normal;font-size:10px;letter-spacing:.19em;color:var(--ob-ink-4);font-weight:650}
-.ob-nav__label--second{margin-top:7px}
-.ob-nav__item{position:relative;display:flex;align-items:center;gap:10px;width:100%;padding:8px 9px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--ob-ink-2);text-align:left;transition:background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease;min-height:48px}
+.ob-nav__item{position:relative;display:flex;align-items:center;gap:9px;width:100%;padding:4px 8px;border-radius:11px;border:1px solid transparent;background:transparent;color:var(--ob-ink-2);text-align:left;transition:background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease;min-height:40px}
 .ob-nav__item:hover{background:var(--ob-hover);color:var(--ob-ink)}
 .ob-nav__item.is-active{background:linear-gradient(100deg,color-mix(in srgb,var(--ob-mint) 15%,transparent),color-mix(in srgb,var(--ob-cyan) 6%,transparent) 68%,transparent);border-color:color-mix(in srgb,var(--ob-mint) 22%,transparent);color:var(--ob-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.045)}
-.ob-nav__item.is-active::before{content:"";position:absolute;left:-1px;top:11px;bottom:11px;width:3px;border-radius:0 4px 4px 0;background:linear-gradient(180deg,var(--ob-mint),var(--ob-cyan));box-shadow:0 0 12px color-mix(in srgb,var(--ob-mint) 65%,transparent)}
-.ob-nav__icon{display:inline-grid;place-items:center;width:31px;height:31px;flex:none;border-radius:9px;background:var(--ob-panel-2);color:var(--ob-ink-2);border:1px solid var(--ob-border);transition:all .16s ease}
+.ob-nav__item.is-active::before{content:"";position:absolute;left:-1px;top:9px;bottom:9px;width:3px;border-radius:0 4px 4px 0;background:linear-gradient(180deg,var(--ob-mint),var(--ob-cyan));box-shadow:0 0 12px color-mix(in srgb,var(--ob-mint) 65%,transparent)}
+.ob-nav__icon{display:inline-grid;place-items:center;width:29px;height:29px;flex:none;border-radius:8px;background:var(--ob-panel-2);color:var(--ob-ink-2);border:1px solid var(--ob-border);transition:all .16s ease}
 .ob-nav__item.is-active .ob-nav__icon{background:linear-gradient(140deg,color-mix(in srgb,var(--ob-mint) 24%,transparent),color-mix(in srgb,var(--ob-cyan) 14%,transparent));color:var(--ob-mint);border-color:color-mix(in srgb,var(--ob-mint) 28%,transparent)}
 .ob-nav__copy{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.3}
-.ob-nav__copy strong{font-size:12.5px;font-weight:650;letter-spacing:.005em}
-.ob-nav__copy small{font-size:10px;color:var(--ob-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.ob-nav__copy strong{font-size:12.5px;font-weight:650;letter-spacing:.005em;line-height:1.25}
+.ob-nav__copy small{font-size:10.5px;color:var(--ob-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;line-height:1.25}
 .ob-nav__item.is-active .ob-nav__copy small{color:var(--ob-ink-2)}
 .ob-nav__badge{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:7px;background:var(--ob-panel-3);border:1px solid var(--ob-border);font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ob-ink-2)}
 .ob-nav__live{font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--ob-mint);border:1px solid color-mix(in srgb,var(--ob-mint) 34%,transparent);background:var(--ob-mint-soft);padding:2px 5px;border-radius:6px}

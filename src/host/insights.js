@@ -798,7 +798,7 @@ function formatWhen(value) {
 //     form a link (no javascript: links from titles) and emphasis/headings stay
 //     literal;
 //   - table cells flatten newlines and escape pipes so columns stay aligned.
-function escapeMd(value) {
+export function escapeMd(value) {
   return String(value ?? "")
     .replace(/\r?\n/g, " ")
     .replace(/&/g, "&amp;")

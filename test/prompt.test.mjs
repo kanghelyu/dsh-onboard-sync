@@ -12,7 +12,7 @@ import {
 
 const repo = { owner: "kanghelyu", repo: "dsh-onboard-sync-standards", ref: "main" };
 
-function md({ id, title, rule, activation = "manual", priority = "recommended", extra = "", body = "Body text.", tags = "[alpha]" }) {
+function md({ id, title, rule, prompt = `Apply ${id} as written.`, activation = "manual", priority = "recommended", extra = "", body = "Body text.", tags = "[alpha]" }) {
   return `---
 id: ${id}
 title: ${title}
@@ -22,6 +22,7 @@ priority: ${priority}
 activation: ${activation}
 owner: team
 tags: ${tags}
+prompt: ${JSON.stringify(prompt)}
 rule: ${JSON.stringify(rule)}
 ${extra}---
 # ${title}
@@ -42,12 +43,13 @@ function fixture() {
         { file: "standards/retry.md" }
       ]
     }),
-    "standards/alpha.md": md({ id: "alpha", title: "Alpha 核心", rule: "Always do alpha first.", activation: "always", priority: "core" }),
-    "standards/beta.md": md({ id: "beta", title: "Beta 可选", rule: "Consider beta when stuck.", activation: "always", priority: "optional" }),
-    "standards/retry.md": md({ id: "retry", title: "Delivery 交付验证", rule: "交付前必须运行测试并记录结果。", activation: "always", priority: "recommended", body: "When a network call fails, retry with exponential backoff. Run checks before delivery. 交付前先验证，不要跳过检查。" }),
+    "standards/alpha.md": md({ id: "alpha", title: "Alpha 核心", prompt: "Always do alpha first.", rule: "Always do alpha first.", activation: "always", priority: "core" }),
+    "standards/beta.md": md({ id: "beta", title: "Beta 可选", prompt: "Consider beta when stuck.", rule: "Consider beta when stuck.", activation: "always", priority: "optional" }),
+    "standards/retry.md": md({ id: "retry", title: "Delivery 交付验证", prompt: "Run checks before delivery; never skip them.", rule: "交付前必须运行测试并记录结果。", activation: "always", priority: "recommended", body: "When a network call fails, retry with exponential backoff. Run checks before delivery. 交付前先验证，不要跳过检查。" }),
     "standards/gamma.md": md({
       id: "gamma-project",
       title: "Gamma 项目规范",
+      prompt: "Use gamma conventions in matching workspaces.",
       rule: "Use the gamma conventions in matching workspaces.",
       activation: "matching",
       extra: 'match:\n  workspaces: ["dsh-*", "**/agent working/**"]\n'
@@ -63,8 +65,8 @@ test("combined prompt has one header, one footer, resident rules before contextu
   const snapshot = build();
   const settings = normalizeSettings({ injection: { maxChars: 900, contextualMaxChars: 500 } });
   const result = renderCombinedPrompt(snapshot, settings, "D:\\agent working\\dsh-onboard-sync");
-  assert.equal(result.text.split("## Team Onboarding").length - 1, 1);
-  assert.equal(result.text.split("Details on demand:").length - 1, 1);
+  assert.equal(result.text.split("## Team Standards").length - 1, 1);
+  assert.equal(result.text.split("Details: onboard_get(id). Index: onboard_list.").length - 1, 1);
   assert.deepEqual(result.resident.included, ["alpha", "retry", "beta"]);
   assert.deepEqual(result.contextual.included, ["gamma-project"]);
   assert.deepEqual(result.included, ["alpha", "retry", "beta", "gamma-project"]);
@@ -73,9 +75,9 @@ test("combined prompt has one header, one footer, resident rules before contextu
   assert.ok(result.text.indexOf("[opt] beta") < result.text.indexOf("[rec] gamma-project"));
   assert.equal(result.chars, result.text.length);
   assert.ok(result.text.length <= 1400);
-  assert.ok(result.resident.text.includes("Details on demand:"));
-  assert.ok(!result.contextual.text.includes("## Team Onboarding"));
-  assert.ok(!result.contextual.text.includes("Details on demand:"));
+  assert.ok(result.resident.text.includes("Details: onboard_get(id). Index: onboard_list."));
+  assert.ok(!result.contextual.text.includes("## Team Standards · rules"));
+  assert.ok(!result.contextual.text.includes("Details: onboard_get(id). Index: onboard_list."));
   assert.ok(result.contextual.text.includes("Matched workspace"));
 });
 
@@ -129,12 +131,12 @@ test("renderResidentPrompt and renderContextualPrompt stay standalone previews",
   const settings = normalizeSettings({ injection: { maxChars: 900, contextualMaxChars: 500 } });
   const resident = renderResidentPrompt(snapshot, settings);
   const contextual = renderContextualPrompt(snapshot, settings, "D:/agent working/proj");
-  assert.ok(resident.text.startsWith("## Team Onboarding"));
-  assert.ok(resident.text.includes("Details on demand:"));
-  assert.ok(contextual.text.startsWith("## Team Onboarding · project standards"));
+  assert.ok(resident.text.startsWith("## Team Standards · rules "));
+  assert.ok(resident.text.includes("Details: onboard_get(id). Index: onboard_list."));
+  assert.ok(contextual.text.startsWith("## Team Standards · workspace · rules "));
   assert.ok(contextual.text.includes("gamma-project"));
   const combined = renderCombinedPrompt(snapshot, settings, "D:/agent working/proj");
-  assert.ok(combined.text.startsWith(resident.text.split("\nDetails on demand:")[0]));
+  assert.ok(combined.text.startsWith(resident.text.split("\nDetails: onboard_get(id). Index: onboard_list.")[0]));
 });
 
 test("contentRevision tracks rule content, not tree sha or manifest version bumps", () => {
@@ -170,4 +172,22 @@ test("search tolerates English plurals and verb inflections", () => {
   assert.equal(searchStandards(snapshot, settings, "checks").some((s) => s.id === "retry"), true);
   assert.equal(searchStandards(snapshot, settings, "policies").length, 0);
   assert.equal(searchStandards(snapshot, settings, "retry").some((s) => s.id === "retry"), true);
+});
+
+test("a standard without an English prompt warns, stays searchable, and never injects its rule as a fallback", () => {
+  const legacy = md({
+    id: "alpha",
+    title: "Alpha 核心",
+    rule: "只有中文规则正文，不能当作 prompt 注入。",
+    activation: "always",
+    priority: "core"
+  }).replace(/^prompt:.*\n/m, "");
+  const snapshot = build({ "standards/alpha.md": legacy });
+  assert.equal(snapshot.standards.find((s) => s.id === "alpha").prompt, "");
+  assert.ok(snapshot.warnings.some((w) => w.includes("缺少英文 prompt")));
+  const settings = normalizeSettings({});
+  const combined = renderCombinedPrompt(snapshot, settings);
+  assert.equal(combined.text.includes("只有中文规则正文"), false);
+  assert.equal(combined.included.includes("alpha"), false);
+  assert.equal(searchStandards(snapshot, settings, "Alpha").some((s) => s.id === "alpha"), true);
 });

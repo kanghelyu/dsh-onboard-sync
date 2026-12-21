@@ -9,6 +9,7 @@ import {
   MANIFEST_PATH,
   PRIORITIES,
   hash,
+  isAgentPrompt,
   isValidId,
   normalizeStandard,
   normalizeSettings,
@@ -61,6 +62,7 @@ const CONTENT_FIELDS = [
   "workspaces",
   "checks",
   "rule",
+  "prompt",
   "version",
   "body"
 ];
@@ -125,6 +127,7 @@ export function sanitizeDraftFields(input = {}) {
     workspaces: cleanList(raw.workspaces, { maxItems: DRAFT_LIMITS.workspaces, maxChars: DRAFT_LIMITS.workspaceChars, split: /\r?\n/ }),
     checks: cleanList(raw.checks, { maxItems: DRAFT_LIMITS.checks, maxChars: DRAFT_LIMITS.checkChars, split: /\r?\n/ }),
     rule: cleanLine(raw.rule, LIMITS.maxRuleChars),
+    prompt: cleanLine(raw.prompt, 400),
     version: cleanLine(raw.version, DRAFT_LIMITS.versionChars),
     body: cleanBody(raw.body),
     sourcePath: safeSourcePath(raw.sourcePath)
@@ -180,6 +183,7 @@ export function buildStandardMarkdown(input, { date = new Date().toISOString().s
       : ["  workspaces: []"]),
     ...arrayBlock("checks", d.checks),
     `rule: ${quote(d.rule)}`,
+    `prompt: ${quote(d.prompt)}`,
     "---",
     ""
   ].join("\n");
@@ -249,6 +253,9 @@ export function validateDraft(
   }
   if (!draft.title) addError("title", "请填写规范标题（title）。");
   if (!draft.rule) addError("rule", "请写一句可执行的常驻规则（rule）。细节请放进正文，避免把提示词堆成山。");
+  if (!draft.prompt) addError("prompt", "请写一句给 agent 的英文 prompt（≤160 字符，单行）。自动注入与流程桥只发送这一句。");
+  else if (draft.prompt.length > LIMITS.maxPromptChars) addError("prompt", `英文 prompt 长 ${draft.prompt.length} 字符，超过 ${LIMITS.maxPromptChars} 字符上限；请压成一句可执行的英文指令。`);
+  else if (!isAgentPrompt(draft.prompt)) addError("prompt", "prompt 必须是一句英文指令（仅 ASCII 字符），只写动作与验收条件，不要写中文或复述整篇文档。");
   if (draft.activation === "matching" && draft.workspaces.length === 0) {
     addError("workspaces", "激活方式为「项目触发」时，至少填写一个工作目录 glob（例如 **/*.sql）。");
   }
@@ -364,6 +371,7 @@ export function validateDraft(
     addWarning("workspaces", "工作目录模式里没有通配符：请确认这是精确路径，而不是无意中写成的前缀。");
   }
   if (draft.rule.length > 120) addWarning("rule", "常驻 rule 超过 120 字符。它会被注入每一轮对话，建议只保留一句核心指令，把解释移到正文。");
+  if (draft.prompt.length > 120) addWarning("prompt", "英文 prompt 超过 120 字符；自动注入每轮都会发送它，建议再精简到 ≤ 120 字符。");
   if (!draft.checks.length) addWarning("checks", "还没有验收清单（checks）：onboard_get 将没有可勾选的完成标准。");
   if (!draft.owner) addWarning("owner", "未填写 owner，仓库页面会显示为「未指定」。");
   if (!draft.category) addWarning("category", "未填写分类，会显示为「未分类」。");

@@ -444,7 +444,7 @@ export function BridgeView({ data, now, connection, sessionId, navigate, pushToa
           <span className="ob-eyebrow"><span className="ob-eyebrow__dot" />DEEPSEEK FLOW BRIDGE<span className="ob-eyebrow__slash">/</span>从团队共识到可执行门禁</span>
           <h1 className="ob-pagehead__title">流程桥</h1>
           <p className="ob-pagehead__desc">
-            把选中的团队规范编译成真正的 DeepSeek Flow 工作流。短规则与关键检查点进入步骤提示词，长正文继续留给按需工具；导入后在当前会话直接激活，同源更新不会产生重复流程。
+            把选中的团队规范编译成真正的 DeepSeek Flow 工作流。每条标准只把一句精炼英文 prompt 带进步骤提示词，完整规则与检查点留给按需工具；导入后在当前会话直接激活，同源更新不会产生重复流程。
           </p>
         </div>
         <div className="ob-pagehead__side ob-bridge__headside">
@@ -475,7 +475,7 @@ export function BridgeView({ data, now, connection, sessionId, navigate, pushToa
               </span>
             </div>
             <p className="ob-bridge-help-text">
-              一次最多 {BRIDGE_LIMITS.maxStandards} 条；优先选常驻或核心规范，提示词只带短规则和最多 {BRIDGE_LIMITS.checksPerStandard} 项检查点。
+              一次最多 {BRIDGE_LIMITS.maxStandards} 条；优先选常驻或核心规范。流程提示词只带每条标准的一句英文 prompt（≤160 字符），长文由 Agent 用 onboard_get 按需读取。
             </p>
             {hasStandards ? (
               <div className="ob-bridge-picks" role="group" aria-label="选择要编译的团队标准">
@@ -498,11 +498,12 @@ export function BridgeView({ data, now, connection, sessionId, navigate, pushToa
                           <span className="ob-bridge-pick__title">{standard.title || standard.id}</span>
                           <PriorityBadge priority={standard.priority} compact />
                         </span>
-                        <span className="ob-bridge-pick__rule">{standard.rule}</span>
+                        <span className="ob-bridge-pick__rule">{standard.prompt || standard.rule}</span>
                         <span className="ob-bridge-pick__meta">
                           <code>{standard.id}</code>
                           <ActivationBadge activation={standard.activation} effective={standard.effectiveActivation} compact />
-                          {checks.length > 0 && <span className="ob-bridge-pick__checks">{checks.length} 项检查点</span>}
+                          {!standard.prompt && <span className="ob-bridge-pick__checks">缺少英文 prompt，无法编译</span>}
+                          {standard.prompt && checks.length > 0 && <span className="ob-bridge-pick__checks">{checks.length} 项检查点按需读</span>}
                           {standard.enabled === false && <span className="ob-bridge-pick__off">本机已停用</span>}
                         </span>
                       </span>
@@ -654,8 +655,8 @@ export function BridgeView({ data, now, connection, sessionId, navigate, pushToa
                 <p>{bridgeError.message}</p>
                 <code className="ob-bridge-errcode">{bridgeError.code || "bridge-error"}</code>
                 <div className="ob-bridge-callout__actions">
-                  {String(bridgeError.code || "").startsWith("bridge-budget") && (
-                    <button type="button" className="ob-btn ob-btn--sm ob-btn--outline" onClick={() => navigate("authoring")}><Icon name="pen" size={13} />去创作工坊精简检查点</button>
+                  {(String(bridgeError.code || "").startsWith("bridge-budget") || String(bridgeError.code || "") === "bridge-prompt-missing") && (
+                    <button type="button" className="ob-btn ob-btn--sm ob-btn--outline" onClick={() => navigate("authoring")}><Icon name="pen" size={13} />去创作工坊补齐 prompt</button>
                   )}
                   {String(bridgeError.code || "") === "bridge-unknown-standard" && (
                     <button type="button" className="ob-btn ob-btn--sm ob-btn--outline" onClick={() => setPreviewNonce((value) => value + 1)}><Icon name="refresh" size={13} />按最新规范重试</button>

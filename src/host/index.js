@@ -17,12 +17,12 @@ const jsonOutput = { schema: { type: "json" }, render: jsonRender };
 export function registerTools(ctx, host) {
   ctx.tools.register(defineTool({
     name: "onboard_list",
-    description: "List the team's onboarding standards as a compact index (id, title, rule, priority, activation, tags, owner). Call at task start or when unsure which standards exist, then call onboard_get(id) only for standards that apply — keep full checklists out of context until needed.",
+      description: "List team standards (id, title, rule, prompt, activation). Call onboard_get(id) only for standards that apply.",
     parameters: {
-      query: { type: "string", description: "Optional case-insensitive filter over id, title, tags, summary, rule, category, owner, checks and body." },
-      activation: { type: "string", enum: ["always", "matching", "manual"], description: "Optional filter by effective activation mode." },
-      includeDisabled: { type: "boolean", description: "Include standards disabled by local overrides (default false)." },
-      cwd: { type: "string", description: "Optional workspace path; adds matched=true/false to matching-mode standards so you can tell which apply here." }
+          query: { type: "string", description: "Optional text filter." },
+          activation: { type: "string", enum: ["always", "matching", "manual"], description: "Optional activation filter." },
+          includeDisabled: { type: "boolean", description: "Include locally disabled standards." },
+          cwd: { type: "string", description: "Optional workspace path; marks matching standards." }
     },
     output: jsonOutput,
     async execute(args, exec) {
@@ -32,9 +32,9 @@ export function registerTools(ctx, host) {
 
   ctx.tools.register(defineTool({
     name: "onboard_get",
-    description: "Read one team onboarding standard in full: rule, rationale, steps, checklist, source path and URL. Call with an id seen in the resident Team Onboarding block, onboard_list or onboard_search before acting on it.",
+      description: "Read one team standard in full: rule, steps, checklist, source.",
     parameters: {
-      id: { type: "string", required: true, description: "Standard id, e.g. verify-before-delivery or dsh-plugin-boundaries." }
+          id: { type: "string", required: true, description: "Standard id." }
     },
     output: jsonOutput,
     async execute(args, exec) {
@@ -44,10 +44,10 @@ export function registerTools(ctx, host) {
 
   ctx.tools.register(defineTool({
     name: "onboard_search",
-    description: "Search the team's onboarding standards by keyword, technology, tag or a natural-language topic (English or Chinese, e.g. 'release', 'secrets', 'DSH plugin', '交付 验证'). Returns ranked compact matches; then call onboard_get(id) to read the matching standard in full.",
+      description: "Search team standards by keyword or topic; returns ids and short rules.",
     parameters: {
-      query: { type: "string", required: true, description: "Keywords or a natural-language topic; Chinese text is split into overlapping bigrams and checked across full standard content." },
-      limit: { type: "integer", description: "Maximum matches to return (1–10, default 5)." }
+          query: { type: "string", required: true, description: "Keywords or topic, English or Chinese." },
+          limit: { type: "integer", description: "Maximum matches (1–10, default 5)." }
     },
     output: jsonOutput,
     async execute(args, exec) {
@@ -57,7 +57,7 @@ export function registerTools(ctx, host) {
 
   ctx.tools.register(defineTool({
     name: "onboard_sync",
-    description: "Refresh team onboarding standards from the shared GitHub repo immediately and return what was added, updated or removed. Use when the user asks for the latest standards, after a teammate merged a change, or when the cached revision looks stale. Never required for reading current standards.",
+      description: "Refresh team standards from GitHub now; returns added, updated, or removed ids.",
     parameters: {},
     output: jsonOutput,
     async execute() {
@@ -119,7 +119,13 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
       ["historyRestore", "historyRestore"],
       ["insights", "insights"],
       ["insightsExport", "insightsExport"],
-      ["insightsReset", "insightsReset"]
+      ["insightsReset", "insightsReset"],
+      ["recipes", "recipes"],
+      ["recipeSave", "recipeSave"],
+      ["recipeDelete", "recipeDelete"],
+      ["recipeActivate", "recipeActivate"],
+      ["recipePreview", "recipePreview"],
+      ["deliveryReport", "deliveryReport"]
     ]);
   }
 
@@ -255,6 +261,36 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
   /** Clear only the local observation ledger; standards, snapshots and settings stay untouched. */
   async insightsReset() {
     return this.host.insightsReset();
+  }
+
+  /** Local recipe book + active overlay summary + starter presets derived from the current standards. */
+  async recipes() {
+    return this.host.recipesData();
+  }
+
+  /** Create or update a local Context Recipe. Returns the fresh UI snapshot. request: { recipe } */
+  async recipeSave(request) {
+    return this.host.recipeSave(request ?? {});
+  }
+
+  /** Delete a local Context Recipe. If it was active, automatic injection falls back to global settings. request: { id } */
+  async recipeDelete(request) {
+    return this.host.recipeDelete(request ?? {});
+  }
+
+  /** Activate or deactivate a local Context Recipe. request: { id } with id:null to deactivate. */
+  async recipeActivate(request) {
+    return this.host.recipeActivate(request ?? {});
+  }
+
+  /** Render the real combined prompt for a draft recipe without saving or counting an injection. request: { draft, cwd? } */
+  async recipePreview(request) {
+    return this.host.recipePreview(request ?? {});
+  }
+
+  /** Local-only delivery health report + guided setup + downloadable Markdown. Never fetches or writes. */
+  async deliveryReport() {
+    return this.host.deliveryReport();
   }
 }
 

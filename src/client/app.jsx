@@ -27,6 +27,8 @@ import { AuthoringView } from "./views/authoring.jsx";
 import { ReviewView } from "./views/review.jsx";
 import { DoctorView } from "./views/doctor.jsx";
 import { InsightsView } from "./views/insights.jsx";
+import { RecipesView } from "./views/recipes.jsx";
+import { DeliveryView } from "./views/delivery.jsx";
 import { BridgeView } from "./views/bridge.jsx";
 import { clientErrorCodeFor } from "../shared/remote-errors.js";
 import { InjectionView } from "./views/injection.jsx";
@@ -45,15 +47,25 @@ const NAV_ITEMS = [
   { id: "review", label: "审阅室", icon: "gitPull", hint: "Review Room · 在合并之前把变更看清楚" },
   { id: "bridge", label: "流程桥", icon: "bridge", hint: "DeepSeek Flow Bridge · 把规范编译成可执行门禁" },
   { id: "injection", label: "注入实验室", icon: "injection", hint: "Injection Lab · 预览上下文注入" },
+  { id: "recipes", label: "场景配方", icon: "layers", hint: "Context Recipes · 切换此刻最需要的共识" },
   { id: "flow", label: "标准流", icon: "flow", hint: "Standard Flow · 从仓库到上下文" },
   { id: "activity", label: "同步动态", icon: "activity", hint: "Activity · 每一次同步与覆盖" },
   { id: "insights", label: "团队洞察", icon: "target", hint: "Team Insights · 看见哪些标准真正抵达 Agent" },
+  { id: "delivery", label: "交付健康", icon: "send", hint: "Delivery Health · 把当前状态收束成可交付报告" },
   { id: "doctor", label: "体检与时光机", icon: "shield", hint: "Doctor & Time Machine · 先诊断，再回到任何一刻" },
   { id: "settings", label: "设置", icon: "settings", hint: "Settings · 节奏与数据源" }
 ];
 
-const NAV_MAIN = NAV_ITEMS.filter((item) => item.id !== "settings");
-const NAV_SETTINGS = NAV_ITEMS.find((item) => item.id === "settings");
+const NAV_GROUP_DEFS = [
+  { id: "daily", label: "日常", latin: "DAILY", items: ["overview", "standards", "recipes", "injection", "delivery"] },
+  { id: "maintain", label: "共建", latin: "MAINTAIN", items: ["authoring", "review", "bridge", "flow"] },
+  { id: "observe", label: "观察", latin: "OBSERVE", items: ["activity", "insights", "doctor"] },
+  { id: "tuning", label: "调校", latin: "TUNING", items: ["settings"] }
+];
+const NAV_GROUPS = NAV_GROUP_DEFS.map((group) => ({
+  ...group,
+  items: group.items.map((id) => NAV_ITEMS.find((item) => item.id === id)).filter(Boolean)
+}));
 
 const TOOLBELT = [
   { name: "onboard_list", hint: "列出已同步的团队规范" },
@@ -341,6 +353,8 @@ function CommandPalette({ data, onClose, onNavigate, onOpenStandard, onRefresh, 
       { key: "act:review", group: "操作", icon: "gitPull", title: "打开审阅室", desc: "逐字段、逐行审阅规范 PR，核验门禁后合并或关闭", keywords: "review room pr 审阅 评审 合并 merge close 关闭 门禁 diff", run: () => { onNavigate("review"); onClose(); } },
       { key: "act:doctor", group: "操作", icon: "shield", title: "打开体检与时光机", desc: "一键诊断同步链路，保存、对比并恢复本机规范快照", keywords: "doctor history time machine 体检 诊断 时光机 快照 恢复 历史 snapshot restore", run: () => { onNavigate("doctor"); onClose(); } },
       { key: "act:insights", group: "操作", icon: "target", title: "打开团队洞察", desc: "查看标准触达覆盖、注入趋势、检索缺口与质量建议", keywords: "insights analytics coverage usage 洞察 覆盖 统计 趋势 缺口 质量 触达", run: () => { onNavigate("insights"); onClose(); } },
+      { key: "act:recipes", group: "操作", icon: "layers", title: "打开场景配方", desc: "为新人上手、发版检查、代码审查切换自动注入的标准、分层与预算", keywords: "recipes context recipes 配方 场景 预设 切换 预算 发版 审查 新人", run: () => { onNavigate("recipes"); onClose(); } },
+      { key: "act:delivery", group: "操作", icon: "send", title: "打开交付健康", desc: "把连接、注入、体检、配方、快照与团队洞察收束成一份交付报告", keywords: "delivery health report 交付 健康 报告 检查清单 引导 接入 交接 markdown", run: () => { onNavigate("delivery"); onClose(); } },
       { key: "act:bridge", group: "操作", icon: "bridge", title: "打开流程桥", desc: "把选中的团队规范编译成 DeepSeek Flow 工作流并导入当前会话", keywords: "bridge flow deepseek flow 流程 桥 门禁 工作流 编译 导入 激活", run: () => { onNavigate("bridge"); onClose(); } },
       { key: "act:settings", group: "操作", icon: "settings", title: "调整同步节奏与数据源", desc: "刷新间隔、暂停、仓库与本地覆盖", keywords: "settings 设置 间隔 仓库 覆盖", run: () => { onNavigate("settings"); onClose(); } }
     ].filter((item) => has(`${item.title} ${item.desc} ${item.keywords}`));
@@ -855,6 +869,14 @@ export function App({ connection, sessionId }) {
   const repository = data.repository || {};
   const injection = data.injection || {};
   const counts = data.counts || {};
+  const recipeSummary = data.recipe || {};
+  // The shell pill must describe what this turn will actually inject. While a
+  // recipe is applied, global counts still describe the full library (and the
+  // on-demand tool catalog), not the smaller recipe overlay.
+  const recipeCounts = recipeSummary.applied && recipeSummary.effectiveCounts ? recipeSummary.effectiveCounts : null;
+  // "配方生效" counts rules that can really enter the context. Legacy rules
+  // without a valid English prompt are readable via tools but not injectable.
+  const displayCounts = recipeCounts ? { ...recipeCounts, enabled: recipeCounts.injectable ?? recipeCounts.enabled } : counts;
   const info = syncInfo(data);
   const paused = Boolean(settings.paused);
   const intervalMs = (Number(settings.refreshIntervalSeconds) || 300) * 1000;
@@ -870,7 +892,7 @@ export function App({ connection, sessionId }) {
   if (view === "standards") {
     viewNode = <StandardsView data={data} now={now} filter={filter} setFilter={setFilter} openStandard={openStandard} setStandard={setStandard} pushToast={pushToast} />;
   } else if (view === "injection") {
-    viewNode = <InjectionView data={data} now={now} saveSettings={saveSettings} preview={preview} pushToast={pushToast} />;
+    viewNode = <InjectionView data={data} now={now} saveSettings={saveSettings} preview={preview} pushToast={pushToast} navigate={navigate} />;
   } else if (view === "authoring") {
     viewNode = <AuthoringView data={data} now={now} call={call} mutate={mutate} pushToast={pushToast} openStandard={openStandard} registerLeaveGuard={registerAuthoringLeaveGuard} portalRootRef={rootRef} />;
   } else if (view === "bridge") {
@@ -881,6 +903,10 @@ export function App({ connection, sessionId }) {
     viewNode = <DoctorView data={data} now={now} call={call} mutate={mutate} refresh={refresh} refreshing={refreshing} pushToast={pushToast} portalRootRef={rootRef} />;
   } else if (view === "insights") {
     viewNode = <InsightsView data={data} now={now} call={call} pushToast={pushToast} navigate={navigate} openStandard={openStandard} portalRootRef={rootRef} />;
+  } else if (view === "recipes") {
+    viewNode = <RecipesView data={data} now={now} call={call} mutate={mutate} pushToast={pushToast} navigate={navigate} portalRootRef={rootRef} />;
+  } else if (view === "delivery") {
+    viewNode = <DeliveryView data={data} now={now} call={call} pushToast={pushToast} navigate={navigate} onSync={refresh} />;
   } else if (view === "flow") {
     viewNode = <FlowView data={data} now={now} navigate={navigate} openStandard={openStandard} setFilter={setFilter} refresh={refresh} refreshing={refreshing} />;
   } else if (view === "activity") {
@@ -985,47 +1011,34 @@ export function App({ connection, sessionId }) {
             </div>
 
             <nav className="ob-nav" aria-label="工作台">
-              <div className="ob-nav__label"><span>工作台</span><i>WORKSPACE</i></div>
-              {NAV_MAIN.map((item) => {
-                const active = view === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={cx("ob-nav__item", active && "is-active")}
-                    aria-current={active ? "page" : undefined}
-                    title={item.hint}
-                    onClick={() => {
-                      if (item.id === "standards") setFilter(EMPTY_FILTER);
-                      navigate(item.id);
-                    }}
-                  >
-                    <span className="ob-nav__icon"><Icon name={item.icon} size={17} /></span>
-                    <span className="ob-nav__copy"><strong>{item.label}</strong><small>{item.hint.split(" · ")[1] || item.hint}</small></span>
-                    {item.id === "standards" && <span className="ob-nav__badge">{counts.total ?? standards.length}</span>}
-                    {item.id === "injection" && <span className={cx("ob-nav__live", !injection.enabled && "is-off")}>{injection.enabled ? "LIVE" : "OFF"}</span>}
-                    {item.id === "activity" && (status.state === "error" ? <span className="ob-nav__warn" title="最近一次同步异常" /> : null)}
-                  </button>
-                );
-              })}
-
-              <div className="ob-nav__label ob-nav__label--second"><span>调校</span><i>TUNING</i></div>
-              {[NAV_SETTINGS].map((item) => {
-                const active = view === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={cx("ob-nav__item", active && "is-active")}
-                    aria-current={active ? "page" : undefined}
-                    title={item.hint}
-                    onClick={() => navigate(item.id)}
-                  >
-                    <span className="ob-nav__icon"><Icon name={item.icon} size={17} /></span>
-                    <span className="ob-nav__copy"><strong>{item.label}</strong><small>{item.hint.split(" · ")[1] || item.hint}</small></span>
-                  </button>
-                );
-              })}
+              {NAV_GROUPS.map((group) => (
+                <div key={group.id} className="ob-nav__group" role="group" aria-labelledby={`ob-nav-group-${group.id}`}>
+                  <div className="ob-nav__label" id={`ob-nav-group-${group.id}`}><span>{group.label}</span><i>{group.latin}</i></div>
+                  {group.items.map((item) => {
+                    const active = view === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={cx("ob-nav__item", active && "is-active")}
+                        aria-current={active ? "page" : undefined}
+                        title={item.hint}
+                        onClick={() => {
+                          if (item.id === "standards") setFilter(EMPTY_FILTER);
+                          navigate(item.id);
+                        }}
+                      >
+                        <span className="ob-nav__icon"><Icon name={item.icon} size={17} /></span>
+                        <span className="ob-nav__copy"><strong>{item.label}</strong><small>{item.hint.split(" · ")[1] || item.hint}</small></span>
+                        {item.id === "standards" && <span className="ob-nav__badge">{counts.total ?? standards.length}</span>}
+                        {item.id === "injection" && <span className={cx("ob-nav__live", !injection.enabled && "is-off")}>{injection.enabled ? "LIVE" : "OFF"}</span>}
+                        {item.id === "recipes" && recipeSummary.applied && <span className="ob-nav__live" title={`当前接管：${recipeSummary.activeName || "场景配方"}`}>ON</span>}
+                        {item.id === "activity" && (status.state === "error" ? <span className="ob-nav__warn" title="最近一次同步异常" /> : null)}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </nav>
 
             <div className="ob-pulse">
@@ -1096,8 +1109,20 @@ export function App({ connection, sessionId }) {
             </div>
             <div className="ob-main__barmeta">
               {staleError && <span className="ob-main__stale"><Icon name="alert" size={12} />连接重试中</span>}
+              {recipeSummary.applied && (
+                <button type="button" className="ob-main__recipepill" onClick={() => navigate("recipes")} title={`场景配方「${recipeSummary.activeName || "场景配方"}」正在接管自动注入；点击查看`} data-ob-recipe-pill>
+                  <Icon name="layers" size={12} /><span>配方</span><strong>{recipeSummary.activeName || "场景配方"}</strong>
+                </button>
+              )}
               <span className="ob-main__datapill"><i className="ob-status-dot is-mint" />上下文注入 {injection.enabled ? "已开启" : "已关闭"}</span>
-              <span className="ob-main__datapill ob-main__datapill--muted">已启用 {counts.enabled ?? "—"} / {counts.total ?? "—"}</span>
+            <span
+              className="ob-main__datapill ob-main__datapill--muted"
+              title={recipeCounts
+                ? "场景配方接管自动注入：只计入已启用且有有效英文 prompt 的标准；缺少 prompt 的旧规则仍可通过 onboard 工具按需检索。"
+                : "当前在全局设置中启用的标准；未启用的标准仍可通过 onboard 工具按需检索。"}
+            >
+              {recipeCounts ? "配方生效" : "已启用"} {displayCounts.enabled ?? "—"} / {displayCounts.total ?? "—"}
+            </span>
             </div>
           </div>
           <div className="ob-main__scroll" ref={mainScrollRef}>

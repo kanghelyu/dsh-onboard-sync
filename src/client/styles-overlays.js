@@ -138,9 +138,14 @@ export const overlays = String.raw`
   .ob-topbar__countdown{padding:0}
   .ob-topbar__countcopy span{display:none}
   .ob-topbar__countcopy strong{font-size:10.5px}
-  .ob-sidebar{position:absolute;left:0;top:0;bottom:0;z-index:100;width:246px;transform:translateX(-102%);transition:transform .26s cubic-bezier(.2,.8,.2,1);box-shadow:30px 0 70px -30px rgba(0,0,0,.85);background:var(--ob-panel-solid)}
+  .ob-sidebar{position:absolute;left:0;top:0;bottom:0;z-index:100;width:min(280px,86vw);transform:translateX(-102%);transition:transform .26s cubic-bezier(.2,.8,.2,1);box-shadow:30px 0 70px -30px rgba(0,0,0,.85);background:var(--ob-panel-solid)}
   .ob-sidebar.is-open{transform:translateX(0)}
   .ob-sidebar__mobilehead{display:flex}
+  .ob-nav{gap:9px}
+  .ob-nav__item{min-height:46px;padding:7px 9px}
+  .ob-nav__copy strong{font-size:13px}
+  .ob-nav__copy small{font-size:11px}
+  .ob-nav__group{gap:2px}
   .ob-scrim{display:block;position:absolute;inset:0;z-index:90;background:rgba(2,7,14,.56);backdrop-filter:blur(4px);animation:ob-fade .18s ease both}
   .ob-root[data-theme="light"] .ob-scrim{background:rgba(18,36,54,.3)}
   .ob-main__bar{padding:0 13px;height:42px}

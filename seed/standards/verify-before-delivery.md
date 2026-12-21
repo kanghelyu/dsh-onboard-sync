@@ -7,6 +7,7 @@ priority: core
 activation: always
 owner: quality-guild
 tags: [验证, 交付, 测试]
+prompt: "Run change-relevant checks before claiming done; cite commands and results; state unverified risks."
 rule: 交付前运行与改动相关的验证，并把命令与结果作为完成依据；无法验证时明确说明原因与风险。
 checks:
   - 运行受影响测试、构建或端到端验证，并记录命令与结果
@@ -34,3 +35,7 @@ updated: 2026-12-20
 - 用“已修复”代替复现步骤和验证结果。
 - 只测 happy path，跳过空态、错误态和边界输入。
 - 把“构建通过”当作“功能验收通过”。
+
+## 在审阅室里完成收尾检查
+
+合并规范 PR 之前，在 DSH 审阅室按顺序核对四道门禁：改动是否全部在受管范围、每个标准文件能否通过校验、清单登记是否完整、GitHub 是否可合并。逐字段对照元数据、逐行查看正文差异；任何一项未通过就修复后重新提交，不绕过检查。

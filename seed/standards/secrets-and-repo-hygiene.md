@@ -7,6 +7,7 @@ priority: core
 activation: always
 owner: security-champions
 tags: [安全, Git, 凭据]
+prompt: "Never put tokens, keys, cookies, or private data in code, commits, logs, or screenshots; use env or vaults."
 rule: 不把令牌、密钥、Cookie 或私有数据写进代码、提交、日志和截图；外部凭据只从环境变量或系统凭据读取。
 checks:
   - 提交前检查 git status 与完整 diff，确认没有敏感信息

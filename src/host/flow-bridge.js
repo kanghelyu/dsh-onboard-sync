@@ -10,19 +10,21 @@
 // through DeepSeek Flow's own `dflow/put` + `dflow/activate` RPCs.
 //
 // Design constraints:
-//  - prompts stay compact: the short rule + up to four checks per standard are
-//    included, never the full Markdown body; agents call onboard_get by id for
-//    the full text. No hand-written mega-prompt templates are generated.
+//  - prompts stay compact and English: only each standard's one-line English
+//    prompt enters the flow, never the Chinese rule, checks or full body;
+//    agents call onboard_get by id for the human-readable full text. No
+//    hand-written mega-prompt templates are generated.
 //  - the flow is deterministic for a given repository + standards + mode +
 //    iterations, so re-importing after a standards sync updates the same flow
 //    instead of creating duplicates.
 import { createHash } from "node:crypto";
 import { BRIDGE_LIMITS, BRIDGE_MODES } from "../shared/bridge-contract.js";
+import { agentPromptText } from "./core.js";
 
 export { BRIDGE_LIMITS, BRIDGE_MODES };
 
 const PRIORITY_RANK = { core: 0, recommended: 1, optional: 2 };
-const PRIORITY_LABEL = { core: "核心", recommended: "推荐", optional: "可选" };
+const PRIORITY_LABEL = { core: "core", recommended: "rec", optional: "opt" };
 const FLOW_ID_PATTERN = /^onboard-[a-z0-9][a-z0-9-]{0,40}$/;
 
 export class BridgeError extends Error {
@@ -146,169 +148,162 @@ function selectStandards(all, requested) {
 
 /** Rule + compact check summary for prompts. Bodies and long checklists stay out. */
 export function bridgeRuleLines(standards) {
+  // Agent-facing flow prompts carry only the concise English prompt. The
+  // human-readable rule, checks and body stay in the standard and are loaded
+  // on demand with onboard_get(id), keeping every generated prompt English.
   return (Array.isArray(standards) ? standards : []).map((standard) => {
-    const checks = cleanList(standard.checks, 64);
-    const shown = checks.slice(0, BRIDGE_LIMITS.checksPerStandard).map((check) => clip(check, BRIDGE_LIMITS.checkChars));
-    const more = checks.length > shown.length ? `；另有 ${checks.length - shown.length} 项检查点，见 onboard_get` : "";
-    const checkText = shown.length ? `；检查点：${shown.join("；")}${more}` : "";
-    const priority = PRIORITY_LABEL[standard.priority] ?? "标准";
-    return `- [${priority} · ${standard.id}] ${clip(standard.title, 80)}：${clip(standard.rule, 240)}${checkText}`;
+    const priority = PRIORITY_LABEL[standard.priority] ?? "std";
+    return `- [${priority} · ${standard.id}] ${agentPromptText(standard)}`;
   });
 }
 
 function executionPrompt({ standards, ruleBlock, mode }) {
-  const count = standards.length;
-  const tail = mode === "loop"
-    ? "5. 完成后把产物、改动摘要与自查证据交给复核节点；不要自行宣布门禁通过。"
-    : "5. 完成后交付结果，并给出每条标准对应的自查证据。";
+  const tail = mode === "loop" ? "Pass the result and evidence to review; never declare the gate passed." : "Deliver the result with evidence for every standard.";
   return [
-    "# 执行任务",
+    "# Execute",
     "",
-    "按用户输入完成任务，并遵守下列团队标准（共 " + count + " 条，由同频 Onboard Sync 从团队规范仓库编译）。",
+    "Complete the user's task under these team standards:",
     "",
-    "## 必须遵守的标准",
+    "## Standards",
     ruleBlock,
     "",
-    "## 执行要求",
-    "1. 先确认目标、范围与验收条件；信息不足时先澄清，不要臆造约束。",
-    "2. 按上述标准执行；需要某条规范的完整正文、示例或更多检查点时，调用 onboard_get（传入方括号中的 id）。",
-    "3. 交付前逐条自查；在结果中列出每条标准对应的证据（文件、命令或核验结果）。",
-    "4. 未执行的检查不要声称完成；无法验证的风险要明确写出。",
-    tail
+    "## Rules",
+    "1. Confirm goal, scope, and acceptance criteria; ask if unclear.",
+    "2. Apply the standards above; call onboard_get(id) only for full details.",
+    "3. Verify each standard; cite concrete evidence (files, commands, results).",
+    "4. Never claim an unchecked item passed; state unverified risks.",
+    "5. " + tail
   ].join("\n");
 }
 
 function verificationPrompt({ ruleBlock }) {
   return [
-    "# 独立复核",
+    "# Independent review",
     "",
-    "你是独立复核者。只依据下列团队标准，检查上游交付物（execute）与证据；不重写整个任务，不替执行者补做未完成的工作。",
+    "You are the independent reviewer. Check the upstream deliverable against these standards only; do not redo the task.",
     "",
-    "## 复核标准",
+    "## Standards",
     ruleBlock,
     "",
-    "## 复核规则",
-    "1. 逐条对照规则与检查点；需要完整正文时调用 onboard_get（传入方括号中的 id）。",
-    "2. 任一条不满足、缺少证据或无法验证，判为不通过；整体看起来不错不能替代逐条证据。",
-    "3. 把逐条结论、失败项与需要的修正写入工作区的 verify-report.md（通过也写明已核验的证据）。",
-    "4. 最终答复只输出一行 JSON 布尔值：true（全部通过）或 false（存在不通过项）。不要代码块、不要解释。",
-    "5. 复核结果由 flow_evaluate 以 values={\"verify\": <true|false>} 传入条件门；不要自行宣布通过。"
+    "## Rules",
+    "1. Check every rule and check; call onboard_get(id) for full details.",
+    "2. Fail if any rule is unmet, evidence is missing, or a claim cannot be verified.",
+    "3. Write per-rule verdicts, failures, and required fixes to verify-report.md.",
+    "4. Final reply: only the boolean true or false, no code block or explanation.",
+    "5. flow_evaluate reads values={\"verify\": <true|false>}; do not declare the gate passed."
   ].join("\n");
 }
 
 function fixPrompt({ standards, ruleBlock }) {
   return [
-    "# 修正未通过项",
+    "# Fix failed checks",
     "",
-    "上游复核未通过。读取工作区的 verify-report.md 与 execute 的交付物，只修正其中列出的不通过项与缺失证据。",
+    "Review failed. Read verify-report.md and the upstream deliverable; fix only the listed failures and missing evidence.",
     "",
-    "## 仍须遵守的标准",
+    "## Standards",
     ruleBlock,
     "",
-    "## 修正要求",
-    "1. 逐条处理 verify-report.md 中的失败项；不要改动已通过且与失败项无关的内容。",
-    "2. 需要原文时调用 onboard_get；不要猜测标准要求。",
-    "3. 修复后更新产物与验证证据，把结果交回复核节点（沿反馈边）。",
-    "4. 不修改 verify-report.md 来掩盖失败；复核者会重新生成它。",
-    "5. 若轮次已达上限，停止并如实报告仍未通过的项目。"
+    "## Rules",
+    "1. Address every failed item; do not change unrelated passing work.",
+    "2. Call onboard_get(id) for full text; never guess requirements.",
+    "3. Update the deliverable and evidence, then return the result to review.",
+    "4. Do not edit verify-report.md to hide failures; the reviewer rewrites it.",
+    "5. At the round limit, stop and report remaining failures truthfully."
   ].join("\n");
 }
 
 function modeName(mode, standards) {
   const count = standards.length;
-  const primary = clip(standards[0]?.title || "团队标准", BRIDGE_LIMITS.titleChars);
-  const stem = mode === "loop" ? "同频门禁" : "同频执行";
-  const full = `${stem} · ${primary}${count > 1 ? ` 等 ${count} 条` : ""}`;
+  const primary = clip(standards[0]?.id || "team", BRIDGE_LIMITS.titleChars);
+  const stem = mode === "loop" ? "Onboard Gate" : "Onboard Run";
+  const full = `${stem} · ${primary}${count > 1 ? ` +${count - 1}` : ""}`;
   return clip(full, BRIDGE_LIMITS.flowNameChars);
 }
 
 function workflowDocument({ flowId, flowName, standards, ruleBlock, mode, maxIterations, source, revision }) {
-  const labels = {
-    loop: "门禁闭环",
-    linear: "直通执行"
-  };
-  const table = standards.map((standard, index) => `| ${index + 1} | ${tableCell(standard.id, 60)} | ${tableCell(standard.title, 60)} | ${PRIORITY_LABEL[standard.priority] ?? standard.priority ?? "—"} |`).join("\n");
+  const modeLabel = mode === "loop" ? "gate loop" : "linear run";
+  const table = standards.map((standard, index) => `| ${index + 1} | ${tableCell(standard.id, 60)} | ${tableCell(agentPromptText(standard), 160)} | ${PRIORITY_LABEL[standard.priority] ?? standard.priority ?? "-"} |`).join("\n");
   const ruleList = bridgeRuleLines(standards).join("\n");
+  const header = [
+    `# ${flowName}`,
+    "",
+    `> Compiled by Onboard Sync from \`${source}\` · mode: ${modeLabel} · base rev \`${clip(revision || source, 12)}\``,
+    ""
+  ];
   if (mode === "linear") {
     return [
-      `# ${flowName}`,
+      ...header,
+      "## When to use",
+      "Use when the task needs selected team standards without an independent review gate.",
       "",
-      `> 由同频 Onboard Sync 从 \`${source}\` 编译 · 模式：${labels[mode]} · 生成 base rev \`${clip(revision || source, 12)}\``,
+      "## Nodes",
+      "| # | Node | Purpose | Key check |",
+      "|---|------|---------|-----------|",
+      "| 1 | input | Receive task, scope, acceptance criteria | no invented constraints |",
+      "| 2 | execute | Implement and self-check against each standard | evidence per standard |",
+      "| 3 | output | Deliver result, evidence, and residual risks | honest report |",
       "",
-      "## 何时使用",
-      "当任务需要按所选团队标准执行、但不需要独立复核门禁时使用。本流程只提供步骤与约束；每一步由当前 Agent 按对应 STEP.md 执行。",
-      "",
-      "## 节点",
-      "| # | 节点 | 作用 | 关键 KPI |",
-      "|---|------|------|----------|",
-      "| 1 | input | 接收用户任务、目标、范围与验收条件 | 输入完整、无臆造约束 |",
-      "| 2 | execute | 按标准完成实现并逐条自查 | 每条标准有对应证据 |",
-      "| 3 | output | 汇总交付物、验证证据与残余风险 | 如实报告、可复核 |",
-      "",
-      "## 选入的团队标准",
-      "| # | id | 标题 | 优先级 |",
-      "|---|----|------|--------|",
+      "## Standards",
+      "| # | id | Agent prompt | Priority |",
+      "|---|----|--------------|----------|",
       table,
       "",
-      "## 规则摘要（完整正文用 onboard_get 读取）",
+      "## Prompt rules (full text via onboard_get)",
       ruleList,
       "",
-      "## 执行方式",
-      "1. 用 `flow_use` 激活本工作流（或调用对应的 DSF Skill），阅读 WORKFLOW.md 与各节点 STEP.md。",
-      "2. 在 input 节点确认用户任务；信息不足时先澄清。",
-      "3. 在 execute 节点执行，逐条对照标准；需要原文或更多检查点时调用 `onboard_get`。",
-      "4. 在 output 节点交付：结果摘要、产物位置、每条标准的证据、未解决的风险。",
-      "5. 本模式没有条件门与反馈环；如任务风险较高，请改用「门禁闭环」。",
+      "## Run",
+      "1. Activate with `flow_use` and read WORKFLOW.md plus each node's STEP.md.",
+      "2. Confirm the task at input; ask before assuming.",
+      "3. At execute, follow each standard; call `onboard_get(id)` only for full details.",
+      "4. At output, report the result, evidence per standard, and unresolved risks.",
+      "5. This mode has no gate or feedback loop; use gate loop for higher-risk work.",
       "",
-      "## 来源",
-      `- 仓库：\`${source}\``,
-      `- 标准数：${standards.length} · 流程 id：\`${flowId}\``,
-      "- 修改团队标准后，在「流程桥」重新生成并导入即可更新同一流程。"
+      "## Source",
+      `- Repository: \`${source}\``,
+      `- Standards: ${standards.length} · flow: \`${flowId}\``,
+      "- After standards change, re-import from Onboard Sync to update this flow."
     ].join("\n");
   }
   return [
-    `# ${flowName}`,
+    ...header,
+    "## When to use",
+    "Use when the task must follow team standards, pass independent review, and fix failures before delivery.",
     "",
-    `> 由同频 Onboard Sync 从 \`${source}\` 编译 · 模式：${labels[mode]} · 反馈上限：${maxIterations} 轮 · 生成 base rev \`${clip(revision || source, 12)}\``,
+    "## Nodes",
+    "| # | Node | Purpose | Key check |",
+    "|---|------|---------|-----------|",
+    "| 1 | input | Receive task, scope, acceptance criteria | no invented constraints |",
+    "| 2 | execute | Implement and self-check against each standard | evidence per standard |",
+    "| 3 | verify | Independent review; write verify-report.md; output boolean | failures and evidence are explicit |",
+    "| 4 | gate | ifElse on the verify boolean | only pass reaches output |",
+    "| 5 | fix | Fix only failed review items, then return to verify | no hidden failures |",
+    "| 6 | output | Deliver result, review verdict, evidence, and residual risks | honest report |",
     "",
-    "## 何时使用",
-    "当任务需要按团队标准执行，并且要由独立复核者逐条核验、未通过时必须修正后重新复核时使用。DeepSeek Flow 负责编排、步骤文档与条件门求值；每一步由当前 Agent 按对应 STEP.md 执行。",
-    "",
-    "## 节点",
-    "| # | 节点 | 作用 | 关键 KPI |",
-    "|---|------|------|----------|",
-    "| 1 | input | 接收用户任务、目标、范围与验收条件 | 输入完整、无臆造约束 |",
-    "| 2 | execute | 按标准完成实现并自检，交回复核 | 每条标准有对应证据 |",
-    "| 3 | verify | 独立逐条复核，写 verify-report.md 并输出 JSON 布尔值 | 失败项明确、证据可核查 |",
-    "| 4 | gate | ifElse 条件门，按 verify 的布尔值分流 | 通过才进入 output |",
-    "| 5 | fix | 只修正 verify-report.md 中的失败项，沿反馈边回到 verify | 不掩盖失败、不扩散改动 |",
-    "| 6 | output | 汇总交付物、验证证据与残余风险 | 如实报告、可复核 |",
-    "",
-    "## 选入的团队标准",
-    "| # | id | 标题 | 优先级 |",
-    "|---|----|------|--------|",
+    "## Standards",
+    "| # | id | Agent prompt | Priority |",
+    "|---|----|--------------|----------|",
     table,
     "",
-    "## 规则摘要（完整正文用 onboard_get 读取）",
+    "## Prompt rules (full text via onboard_get)",
     ruleList,
     "",
-    "## 条件门与反馈环",
-    "- 复核者最终只输出 JSON 布尔值 `true` / `false`；详细结论写入 `verify-report.md`。",
-    "- 条件门 `gate` 是 `ifElse`：`true` 走 output，`false` 走 fix。复核者本身不直接写布尔值到门，必须由编排 Agent 调用 `flow_evaluate`：`id` 传本流程 id，`values` 传 `{\"verify\": true}` 或 `{\"verify\": false}`，沿返回的 `activeTargets` 继续（`output` 或 `fix`）。",
-    "- `flow_evaluate` 只计算门禁，不执行 Agent 步骤；被激活的 fix / verify 需要按 STEP.md 继续执行。",
-    `- 反馈边 \`fix → verify\` 最多 ${maxIterations} 轮，退出条件：复核通过（verify 输出 true）。达到上限仍未通过时停止，并在 output / 给用户的说明中如实列出未通过项与已有证据。`,
+    "## Gate and feedback",
+    "- The reviewer replies with only the boolean `true` or `false`; details go in `verify-report.md`.",
+    "- `gate` is an `ifElse` on `values.verify`: call `flow_evaluate` with the flow `id` and `values={\"verify\": <boolean>}`. Follow `activeTargets`: `true` goes to output, `false` goes to fix.",
+    "- `flow_evaluate` evaluates the gate only; run the active fix or verify node per its STEP.md.",
+    `- Edge \`fix → verify\` allows at most ${maxIterations} rounds; exit when verify returns true. At the limit, stop and report remaining failures with evidence.`,
     "",
-    "## 执行方式",
-    "1. 用 `flow_use` 激活本工作流（或调用对应的 DSF Skill），阅读 WORKFLOW.md 与各节点 STEP.md。",
-    "2. input → execute：确认任务，按标准实现并自检；需要完整规范时调用 `onboard_get`。",
-    "3. verify：独立复核，写 verify-report.md，最终只输出 `true` 或 `false`。",
-    "4. 调 `flow_evaluate`（`values: {\"verify\": <复核结果>}`）：得到 `output` 则交付；得到 `fix` 则进入修正节点。",
-    "5. fix 按 verify-report.md 修复并交回 verify；重新复核 → 再次求值，直到通过或达到轮次上限。",
+    "## Run",
+    "1. Activate with `flow_use` and read WORKFLOW.md plus each node's STEP.md.",
+    "2. input → execute: confirm the task, implement, and self-check; call `onboard_get(id)` for full details.",
+    "3. verify: review independently, write verify-report.md, then reply with only `true` or `false`.",
+    "4. Call `flow_evaluate` with the verify result; deliver on output or enter fix on false.",
+    "5. fix repairs the report's failures and returns to verify; repeat until pass or the round limit.",
     "",
-    "## 来源",
-    `- 仓库：\`${source}\``,
-    `- 标准数：${standards.length} · 流程 id：\`${flowId}\``,
-    "- 修改团队标准后，在「流程桥」重新生成并导入即可更新同一流程。"
+    "## Source",
+    `- Repository: \`${source}\``,
+    `- Standards: ${standards.length} · flow: \`${flowId}\``,
+    "- After standards change, re-import from Onboard Sync to update this flow."
   ].join("\n");
 }
 
@@ -321,12 +316,20 @@ export function buildBridgeFlow({ standards, repository, revision, request } = {
   const { canonicalIds, ordered } = selectStandards(standards, normalized.standardIds);
   const mode = normalized.mode;
   const maxIterations = normalized.maxIterations;
+  const missingPrompts = ordered.filter((standard) => !agentPromptText(standard));
+  if (missingPrompts.length) {
+    throw new BridgeError(
+      "bridge-prompt-missing",
+      `这些标准缺少 ≤160 字符的英文 prompt，不能编译为流程：${missingPrompts.map((standard) => standard.id).join("、")}。请在创作工坊或标准 frontmatter 补一句 prompt。`,
+      { ids: missingPrompts.map((standard) => standard.id) }
+    );
+  }
   const ruleLines = bridgeRuleLines(ordered);
   const ruleBlock = ruleLines.join("\n");
   if (ruleBlock.length > BRIDGE_LIMITS.ruleBlockChars) {
     throw new BridgeError(
       "bridge-budget",
-      `所选规范的规则与检查点合计 ${ruleBlock.length} 字符，超过 ${BRIDGE_LIMITS.ruleBlockChars} 字符的提示词预算。请减少规范，或先在创作工坊精简检查点。`,
+      `所选规范的英文提示词合计 ${ruleBlock.length} 字符，超过 ${BRIDGE_LIMITS.ruleBlockChars} 字符的预算。请减少规范，或先在创作工坊精简 prompt。`,
       { chars: ruleBlock.length, budget: BRIDGE_LIMITS.ruleBlockChars }
     );
   }
@@ -334,7 +337,7 @@ export function buildBridgeFlow({ standards, repository, revision, request } = {
   const disabled = ordered.filter((standard) => standard.enabled === false);
   if (disabled.length) warnings.push(`含 ${disabled.length} 条本机已停用的标准（${disabled.map((s) => s.id).join("、")}）：仍会写入流程，但不会自动注入当前会话。`);
   if (ordered.some((standard) => standard.effectiveActivation === "manual")) {
-    warnings.push("所选标准中有按需加载项：流程提示只带短规则，完整正文需要 Agent 调用 onboard_get。");
+    warnings.push("所选标准中有按需加载项：流程提示只带每条的英文 prompt，完整规则与检查点需 Agent 调用 onboard_get。");
   }
 
   const flowId = bridgeFlowId({ repository, standardIds: canonicalIds, mode, maxIterations });
@@ -356,23 +359,23 @@ export function buildBridgeFlow({ standards, repository, revision, request } = {
       {
         id: "input", kind: "input", position: { x: 0, y: 96 },
         data: {
-          label: "输入任务",
+          label: "Receive task",
           instructions: [
-            "接收用户任务、背景与验收条件，作为本流程的输入。",
-            "若目标、范围或验收标准缺失，先向用户澄清；不要把未确认的假设写成事实。",
-            `本次选入的团队标准：${ruleRef}。`
+            "Receive the user's task, context, and acceptance criteria.",
+            "Ask the user if the goal, scope, or criteria are unclear; never present assumptions as facts.",
+            `Selected standards: ${ruleRef}.`
           ].join("\n")
         }
       },
       {
         id: "execute", kind: "agent", position: { x: 240, y: 96 },
-        data: { label: "执行并自查", prompt: execPrompt }
+        data: { label: "Execute & self-check", prompt: execPrompt }
       },
       {
         id: "output", kind: "output", position: { x: 480, y: 96 },
         data: {
-          label: "交付结果",
-          instructions: "汇总交付：结果摘要、改动或产物位置、每条团队标准对应的验证证据、仍未解决的风险与未验证项。不要把未执行的检查写成已完成。"
+          label: "Deliver result",
+          instructions: "Deliver: result summary, artifacts, evidence for every standard, and unresolved risks. Never claim unchecked items passed."
         }
       }
     ];
@@ -385,40 +388,40 @@ export function buildBridgeFlow({ standards, repository, revision, request } = {
       {
         id: "input", kind: "input", position: { x: 0, y: 0 },
         data: {
-          label: "输入任务",
+          label: "Receive task",
           instructions: [
-            "接收用户任务、背景与验收条件，作为本流程的输入。",
-            "若目标、范围或验收标准缺失，先向用户澄清；不要把未确认的假设写成事实。",
-            `本次选入的团队标准：${ruleRef}。`
+            "Receive the user's task, context, and acceptance criteria.",
+            "Ask the user if the goal, scope, or criteria are unclear; never present assumptions as facts.",
+            `Selected standards: ${ruleRef}.`
           ].join("\n")
         }
       },
       {
         id: "execute", kind: "agent", position: { x: 240, y: 0 },
-        data: { label: "执行并自检", prompt: execPrompt }
+        data: { label: "Execute & self-check", prompt: execPrompt }
       },
       {
         id: "verify", kind: "agent", position: { x: 480, y: 0 },
-        data: { label: "独立复核", prompt: verifyPrompt }
+        data: { label: "Independent review", prompt: verifyPrompt }
       },
       {
         id: "gate", kind: "condition", position: { x: 720, y: 0 },
         data: {
-          label: "复核通过？",
+          label: "Review passed?",
           gateType: "ifElse",
           predicate: "truthy",
-          instructions: "读取 verify 的复核结果，按 ifElse 分流：true → output；false → fix。用 flow_evaluate 传入 values={\"verify\": <true|false>} 求值，不要用自然语言填充 predicate。"
+          instructions: "Route on the verify boolean: true → output; false → fix. Evaluate with flow_evaluate and values={\"verify\": <true|false>}; do not put prose in predicate."
         }
       },
       {
         id: "fix", kind: "agent", position: { x: 480, y: 180 },
-        data: { label: "修正未通过项", prompt: fixText }
+        data: { label: "Fix failures", prompt: fixText }
       },
       {
         id: "output", kind: "output", position: { x: 960, y: 0 },
         data: {
-          label: "交付结果",
-          instructions: "汇总交付：结果摘要、改动或产物位置、复核结论（通过 / 未通过及轮次）、每条团队标准对应的验证证据、仍未解决的风险与未验证项。未通过时如实列出失败项，不要包装为成功。"
+          label: "Deliver result",
+          instructions: "Deliver: result summary, artifacts, review verdict and rounds, evidence per standard, and unresolved risks. On failure, list failed items plainly."
         }
       }
     ];
@@ -430,7 +433,7 @@ export function buildBridgeFlow({ standards, repository, revision, request } = {
       { id: "e-gate-fix-false", source: "gate", target: "fix", sourceHandle: "false" },
       {
         id: "e-fix-verify-feedback", source: "fix", target: "verify",
-        feedback: { maxIterations, exitCondition: "复核通过：verify 输出 true 且门禁分流到 output" }
+        feedback: { maxIterations, exitCondition: "Review passes: verify returns true and the gate routes to output" }
       }
     ];
   }
@@ -440,7 +443,7 @@ export function buildBridgeFlow({ standards, repository, revision, request } = {
     id: flowId,
     version: 1,
     name: flowName,
-    description: `由同频 Onboard Sync 从 ${source} 编译 · ${BRIDGE_MODES[mode].label} · ${ordered.length} 条标准${mode === "loop" ? ` · 最多 ${maxIterations} 轮反馈` : ""}`,
+      description: `Compiled by Onboard Sync from ${source} · ${mode === "loop" ? "gate loop" : "linear"} · ${ordered.length} standards${mode === "loop" ? ` · max ${maxIterations} rounds` : ""}`,
     language: "zh-CN",
     workflowDoc: "WORKFLOW.md",
     workflowContent,

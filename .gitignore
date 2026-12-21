@@ -1,6 +1,7 @@
 node_modules/
 .tmp/
 .probe/
+release/
 *.log
 *.tgz
 .DS_Store
@@ -8,4 +9,3 @@ Thumbs.db
 .env
 .env.*
 !.env.example
-

@@ -7,6 +7,7 @@ priority: recommended
 activation: manual
 owner: release-captains
 tags: [版本, 发布, 评审]
+prompt: "Each major version solves one clear problem: set acceptance, implement, review, fix, record; align version, CHANGELOG, and tag."
 rule: 每个大版本只解决一组清晰问题：先定验收项，再实现、评审、修复与记录；版本号、CHANGELOG 与 git tag 保持一致。
 checks:
   - 版本主题与验收项写在实现前面

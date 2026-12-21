@@ -7,6 +7,7 @@ priority: recommended
 activation: manual
 owner: design-engineering
 tags: [UI, 设计, 动效]
+prompt: "Prioritize hierarchy and readability; every decoration serves information, every state gives feedback; respect reduced motion."
 rule: 界面先解决层级与可读，再谈炫酷：每个装饰服务信息，每个状态都有反馈，动效尊重减少动态偏好。
 checks:
   - 有清晰视觉层级与单一主行动，首屏能回答“现在怎么样”

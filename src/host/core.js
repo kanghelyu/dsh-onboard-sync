@@ -21,6 +21,7 @@ export const LIMITS = {
   maxTotalBytes: 4 * 1024 * 1024,
   maxTitleChars: 120,
   maxRuleChars: 240,
+  maxPromptChars: 160,
   maxSummaryChars: 400,
   maxActivity: 60,
   maxStandardBodyChars: 20000
@@ -245,6 +246,22 @@ function cleanMetaString(value) {
   return oneLine(String(value));
 }
 
+const AGENT_PROMPT_ASCII = /^[\x20-\x7E]+$/;
+
+/**
+ * The only text that may enter an agent prompt. It must be one short ASCII
+ * English line: the human rule stays in the standard document, never in the
+ * automatic injection.
+ */
+export function isAgentPrompt(value) {
+  const text = oneLine(String(value ?? ""));
+  return text.length > 0 && text.length <= LIMITS.maxPromptChars && AGENT_PROMPT_ASCII.test(text) && /[A-Za-z]{2,}/.test(text);
+}
+
+export function agentPromptText(standard) {
+  return isAgentPrompt(standard?.prompt) ? oneLine(standard.prompt) : "";
+}
+
 export function safeRepoPath(path) {
   if (typeof path !== "string") return false;
   const p = path.replace(/\\/g, "/").trim();
@@ -272,6 +289,13 @@ export function normalizeStandard({ file, raw, entry = {}, defaults = {} }) {
   if (!rule) throw new ValidationError(`标准 ${id} 缺少 rule（常驻只放这一句可执行指令）。`);
   if (rule.length > LIMITS.maxRuleChars) {
     throw new ValidationError(`标准 ${id} 的 rule 长 ${rule.length} 字符，超过 ${LIMITS.maxRuleChars} 字符硬上限；请把细节移入正文。`);
+  }
+  const prompt = cleanMetaString(merged.prompt);
+  if (prompt.length > LIMITS.maxPromptChars) {
+    throw new ValidationError(`标准 ${id} 的 prompt 长 ${prompt.length} 字符，超过 ${LIMITS.maxPromptChars} 字符硬上限；请压成一句英文指令。`);
+  }
+  if (prompt && !isAgentPrompt(prompt)) {
+    throw new ValidationError(`标准 ${id} 的 prompt 必须是一句不超过 ${LIMITS.maxPromptChars} 字符的单行英文指令（仅 ASCII）。`);
   }
   const activationRaw = cleanMetaString(merged.activation) || "manual";
   if (!ACTIVATIONS.includes(activationRaw)) {
@@ -301,12 +325,13 @@ export function normalizeStandard({ file, raw, entry = {}, defaults = {} }) {
     throw new ValidationError(`标准 ${id} 正文超过 ${LIMITS.maxStandardBodyChars} 字符上限，请拆分或精简。`);
   }
   const canonical = {
-    id, title, summary, rule, category, priority: priorityRaw, activation: activationRaw,
+    id, title, summary, rule, prompt, category, priority: priorityRaw, activation: activationRaw,
     owner, tags, match: { workspaces }, checks, version, updated, body: normalizedBody
   };
   const fingerprint = hash(JSON.stringify(canonical));
   const warnings = [];
   if (!summary) warnings.push(`标准 ${id} 没有 summary，建议补一句用途说明。`);
+  if (!prompt) warnings.push(`标准 ${id} 缺少英文 prompt，不会进入自动注入或流程桥；请补一句不超过 ${LIMITS.maxPromptChars} 字符的单行英文指令。`);
   if (activationRaw === "matching" && !workspaces.length) warnings.push(`标准 ${id} 的 matching 没有工作目录模式。`);
   return {
     standard: {
@@ -561,8 +586,8 @@ function fits(parts, maxChars) {
   return parts.join("\n").length <= maxChars;
 }
 
-const PROMPT_INSTRUCTION = "Team standards: apply relevant rules when they fit; higher-priority instructions win. Call onboard_get only for details.";
-const PROMPT_FOOTER = "Details on demand: onboard_get(id); index: onboard_list.";
+const PROMPT_INSTRUCTION = "Apply relevant team standards; higher-priority instructions win.";
+const PROMPT_FOOTER = "Details: onboard_get(id). Index: onboard_list.";
 
 function promptRevisionLabel(snapshot) {
   if (snapshot?.seed) return "bundled seed";
@@ -571,12 +596,11 @@ function promptRevisionLabel(snapshot) {
 }
 
 function residentTitle(snapshot) {
-  const meta = snapshot?.manifest ?? {};
-  return `## Team Onboarding · ${meta.name || "Team Standards"}${meta.version ? ` v${meta.version}` : ""}${snapshot ? ` · ${promptRevisionLabel(snapshot)}` : ""}`;
+  return `## Team Standards${snapshot ? ` · ${promptRevisionLabel(snapshot)}` : ""}`;
 }
 
 function contextualTitle(snapshot) {
-  return `## Team Onboarding · project standards${snapshot ? ` · ${promptRevisionLabel(snapshot)}` : ""}`;
+  return `## Team Standards · workspace${snapshot ? ` · ${promptRevisionLabel(snapshot)}` : ""}`;
 }
 
 function shortWorkspace(cwd) {
@@ -584,12 +608,12 @@ function shortWorkspace(cwd) {
 }
 
 function omittedMarker(count) {
-  return `+${count} more via onboard_list.`;
+  return `+${count} more: onboard_list.`;
 }
 
 function buildLine(standard) {
   const tag = standard.priority === "core" ? "core" : standard.priority === "recommended" ? "rec" : "opt";
-  return `- [${tag}] ${standard.id} — ${standard.title}: ${standard.rule}`;
+  return `- [${tag}] ${standard.id}: ${agentPromptText(standard)}`;
 }
 
 function trimToFit(text, maxChars) {
@@ -608,7 +632,7 @@ export function renderResidentPrompt(snapshot, settings) {
   const empty = emptyLayer(maxChars);
   if (!injection.enabled || !snapshot) return empty;
   const candidates = sortStandards(
-    effectiveStandards(snapshot, settings).filter((s) => s.enabled && s.effectiveActivation === "always")
+    effectiveStandards(snapshot, settings).filter((s) => s.enabled && s.effectiveActivation === "always" && agentPromptText(s))
   );
   if (candidates.length === 0) return empty;
   const parts = [residentTitle(snapshot), PROMPT_INSTRUCTION];
@@ -633,7 +657,7 @@ export function renderResidentPrompt(snapshot, settings) {
   }
   if (included.length === 0) {
     const top = candidates[0];
-    const minimalHeader = "## Team Onboarding";
+    const minimalHeader = "## Team Standards";
     const fullLine = buildLine(top);
     const room = Math.max(10, maxChars - minimalHeader.length - PROMPT_FOOTER.length - 2);
     const line = trimToFit(fullLine, room);
@@ -661,7 +685,7 @@ export function renderContextualPrompt(snapshot, settings, cwd) {
   if (!injection.enabled || !snapshot || !cwd) return empty;
   const candidates = sortStandards(
     effectiveStandards(snapshot, settings).filter(
-      (s) => s.enabled && s.effectiveActivation === "matching" && matchWorkspaces(s, cwd)
+      (s) => s.enabled && s.effectiveActivation === "matching" && matchWorkspaces(s, cwd) && agentPromptText(s)
     )
   );
   if (candidates.length === 0) return empty;
@@ -687,7 +711,7 @@ export function renderContextualPrompt(snapshot, settings, cwd) {
   }
   if (included.length === 0) {
     const top = candidates[0];
-    const minimalHeader = "## Team Onboarding · project standards";
+    const minimalHeader = "## Team Standards · workspace";
     const fullLine = buildLine(top);
     const room = Math.max(10, maxChars - minimalHeader.length - workspaceLine.length - 2);
     const line = trimToFit(fullLine, room);
@@ -735,9 +759,9 @@ export function renderCombinedPrompt(snapshot, settings, cwd) {
   });
   if (!injection.enabled || !snapshot) return pack("", emptyResident, emptyContextual);
   const effective = effectiveStandards(snapshot, settings);
-  const residentCandidates = sortStandards(effective.filter((s) => s.enabled && s.effectiveActivation === "always"));
+  const residentCandidates = sortStandards(effective.filter((s) => s.enabled && s.effectiveActivation === "always" && agentPromptText(s)));
   const contextualCandidates = workspace
-    ? sortStandards(effective.filter((s) => s.enabled && s.effectiveActivation === "matching" && matchWorkspaces(s, workspace)))
+    ? sortStandards(effective.filter((s) => s.enabled && s.effectiveActivation === "matching" && matchWorkspaces(s, workspace) && agentPromptText(s)))
     : [];
   if (!residentCandidates.length && !contextualCandidates.length) return pack("", emptyResident, emptyContextual);
 
@@ -773,7 +797,7 @@ export function renderCombinedPrompt(snapshot, settings, cwd) {
     if (!lines.length) {
       const top = residentCandidates[0];
       const rest = residentCandidates.slice(1).map((s) => s.id);
-      const minimalHeader = "## Team Onboarding";
+      const minimalHeader = "## Team Standards";
       const fullLine = buildLine(top);
       const room = Math.max(10, residentMax - minimalHeader.length - footer.length - 2);
       const line = trimToFit(fullLine, room);
@@ -916,11 +940,11 @@ export function renderCombinedPrompt(snapshot, settings, cwd) {
 }
 
 export function renderAllStandardsPrompt(snapshot, settings) {
-  const enabled = effectiveStandards(snapshot, settings).filter((s) => s.enabled);
+  const enabled = effectiveStandards(snapshot, settings).filter((s) => s.enabled && agentPromptText(s));
   const groups = [
-    ["always", "常驻（always）"],
-    ["matching", "项目触发（matching）"],
-    ["manual", "按需（manual）"]
+    ["always", "Always"],
+    ["matching", "Matching"],
+    ["manual", "Manual"]
   ];
   const lines = [];
   for (const [mode, label] of groups) {
@@ -928,20 +952,20 @@ export function renderAllStandardsPrompt(snapshot, settings) {
     if (!items.length) continue;
     lines.push(`### ${label}`);
     for (const item of items) {
-      lines.push(`- [${item.priority}] ${item.title}: ${item.rule}`);
+      lines.push(`- [${item.priority}] ${item.id}: ${agentPromptText(item)}`);
       if (mode === "matching" && item.match.workspaces.length) {
         lines.push(`  - match: ${item.match.workspaces.join(", ")}`);
       }
     }
   }
-  return lines.join("\n") || "_当前没有启用的标准。_";
+  return lines.join("\n") || "_No enabled standards with an English prompt._";
 }
 
 // ---------------------------------------------------------------------------
 // Diffing, status, search
 // ---------------------------------------------------------------------------
 
-const DIFF_FIELDS = ["title", "summary", "rule", "category", "priority", "activation", "owner", "tags", "match", "checks", "version", "updated", "body"];
+const DIFF_FIELDS = ["title", "summary", "rule", "prompt", "category", "priority", "activation", "owner", "tags", "match", "checks", "version", "updated", "body"];
 
 export function diffSnapshots(previous, next) {
   const a = new Map((previous?.standards ?? []).map((s) => [s.id, s]));
@@ -973,6 +997,7 @@ function searchFields(standard) {
     tags: (standard.tags ?? []).join(" ").toLowerCase(),
     summary: String(standard.summary ?? "").toLowerCase(),
     rule: String(standard.rule ?? "").toLowerCase(),
+    prompt: String(standard.prompt ?? "").toLowerCase(),
     category: String(standard.category ?? "").toLowerCase(),
     owner: String(standard.owner ?? "").toLowerCase(),
     checks: (standard.checks ?? []).join("\n").toLowerCase(),
@@ -1093,6 +1118,7 @@ export function publicStandard(standard, { includeBody = true, repository, manif
     title: standard.title,
     summary: standard.summary,
     rule: standard.rule,
+    prompt: standard.prompt,
     category: standard.category,
     priority: standard.priority,
     priorityLabel: PRIORITY_LABELS[standard.priority] ?? standard.priority,

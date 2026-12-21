@@ -8,6 +8,7 @@ import {
   LIMITS,
   MANIFEST_PATH,
   ValidationError,
+  agentPromptText,
   clampInt,
   diffSnapshots,
   effectiveStandards,
@@ -66,12 +67,27 @@ import {
   recordToolCall,
   renderInsightsMarkdown
 } from "./insights.js";
+import {
+  RECIPE_LAYER_LABELS,
+  RECIPE_LIMITS,
+  RECIPE_TONES,
+  buildRecipePresets,
+  createEmptyRecipes,
+  findRecipeNameConflict,
+  normalizeRecipe,
+  normalizeRecipesState,
+  previewRecipeDraft,
+  promptSettingsForActive,
+  resolveActiveRecipe
+} from "./recipes.js";
+import { buildReleaseReport, renderReleaseReportMarkdown } from "./delivery.js";
 import { DRAFT_CONFLICT_REMOTE_CODE } from "../shared/remote-errors.js";
 
-export const PLUGIN_VERSION = "9.0.0";
+export const PLUGIN_VERSION = "10.0.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
 const INSIGHTS_PERSIST_DEBOUNCE_MS = 2500;
+const INSIGHTS_RESET_MESSAGE = "团队洞察已重置：本机观测计数已清空，规范、快照与设置保持不变。";
 
 // Review Room reads PRs straight from GitHub. Listing evaluates at most this
 // many open PRs in full; each detail is three extra requests, so the cap keeps
@@ -86,7 +102,6 @@ function parseReviewNumber(value) {
 const PROMPT_SECTION_ORDER = 610;
 const PROMPT_REPLACEMENT = "Team onboarding standards were updated.";
 const PROMPT_RETIREMENT = "Team onboarding standards are no longer active.";
-const INSIGHTS_RESET_MESSAGE = "团队洞察已重置：本机观测计数已清空，规范、快照与设置保持不变。";
 
 const ACTION_LABELS = { create: "新增", update: "修订", rename: "原地重命名" };
 const ACTIVATION_LABELS_FOR_PR = { always: "常驻", matching: "项目触发", manual: "按需" };
@@ -221,6 +236,8 @@ export class OnboardHost {
     this.insightsDirty = false;
     this.insightsPersistTimer = null;
     this.insightsWriteChain = Promise.resolve();
+    this.recipes = createEmptyRecipes();
+    this.recipeWriteChain = Promise.resolve();
     this.activitySeq = 0;
     this.systemPrompt = null;
     this.detachPrompt = null;
@@ -279,6 +296,20 @@ export class OnboardHost {
     } catch (error) {
       this.logger.warn?.(`[onboard-sync] insights load skipped: ${error?.message ?? error}`);
       this.addActivity("error", `洞察台账读取失败，本次以空台账继续（${error?.message ?? error}）。`);
+    }
+    this.recipes = createEmptyRecipes();
+    try {
+      if (typeof this.store.readRecipes === "function") {
+        const rawRecipes = await this.store.readRecipes();
+        if (rawRecipes?.__corrupt) {
+          this.addActivity("error", `场景配方文件损坏，已备份并重置（${rawRecipes.__backup ?? "未知路径"}）。`);
+        } else if (rawRecipes) {
+          this.recipes = normalizeRecipesState(rawRecipes);
+        }
+      }
+    } catch (error) {
+      this.logger.warn?.(`[onboard-sync] recipes load skipped: ${error?.message ?? error}`);
+      this.addActivity("error", `场景配方读取失败，本次以空配方列表继续（${error?.message ?? error}）。`);
     }
     this.meta = {
       lastAttemptAt: typeof raw?.meta?.lastAttemptAt === "string" ? raw.meta.lastAttemptAt : null,
@@ -362,6 +393,7 @@ export class OnboardHost {
       await this.mutationChain.catch(() => {});
       await this.writeHistoryChain.catch(() => {});
       await this.flushInsights().catch(() => {});
+      await this.recipeWriteChain.catch(() => {});
       await this.persist();
     } catch {
       // best-effort flush on shutdown
@@ -413,7 +445,7 @@ export class OnboardHost {
 
   renderPromptForContext(context) {
     const cwd = normalizeCwd(context?.session?.header?.cwd);
-    const combined = renderCombinedPrompt(this.cache, this.settings, cwd);
+    const combined = renderCombinedPrompt(this.cache, this.effectivePromptSettings(), cwd);
     // Only real system-prompt renders are counted here. preview(), previews in
     // the Injection Lab and status polling reuse renderCombinedPrompt without
     // touching the observation ledger, so the metrics cannot be inflated by UI
@@ -432,8 +464,19 @@ export class OnboardHost {
   }
 
   renderCombined(cwd) {
-    const combined = renderCombinedPrompt(this.cache, this.settings, cwd);
+    const combined = renderCombinedPrompt(this.cache, this.effectivePromptSettings(), cwd);
     return { text: combined.text, chars: combined.chars, resident: combined.resident, contextual: combined.contextual };
+  }
+
+  /**
+   * Automatic prompt rendering (real injection, Injection Lab preview and the
+   * read-only exposure surface) runs through the active Context Recipe overlay.
+   * The stored global settings and the on-demand onboard_* tool catalog are not
+   * mutated: a recipe focuses what is always in context, never what can be read.
+   */
+  effectivePromptSettings() {
+    const standards = effectiveStandards(this.cache, this.settings);
+    return promptSettingsForActive(this.settings, this.recipes, standards).settings;
   }
 
   activeAgentWorkspaces() {
@@ -849,26 +892,48 @@ export class OnboardHost {
   // Read surfaces
   // -------------------------------------------------------------------------
 
-  counts() {
-    const items = effectiveStandards(this.cache, this.settings);
+  countsFor(settings = this.settings) {
+    const items = effectiveStandards(this.cache, settings);
+    const auto = (standard) => Boolean(standard.enabled && agentPromptText(standard));
     return {
       total: items.length,
       enabled: items.filter((s) => s.enabled).length,
-      always: items.filter((s) => s.enabled && s.effectiveActivation === "always").length,
-      matching: items.filter((s) => s.enabled && s.effectiveActivation === "matching").length,
-      manual: items.filter((s) => s.enabled && s.effectiveActivation === "manual").length,
+      // Lanes describe text that can actually enter a prompt. A legacy rule
+      // without a valid English `prompt` is still readable via tools, but it
+      // must never inflate "always / matching / manual" or the recipe counts.
+      always: items.filter((s) => auto(s) && s.effectiveActivation === "always").length,
+      matching: items.filter((s) => auto(s) && s.effectiveActivation === "matching").length,
+      manual: items.filter((s) => auto(s) && s.effectiveActivation === "manual").length,
       core: items.filter((s) => s.priority === "core").length,
       recommended: items.filter((s) => s.priority === "recommended").length,
       optional: items.filter((s) => s.priority === "optional").length,
       overridden: items.filter((s) => s.overridden).length,
-      disabled: items.filter((s) => !s.enabled).length
+      disabled: items.filter((s) => !s.enabled).length,
+      injectable: items.filter((s) => auto(s)).length,
+      missingPrompt: items.filter((s) => s.enabled && !agentPromptText(s)).length
+    };
+  }
+
+  counts() {
+    return this.countsFor(this.settings);
+  }
+
+  /** Public recipe state for the shell banner, Overview and Delivery report. */
+  recipeOverview(recipes = this.recipes) {
+    const standards = effectiveStandards(this.cache, this.settings);
+    const resolved = resolveActiveRecipe(recipes, standards);
+    const overlay = promptSettingsForActive(this.settings, recipes, standards);
+    return {
+      ...resolved.summary,
+      effectiveCounts: overlay.applied ? this.countsFor(overlay.settings) : null
     };
   }
 
   getInjectionInfo() {
-    const resident = renderResidentPrompt(this.cache, this.settings);
-    const effective = effectiveStandards(this.cache, this.settings);
-    const contextualRules = sortStandards(effective.filter((s) => s.enabled && s.effectiveActivation === "matching")).map((s) => ({
+    const promptSettings = this.effectivePromptSettings();
+    const resident = renderResidentPrompt(this.cache, promptSettings);
+    const effective = effectiveStandards(this.cache, promptSettings);
+    const contextualRules = sortStandards(effective.filter((s) => s.enabled && s.effectiveActivation === "matching" && agentPromptText(s))).map((s) => ({
       id: s.id,
       title: s.title,
       rule: s.rule,
@@ -982,6 +1047,7 @@ export class OnboardHost {
       drafts: currentDrafts.map(publicDraft),
       draftsArchived: this.drafts.length - currentDrafts.length,
       counts: this.counts(),
+      recipe: this.recipeOverview(),
       injection: this.getInjectionInfo(),
       activity: this.activity,
       warnings: this.cache?.warnings ?? [],
@@ -1020,6 +1086,7 @@ export class OnboardHost {
       contextual: combined.contextual,
       combined: combined.text,
       chars: combined.chars,
+      recipe: this.recipeOverview(),
       repository: this.settings.repository,
       revision: this.cache?.revision ?? null,
       contentRevision: this.cache?.contentRevision ?? null,
@@ -1098,6 +1165,7 @@ export class OnboardHost {
         id: s.id,
         title: s.title,
         rule: s.rule,
+        prompt: s.prompt || "",
         priority: s.priority,
         activation: s.effectiveActivation,
         ...(s.effectiveActivation === "matching" ? { workspaces: s.match.workspaces, matched: cwd ? matchWorkspaces(s, cwd) : undefined } : {}),
@@ -1106,8 +1174,8 @@ export class OnboardHost {
         ...(s.enabled ? {} : { enabled: false })
       })),
       ...(items.length
-        ? { hint: "Call onboard_get(id) for the full rule, checklist and guidance; onboard_search(query) ranks by relevance." }
-        : { hint: query ? "No standard matched. Call onboard_list without query to see all available standards." : "No enabled standards. The user can enable or sync them in Onboard Sync." })
+        ? { hint: "Call onboard_get(id) for full guidance." }
+        : { hint: query ? "No matches. Call onboard_list without filters." : "No enabled standards. Enable or sync them in Onboard Sync." })
     };
     this.insights = recordToolCall(this.insights, {
       tool: "list",
@@ -1121,12 +1189,12 @@ export class OnboardHost {
 
   toolGet(args = {}, exec = {}) {
     const id = typeof args.id === "string" ? args.id.trim().toLowerCase() : "";
-    if (!id) throw new Error("缺少 id。请先调用 onboard_list 或 onboard_search。");
+    if (!id) throw new Error("Missing id. Call onboard_list or onboard_search first.");
     const effective = effectiveStandards(this.cache, this.settings);
     const found = effective.find((s) => s.id === id) ?? effective.find((s) => s.title.trim().toLowerCase() === id);
     if (!found) {
       const ids = sortStandards(effective).map((s) => s.id).slice(0, 24).join(", ");
-      throw new Error(`找不到标准「${id}」。可用 id：${ids || "（当前没有标准）"}`);
+      throw new Error(`Standard "${id}" not found. Available ids: ${ids || "(none)"}`);
     }
     const origin = this.cache?.repository;
     const result = {
@@ -1134,7 +1202,7 @@ export class OnboardHost {
       revision: this.cache?.revision ?? null,
       source: this.cache ? (this.cache.seed ? "seed" : "github") : "none",
       repository: origin ? `${origin.owner}/${origin.repo}@${origin.ref}` : null,
-      ...(found.enabled ? {} : { notice: "该标准已在本机停用，不会自动注入；如果用户需要，可在 Onboard Sync 面板中启用。" })
+      ...(found.enabled ? {} : { notice: "Disabled locally; not auto-injected. Enable it in Onboard Sync if needed." })
     };
     this.insights = recordToolCall(this.insights, {
       tool: "get",
@@ -1147,7 +1215,7 @@ export class OnboardHost {
 
   toolSearch(args = {}, exec = {}) {
     const query = typeof args.query === "string" ? args.query.trim() : "";
-    if (!query) throw new Error("缺少 query。描述你想查的主题、技术栈或关键词。");
+    if (!query) throw new Error("Missing query. Use keywords, stack, or topic.");
     const limit = clampInt(args.limit, { min: 1, max: 10, fallback: 5 });
     const matches = searchStandards(this.cache, this.settings, query, { limit });
     const origin = this.cache?.repository;
@@ -1161,12 +1229,13 @@ export class OnboardHost {
         id: s.id,
         title: s.title,
         rule: s.rule,
+        prompt: s.prompt || "",
         priority: s.priority,
         activation: s.effectiveActivation,
         tags: s.tags,
         score: s.score
       })),
-      hint: matches.length ? "Call onboard_get(id) to read the full standard before applying it." : "No match. Try onboard_list to see every available standard.",
+      hint: matches.length ? "Call onboard_get(id) for the full standard." : "No matches. Call onboard_list for all standards.",
       ...(origin ? { repository: `${origin.owner}/${origin.repo}@${origin.ref}` } : {})
     };
     // The query text itself is intentionally not recorded; only the matched
@@ -1199,7 +1268,7 @@ export class OnboardHost {
       ...(cache && cache.repositoryKey && cache.repositoryKey !== currentKey ? { stale: true } : {})
     };
     if (result.error) {
-      summary.error = { message: result.error.message, hint: result.error.hint ?? "" };
+      summary.error = { message: result.error.message, hint: result.error.hint || "Check GitHub access, then retry onboard_sync." };
       summary.keptCache = Boolean(result.keptCache);
     }
     return summary;
@@ -2018,12 +2087,218 @@ export class OnboardHost {
   }
 
   // -------------------------------------------------------------------------
+  // Context Recipes & delivery (local-only presets + health report)
+  // -------------------------------------------------------------------------
+
+  recipesData() {
+    const standards = effectiveStandards(this.cache, this.settings);
+    return {
+      ok: true,
+      state: this.recipes,
+      summary: this.recipeOverview(),
+      presets: buildRecipePresets(standards, { now: Date.now() }),
+      limits: RECIPE_LIMITS,
+      tones: RECIPE_TONES,
+      layerLabels: RECIPE_LAYER_LABELS,
+      generatedAt: nowIso()
+    };
+  }
+
+  recipeSave(request = {}) {
+    return this.enqueueMutation(() => this.applyRecipeSave(request));
+  }
+
+  async applyRecipeSave(request = {}) {
+    const raw = request?.recipe && typeof request.recipe === "object" ? request.recipe : request;
+    const draft = raw && typeof raw === "object" ? raw : {};
+    const existingId = typeof draft.id === "string" && draft.id.trim() ? draft.id.trim() : null;
+    const existing = existingId ? this.recipes.recipes.find((recipe) => recipe.id === existingId) ?? null : null;
+    if (existingId && !existing) throw new Error("该场景配方已不存在，可能已被删除；请刷新后重试。");
+    if (!existing && this.recipes.recipes.length >= RECIPE_LIMITS.maxRecipes) {
+      throw new Error(`最多保存 ${RECIPE_LIMITS.maxRecipes} 个场景配方，请先删除一个再创建。`);
+    }
+    const standards = effectiveStandards(this.cache, this.settings);
+    const now = Date.now();
+    const recipe = normalizeRecipe(
+      { ...draft, ...(existing ? { createdAt: existing.createdAt } : {}) },
+      { id: existing?.id ?? null, standards, existingIds: this.recipes.recipes.map((item) => item.id), now }
+    );
+    const conflict = findRecipeNameConflict(this.recipes.recipes, recipe.name, recipe.id);
+    if (conflict) throw new Error(`已有同名场景配方「${conflict.name}」，请换一个名称。`);
+    const list = existing
+      ? this.recipes.recipes.map((item) => (item.id === recipe.id ? recipe : item))
+      : [...this.recipes.recipes, recipe];
+    const wasActive = this.recipes.activeRecipeId === recipe.id;
+    const nextRecipes = normalizeRecipesState({ ...this.recipes, savedAt: nowIso(), recipes: list }, { now });
+    // Write first, commit second: a failed disk write leaves the live state,
+    // the active recipe and the activity log exactly as they were.
+    let saved;
+    try {
+      saved = await this.persistRecipes(nextRecipes);
+    } catch (error) {
+      this.addActivity("error", `保存场景配方「${recipe.name}」失败：${error?.message ?? error}。未写入磁盘，当前配方与自动注入保持不变。`);
+      throw error;
+    }
+    this.recipes = saved;
+    this.addActivity(
+      "recipe",
+      existing
+        ? `场景配方「${recipe.name}」已更新${wasActive ? "并立即生效" : ""}（${recipe.standardIds.length} 条标准，${recipe.maxChars}/${recipe.contextualMaxChars} 字）。`
+        : `场景配方「${recipe.name}」已创建（${recipe.standardIds.length} 条标准，${recipe.maxChars}/${recipe.contextualMaxChars} 字）。`,
+      { id: recipe.id, action: existing ? "update" : "create" }
+    );
+    return this.getStatus();
+  }
+
+  recipeActivate(request = {}) {
+    return this.enqueueMutation(() => this.applyRecipeActivate(request));
+  }
+
+  async applyRecipeActivate(request = {}) {
+    const rawId = request?.id;
+    if (rawId === null) {
+      if (!this.recipes.activeRecipeId) return this.getStatus();
+      const previous = this.recipes.recipes.find((recipe) => recipe.id === this.recipes.activeRecipeId);
+      const nextRecipes = normalizeRecipesState({ ...this.recipes, savedAt: nowIso(), activeRecipeId: null });
+      let saved;
+      try {
+        saved = await this.persistRecipes(nextRecipes);
+      } catch (error) {
+        this.addActivity("error", `停用场景配方${previous ? `「${previous.name}」` : ""}失败：${error?.message ?? error}。未写入磁盘，自动注入保持不变。`);
+        throw error;
+      }
+      this.recipes = saved;
+      this.addActivity("recipe", `已停用场景配方${previous ? `「${previous.name}」` : ""}，自动注入恢复为全局设置。`, {
+        action: "deactivate"
+      });
+      return this.getStatus();
+    }
+    if (typeof rawId !== "string" || !rawId.trim()) throw new Error("缺少场景配方 id。");
+    const id = rawId.trim();
+    const recipe = this.recipes.recipes.find((item) => item.id === id);
+    if (!recipe) throw new Error("找不到该场景配方，可能已被删除；请刷新后重试。");
+    if (this.recipes.activeRecipeId === id) return this.getStatus();
+    const nextRecipes = normalizeRecipesState({ ...this.recipes, savedAt: nowIso(), activeRecipeId: id });
+    const overview = this.recipeOverview(nextRecipes);
+    let saved;
+    try {
+      saved = await this.persistRecipes(nextRecipes);
+    } catch (error) {
+      this.addActivity("error", `激活场景配方「${recipe.name}」失败：${error?.message ?? error}。未写入磁盘，自动注入保持不变。`);
+      throw error;
+    }
+    this.recipes = saved;
+    this.addActivity(
+      "recipe",
+      overview.warning
+        ? `已激活场景配方「${recipe.name}」，但${overview.warning}`
+        : `已激活场景配方「${recipe.name}」：自动注入改用 ${overview.validCount} 条标准（${overview.maxChars}/${overview.contextualMaxChars} 字）。`,
+      { id, action: "activate", warning: overview.warning ?? null }
+    );
+    return this.getStatus();
+  }
+
+  recipeDelete(request = {}) {
+    return this.enqueueMutation(() => this.applyRecipeDelete(request));
+  }
+
+  async applyRecipeDelete(request = {}) {
+    const id = typeof request?.id === "string" ? request.id.trim() : "";
+    if (!id) throw new Error("缺少场景配方 id。");
+    const recipe = this.recipes.recipes.find((item) => item.id === id);
+    if (!recipe) throw new Error("找不到该场景配方，可能已被删除；请刷新后重试。");
+    const wasActive = this.recipes.activeRecipeId === id;
+    const nextRecipes = normalizeRecipesState({
+      ...this.recipes,
+      savedAt: nowIso(),
+      activeRecipeId: wasActive ? null : this.recipes.activeRecipeId,
+      recipes: this.recipes.recipes.filter((item) => item.id !== id)
+    });
+    let saved;
+    try {
+      saved = await this.persistRecipes(nextRecipes);
+    } catch (error) {
+      this.addActivity("error", `删除场景配方「${recipe.name}」失败：${error?.message ?? error}。未写入磁盘，当前配方与自动注入保持不变。`);
+      throw error;
+    }
+    this.recipes = saved;
+    this.addActivity(
+      "recipe",
+      `已删除场景配方「${recipe.name}」${wasActive ? "；自动注入恢复为全局设置" : ""}。`,
+      { id, action: "delete", wasActive }
+    );
+    return this.getStatus();
+  }
+
+  recipePreview(request = {}) {
+    const input = request && typeof request === "object" ? request : {};
+    const raw =
+      input.draft && typeof input.draft === "object"
+        ? input.draft
+        : input.recipe && typeof input.recipe === "object"
+          ? input.recipe
+          : input;
+    const draft = raw && typeof raw === "object" ? raw : {};
+    const existingId = typeof draft.id === "string" && draft.id.trim() ? draft.id.trim() : null;
+    const existing = existingId ? this.recipes.recipes.find((recipe) => recipe.id === existingId) ?? null : null;
+    return previewRecipeDraft(
+      this.cache,
+      this.settings,
+      { ...draft, ...(existing ? { createdAt: existing.createdAt } : {}) },
+      input.cwd ?? "",
+      { now: Date.now(), id: existing?.id ?? null, existingIds: this.recipes.recipes.map((recipe) => recipe.id) }
+    );
+  }
+
+  deliveryReport() {
+    const now = Date.now();
+    const status = this.getStatus();
+    const report = buildReleaseReport({
+      status,
+      insights: this.insightsAnalysis(),
+      recipeSummary: status.recipe,
+      doctorReport: this.lastDoctorReport,
+      now
+    });
+    const markdown = renderReleaseReportMarkdown(report);
+    const repository = this.cache?.repository ?? this.settings.repository;
+    const slug =
+      `${repository?.owner ?? "team"}-${repository?.repo ?? "standards"}`
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "team";
+    return {
+      ok: true,
+      report,
+      markdown,
+      filename: `onboard-release-${slug}-${new Date(now).toISOString().slice(0, 10)}.md`,
+      generatedAt: report.generatedAt
+    };
+  }
+
+  async persistRecipes(nextRecipes = this.recipes) {
+    const snapshot = { ...nextRecipes, savedAt: nowIso() };
+    const write = this.recipeWriteChain
+      .catch(() => {})
+      .then(() => {
+        if (typeof this.store.writeRecipes !== "function") return undefined;
+        return this.store.writeRecipes(snapshot);
+      });
+    this.recipeWriteChain = write.catch(() => {});
+    await write;
+    return snapshot;
+  }
+
+  // -------------------------------------------------------------------------
   // Team Insights (local-only observation ledger)
   // -------------------------------------------------------------------------
 
   /** Aggregate the current ledger against the standards currently in effect. */
   insightsAnalysis() {
-    const effective = effectiveStandards(this.cache, this.settings);
+    // A live recipe narrows what can enter the prompt. Coverage and silent
+    // counts must describe that overlay too; unselected standards are disabled
+    // for automatic injection while remaining readable through the tools.
+    const effective = effectiveStandards(this.cache, this.effectivePromptSettings());
     return analyzeInsights(this.insights, { standards: effective });
   }
 
@@ -2229,12 +2504,4 @@ export class OnboardHost {
       .then(() => this.store.writeState(state));
     return this.writeChain;
   }
-}
-
-export function summarizeSyncResult(result) {
-  if (!result) return "没有返回同步结果。";
-  if (result.skipped) return "已暂停自动刷新，未执行同步。";
-  if (result.ok === false) return `同步失败：${result.error?.message ?? "未知错误"}`;
-  if (result.changed) return `同步完成（rev ${result.revision || "?"}）`;
-  return `检查完成，没有变化（rev ${result.revision || "?"}）`;
 }

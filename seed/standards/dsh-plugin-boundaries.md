@@ -9,6 +9,7 @@ owner: dsh-platform
 tags: [DSH, 插件, Host, 架构]
 match:
   workspaces: ["dsh-*", "*agent working*"]
+prompt: "Install via standard bundles; route UI through RPC to one Host source; never edit profiles or duplicate prompts."
 rule: DSH 插件走标准 bundle 安装链路，同步、缓存、注入和工具共用 Host 单一数据源；界面只经 RPC 读写，不直接改 profile，也不重复追加系统提示段。
 checks:
   - Host 负责同步、缓存、注入与工具，client 不复制业务规则

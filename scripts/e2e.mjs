@@ -61,7 +61,11 @@ if (!url) {
 }
 
 const { chromium } = loadPlaywright();
-const browser = await chromium.launch({ channel: "msedge", headless: true });
+// Local acceptance must not depend on the desktop's HTTP proxy state: the DSH
+// shell may fetch an account avatar from static.deepseek.com while loading.
+// A dead system proxy would otherwise surface as a console error unrelated to
+// the plugin. Direct connections work on the validation machine.
+const browser = await chromium.launch({ channel: "msedge", headless: true, args: ["--no-proxy-server"] });
 const consoleErrors = [];
 
 async function openApp(page) {
@@ -86,9 +90,11 @@ const VIEWS = [
   ["review", "审阅室"],
   ["bridge", "流程桥"],
   ["injection", "注入实验室"],
+  ["recipes", "场景配方"],
   ["flow", "标准流"],
   ["activity", "同步动态"],
   ["insights", "团队洞察"],
+  ["delivery", "交付健康"],
   ["doctor", "体检与时光机"],
   ["settings", "设置"]
 ];
@@ -204,6 +210,14 @@ try {
         await page.waitForSelector('.ob-ins[data-ins-ready="true"]', { timeout: 12000 });
         await page.waitForTimeout(900);
       }
+      if (id === "recipes") {
+        await page.waitForSelector('.ob-rec[data-rec-ready="true"]', { timeout: 12000 });
+        await page.waitForTimeout(700);
+      }
+      if (id === "delivery") {
+        await page.waitForSelector('.ob-del[data-del-ready="true"]', { timeout: 12000 });
+        await page.waitForTimeout(700);
+      }
       if (id === "doctor") {
         await page.waitForSelector(".ob-doc-hero", { timeout: 12000 });
         await page.waitForTimeout(900);
@@ -220,7 +234,7 @@ try {
       }
     }
   }
-  assert(failures.length === failuresBefore, "十一视图 × 六视口全部通过");
+  assert(failures.length === failuresBefore, "十三视图 × 六视口全部通过");
 
   // -------------------------------------------------------------------------
   // 2) Accessibility & modal layering at desktop width.

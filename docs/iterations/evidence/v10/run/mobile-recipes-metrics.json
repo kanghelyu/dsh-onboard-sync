@@ -1,0 +1,160 @@
+{
+  "docW": 390,
+  "winW": 390,
+  "mainW": 383,
+  "mainScrollW": 383,
+  "minFont": 11,
+  "smallVisible": [],
+  "buttons": [
+    {
+      "label": "刷新",
+      "w": 66,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "新建场景配方",
+      "w": 159,
+      "h": 40,
+      "display": "flex"
+    },
+    {
+      "label": "去注入实验室",
+      "w": 159,
+      "h": 40,
+      "display": "flex"
+    },
+    {
+      "label": "停用并回到全局",
+      "w": 325,
+      "h": 40,
+      "display": "flex"
+    },
+    {
+      "label": "编辑当前配方",
+      "w": 120,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "停用配方",
+      "w": 94,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "套用并启用",
+      "w": 98,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "仅保存",
+      "w": 75,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "套用并启用",
+      "w": 98,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "仅保存",
+      "w": 75,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "套用并启用",
+      "w": 98,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "仅保存",
+      "w": 75,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "新建配方",
+      "w": 95,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "启用",
+      "w": 61,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "编辑",
+      "w": 61,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "复制",
+      "w": 61,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "删除配方 验收配方 · 发布与交付 2",
+      "w": 36,
+      "h": 36,
+      "display": "grid"
+    },
+    {
+      "label": "启用",
+      "w": 61,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "编辑",
+      "w": 61,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "复制",
+      "w": 61,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "删除配方 发版检查",
+      "w": 36,
+      "h": 36,
+      "display": "grid"
+    },
+    {
+      "label": "停用",
+      "w": 61,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "编辑",
+      "w": 61,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "复制",
+      "w": 61,
+      "h": 36,
+      "display": "flex"
+    },
+    {
+      "label": "删除配方 发版检查 · 2",
+      "w": 36,
+      "h": 36,
+      "display": "grid"
+    }
+  ]
+}

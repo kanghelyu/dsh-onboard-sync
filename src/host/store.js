@@ -14,6 +14,7 @@ export class OnboardStore {
     this.statePath = join(this.root, "state.json");
     this.historyPath = join(this.root, "history.json");
     this.insightsPath = join(this.root, "insights.json");
+    this.recipesPath = join(this.root, "recipes.json");
     this.seedDir = resolve(seedDir);
   }
 
@@ -119,6 +120,40 @@ export class OnboardStore {
     const payload = JSON.stringify({ version: 1, savedAt: nowIso(), insights }, null, 2);
     await writeFile(temp, payload, "utf8");
     await rename(temp, this.insightsPath);
+  }
+
+  // Context Recipes are local, user-authored presets. They never change the
+  // team repository or the synced working copy; a damaged file is kept for
+  // inspection and the next save starts from an empty recipe book.
+  async readRecipes() {
+    let raw;
+    try {
+      raw = await readFile(this.recipesPath, "utf8");
+    } catch (error) {
+      if (error?.code === "ENOENT") return null;
+      throw error;
+    }
+    try {
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("recipes root is not an object");
+      return data;
+    } catch (error) {
+      const backup = join(this.root, `recipes.corrupt-${Date.now()}.json`);
+      try {
+        await rename(this.recipesPath, backup);
+      } catch {
+        // ignore backup failure; the next write will replace it
+      }
+      return { __corrupt: String(error?.message ?? error), __backup: backup };
+    }
+  }
+
+  async writeRecipes(state) {
+    await this.ensure();
+    const temp = `${this.recipesPath}.tmp-${process.pid}-${Date.now()}`;
+    const payload = JSON.stringify(state, null, 2);
+    await writeFile(temp, payload, "utf8");
+    await rename(temp, this.recipesPath);
   }
 
   async loadSeed(repository) {

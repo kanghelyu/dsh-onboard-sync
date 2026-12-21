@@ -2,6 +2,42 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v10.0.0 — 2026-12-21 — Context Recipes & Delivery Health
+
+主题：把“此刻该用哪些规范”与“现在能不能交付”从原有 11 个视图里收束出来。新增两个视图：**场景配方**与**交付健康**（13 个视图中的两个新增视图）：以命名上下文配方选择标准、注入层与预算，只影响自动注入；交付健康把同步、注入、体检、配方、历史与洞察合成可核对的结论、四步引导与六项清单；同时针对“信息太多、找不到重点”重排首屏与导航分组、提升两个新视图的标签字号与触控热区。两个新视图**不新增提示词模板、不新增 Agent 工具、不新增 GitHub 写路径、不新增服务器或遥测**；随后按用户新增要求完成 **R12：所有给 Agent 的提示词英文、简洁，自动注入只使用每条 ≤160 字符的英文 `prompt`**（复用既有工具与渲染链，无新工具 / 新写路径 / 新服务）。
+
+### 场景配方（Context Recipes）
+- 新增纯函数 `src/host/recipes.js`：最多 12 个配方；名称 ≤40、描述 ≤160、选 1–32 条标准、逐条 `inherit / always / matching` 覆盖、常驻预算 160–8000、场景层预算 80–6000；名称归一空白后查重；未知标准 id 明确拒绝；读取时标准缺失则告警并回退/继续，不静默删配方。三个预设（新人上手、发版检查、代码审查）由当前标准与标签推导，进入编辑器可改。
+- `applyRecipeOverlay` / `effectivePromptSettings()` 只作用于自动注入的真实渲染、预览、有效计数与洞察口径：选中标准按层与预算生效，未选中标准强制停用；**不改全局 `settings`、缓存、工具全库或标准内容**，未选中的标准仍可按需读取与检索。无配方、配方已失效或无任何有效选中标准时回退全局。`getInjectionInfo().all` 仍保留全库口径，`effective` / `effectiveCounts` 反映配方；`insightsAnalysis()` 以有效口径统计。
+- 独立文件 `dataDir/recipes.json`（`version:1, savedAt, activeRecipeId, recipes`）经 `enqueueMutation` 串行写链、原子写与损坏备份（`recipes.corrupt-<ms>.json`）；**写失败时旧文件保留、已加载的配方与注入状态不变、只记 error 活动、不记成功、不提交内存**，后续成功写不会带入失败操作或复活/换人；`stop()` 等待在途写。停用洞察不碰配方，重置洞察不清配方；配方操作不改 `settings` / `drafts` / `cache` / `history`。
+- Host 新增 RPC：`recipes`、`recipeSave`、`recipeDelete`、`recipeActivate`、`recipePreview`、`deliveryReport`；`status.recipe` 给出摘要/告警。编辑已激活配方立即生效；删除激活中配方会回退全局（UI 二次确认并说明）。顶栏在配方生效时显示「配方生效 N / 总数」并链接到场景配方，其余全局计数保持原义。
+
+### 交付健康（Delivery Health）
+- 新增纯函数 `src/host/delivery.js`：`buildReleaseReport({ status, insights, recipeSummary, doctorReport, now })` 给出 `blocked / attention / ready` 三态；无标准快照、注入关闭/未挂载/**注入报错**、体检 fail 为阻断；种子快照、上次同步失败、暂停自动刷新、体检 warn 或未体检、配方告警/缺失为提醒；其余才为可交付。**没有体检记录是「尚未体检 → 先看提醒」，不会据“没有错误”虚报 ready**；只有 `pass` 才算体检通过；对象型错误格式化为可读文字，不再输出 `[object Object]`；同一根因提醒去重、清理尾部标点后再拼接。
+- 报告含四步引导（连接仓库 → 注入会话 → 运行体检 → 激活配方；**注入报错令注入步骤 attention/未完成**，**配方缺失/警告/无有效标准令配方步骤不计完成并提示修正或停用**；配方是可选优化，未激活不阻断 ready，也不虚报完成）、六项可核对清单（同步失败与注入报错为 error）、体检摘要、洞察累计与覆盖、配方摘要（优先 `effectiveCounts`，含继承层合计）、快照与最近活动、边界声明；不含 token、提示词/规则正文、检索词、模型回答或会话内容，不落盘、不上传、不自动修复。`renderReleaseReportMarkdown` 输出中文报告，**全部用户/仓库来源插值经统一 `escapeMd`（HTML 实体、Markdown 强调/反引号/括号与表格分隔）**，恶意 `<img>` / `<script>` / `javascript:` 不成为活动内容；文件名 `onboard-release-<owner>-<repo>-<UTC 日期>.md`（Host 返回，客户端兜底 `onboard-release-report.md` 同一前缀）。`deliveryReport` RPC 每次现场生成 `{ report, markdown, filename, generatedAt }`；复制与下载来自同一返回。
+- 「交付健康」视图：结论、原因与下一步、四步进度、六项清单、统计、原始 Markdown 折叠预览、复制/下载、刷新/错误重试；只读，不写 GitHub、不改设置或配方。本机“可以交付”只汇总已知事实，不保证标准语义或发布安全。
+
+### 界面、可读性与导航减负
+- `src/client/views/recipes.jsx` + `styles-recipes.js`：NOW 当前接管状态、有效标准/层/预算、分层环图、预设、我的配方、编辑器（必填/至少一条/既存 id、重名、预算、实时真实注入预览）与保存错误；**草稿修订会清除陈旧校验/保存错误，补选标准并恢复预览或改成唯一名称后不再残留红字（R07）**；删除确认模态（初始焦点安全选项、Tab 循环、Esc、焦点归还、背景 inert）。
+- `src/client/views/delivery.jsx` + `styles-delivery.js`：先给结论与引导，再给清单/原始数据；加载、错误、空数据、390px 与浅色主题均有状态。
+- 导航按「日常 / 共建 / 观察 / 调校」四组排列 13 项；首屏先呈现此刻生效与结论；场景配方与交付健康在窄容器下可见小字下限提升到 11px（场景配方桌面说明最小 11.5px），390 下场景配方 25 个可见按钮实测 36–40px、交付健康主按钮基准 37px（hero 主操作 ≥40px）、工具条与标签可换行；桌面导航项高 40px、移动抽屉 46px；场景配方桌面首屏即可看到 NOW。`styles-core.js`、`styles-overlays.js`、`styles-recipes.js`、`styles-delivery.js` 与 `views/overview.jsx`、`views/injection.jsx` 同步。
+
+### R12 · 英文短提示词（用户新增要求）
+
+- 用户要求：所有给 Agent 的提示词简洁、英文，自动注入的提示词尤其精简，并保持可移植与复用。标准 schema 增加可选 `prompt`（`LIMITS.maxPromptChars = 160`）：`normalizeStandard` 仅做单行空白清洗；非空时必须 ≤160 字符、纯 ASCII 可打印且含至少 2 个连续字母，超长 / 非 ASCII 校验直接拒绝，不截断。`title` 仍可母语、`rule` 保留详细正文；缺 `prompt` 的旧标准保留并告警，但**不进入自动注入或流程桥，也不回退使用 `rule`**，仍可搜索 / 读取，补齐后启用。**可注入计数同样不把缺 `prompt` 的标准算进去（R16）**：`countsFor()` 把 `injectable` / `missingPrompt` 写入 `status.counts`、`status.recipe.effectiveCounts` 与 `status.globalCounts`（`getInjectionInfo()` 本体返回结构不变）；配方概览 `selectedCount` 为被选数，`validCount === injectableCount === 可注入数`，`uninjectableCount = overlay.selectedIds.length − injectableIds.length`（只计当前清单中存在但缺有效 prompt 的被选标准；等价于 `selectedCount − missingCount − injectableCount`，缺失项只计 `missingCount`）；`effectiveCounts.enabled` 仍是原始启用数，只有 `injectable/missingPrompt` 与生效分层 `always/matching/manual` 排除缺 `prompt` 标准；交付报告与引导要求配方确有可注入标准，0 条可注入时不会出现 `ready` 或 4/4。
+- 自动注入链路（`renderCombinedPrompt`、注入预览 / 实验室、场景配方预览、洞察执行记录、交付报告）只渲染英文 `prompt` 与固定页脚 `Details: onboard_get(id). Index: onboard_list.`，不携带中文标题或 `rule` 正文；未选标准不出现。工具描述 / 结果框架、流程桥与创作工坊给 Agent 的指令、Bridge 错误与状态消息改为简洁英文；人类界面保持中文。没有新建第二套提示词系统或工具，旧数据 / 草稿仍可读。
+- 私有标准仓库 `kanghelyu/dsh-onboard-sync-standards` 推送 **`051c500`**（manifest `2.5.0`），11 条标准补齐 ≤160 字符英文 `prompt`；`seed/` 同步。写作 / 编辑界面新增「英文短提示词 prompt」字段、帮助与往返测试。
+- 新增/更新测试：**232 项全过** —— 拆分：v9 基线 197（已含 `prompt.test` 9）+ 旧文件 `prompt.test` 新增 1（缺 `prompt` 告警 / 保留 / 排除注入 / 仍可检索专项，共 10）+ 新文件 `delivery.test` 15、`recipes.test` 12、`recipes-host.test` 7 = 232（新增共 35 项）；另有 `flow-bridge.test` 15、`authoring.test` 13、`authoring-host.test` 9、`core.test` 22 等旧文件回归。其中 R16 新增 3 项（`recipes-host` 2、`delivery` 1）锁定缺 `prompt` 不计可注入、不使配方步骤完成、0 条可注入配方不报 `ready` / 4/4。E2E 182 项新增断言预览 / 注入 / 报告只含英文短 prompt、不含中文标题与正文，不覆盖也不存在“缺 prompt 回退 rule”（缺失行为由单测锁定）；洞察 112、主 E2E 111、smoke 与布局探针在 R16 后重跑。**不宣称具体 token 降幅**：英文 ASCII 字符 / 字节数可能多于中文，减少的是自动注入每条规则的文本量与正文暴露。
+
+### 验收与独立评审
+- **独立复审**：五轮 `v10-reviewer` 独立复审（首轮 **PASS WITH FIXES**：0 P0 / 1 P1 / 7 P2 / 3 P3 = 11 项 R01–R11；后续新增 R13–R18 文档口径 / 验证项，其中 **R16（P2，缺英文 `prompt` 仍计有效注入）** 修复后由复审者独立探针复核关闭）；**最终结论 PASS — 未关闭 0 P0 / 0 P1 / 0 P2 / 0 P3，17/17 项 finding（R01–R11、R13–R18；R12 为用户新增需求，不计 finding）全部关闭**。终稿 601 行 / 141,429 B / sha256 `6a6b81c00f8414c3a4d5490e871ccbeb2377ee70b9fab0206608121fabcb3cfe`；逐项证据、残余风险与未验证边界以 [复审记录](docs/iterations/reviews/v10.0.0.md) 为准。
+- R16 整改后冻结构建 `lib/client.rev = c1ba50df1a16`（22:29 最终构建）：`lib/client.js` 1,408,378 B / sha256 `f6990709d98581f30c4f90b5ace18f189a2b8bcaff138bf0df0ac3db2061fe90`；`lib/index.js` 432,882 B / sha256 `5815ed7a46900c0a8159b911f109b3f2d299d46f56078efb97fe49c3a5d78b7d`；`package.json` 1,850 B / sha256 `21b2ab18a04a4e82fd3f9283faa5f04f53cb456f15f8151400235947cd16f5a3`；`package-lock.json` 28,979 B；`lib/client.rev` sha256 `49dab5bf990a34322a035725082684f49a28cbd74980c3b113ee58f9c8be9576`；`LICENSE` 5,169 B（MITNC-1.0）。
+- `node --test test/*.test.mjs`：**232/232** —— v9 基线 197（已含 `prompt.test` 9）+ 旧文件 `prompt.test` 新增 1（共 10）+ 新文件 `recipes.test` 12、`recipes-host.test` 7、`delivery.test` 15 = 232（新增共 35 项；R16 新增 3 项）。含配方校验/查重/预算/缺失回退/预设、真实渲染覆盖与不污染全局/工具全库/草稿/缓存、**写失败回滚内存/error 活动/旧文件保留、慢写串行与 `stop()` 等待**、注入报错阻断、对象错误、缺标准/无可注入标准不虚报完成或 ready、继承层有效计数、报告转义与提醒去重、缺 `prompt` 告警 / 保留 / 不注入 / 不回退 `rule` / 仍可检索。
+- `scripts/client-smoke.mjs`：PASS，rev `c1ba50df1a16`，1413 字面 `ob-*` class + 16 动态前缀。
+- 真实浏览器 E2E（独立 `onboard-v10` profile、独立数据目录、同一冻结构建；最终主 E2E 实例 PID 23548，配方/洞察验证在前一实例完成）：`scripts/e2e-recipes-delivery.mjs` **182/182**（11 组：13 视图空态/基线/编辑器含旧错误清除/重名/激活/全视图有效计数/预览/停用/预设/复制/删除模态/报告复制与下载/390 与浅色/局部写不变式；R12 英文 prompt 断言；22:15–22:16）；`scripts/e2e-insights.mjs` **112/112**（停用配方后回归，真实播种 6 次渲染 / 7776 字符 / 平均 1296 / 5 次工具调用；覆盖 active 8 + read 1 + silent 2、injectedStandards 8；22:21–22:22）；`scripts/e2e.mjs` **111/111**（十三视图 × 六视口含 a11y，22:29–22:30；56 张原始截图）；`.tmp/ux-probe-v10t.mjs` 四组（配方 1440/390、交付 1440/390）可见 `<11px` 文本均为 0，`scrollW === mainW`。最终浏览器运行 0 console / page error（主 E2E 首跑因系统代理导致外部默认头像请求 `ERR_PROXY_CONNECTION_FAILED`，探针定位后用 `chromium.launch({ args: ["--no-proxy-server"] })` 重跑通过，不涉产品代码/构建）。
+- 开发与 E2E 中修正的真实问题：配方生效后顶栏仍显示全局“已启用 11/11”，与有效 3/11 矛盾 → 顶栏改读有效计数并新增 4 项 E2E；洞察覆盖仍按全局统计 → `insightsAnalysis` 改有效口径并补 Host 断言；交付页 390px 工具按钮 31px → 36px 与脚本 DOM 约束；桌面首屏要滚动才见 NOW → 提前 NOW 顺序；可见小字 10.5px → 11.5px 并复测；探针/脚本先撞上体检自动运行与隐藏导航 → 改用体检基线分支、390 先展开抽屉；R16 缺 `prompt` 仍被计入有效注入 → Host/配方/交付/顶栏/注入实验室统一只数可注入标准。交付 `ready` 的浏览器路径未在真实体检通过后截图，仅由单测覆盖（见边界）。
+- 证据归档 [docs/iterations/evidence/v10/README.md](docs/iterations/evidence/v10/README.md)（15 个归档文件，含 `run/` 的真实报告与指标；`ux-probe.json` 为 20:46 的四组布局探针，R12/R16 不改布局）；37 张最终截图 `docs/screenshots/v10/` 与索引（14,612,868 B）；迭代说明 [docs/iterations/v10.0.0.md](docs/iterations/v10.0.0.md)。R12/R16 之后没有在本迭代重跑旧版专属 flow / authoring / review 浏览器 E2E，相关回归以单测、smoke 与受影响断言为限（见迭代记录边界）；最终复核结论以复审记录为准。
+
 ## v9.0.0 — 2026-12-21 — Team Insights
 
 主题：把“标准写下来了”推进到“标准到底有没有真的用上”。新增第 11 个视图**团队洞察**：在**本机**记录真实系统提示词组装带来的注入与真实 `onboard_list / onboard_get / onboard_search` 工具调用，把“哪些规范已抵达模型、哪些只被读取 / 检索、哪些被预算挤出、哪些从未用到”呈现为一本可导出、可重置的观测账本；并给出 14 天趋势、工作区热度、互斥覆盖地图与启发式质量信号。v9 **没有新增提示词文本、没有新增 Agent 工具、没有修改工具 schema、没有新增 GitHub 写路径、没有云端遥测**；观测只保存在本机 `insights.json`。

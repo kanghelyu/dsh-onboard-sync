@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "Onboard Sync 团队工程规范",
   "description": "把开发流程、质量门禁与踩坑注意事项写成可同步的团队标准：常驻只留一句，细节按需展开。",
-  "version": "2.4.0",
-  "updated": "2026-12-20",
+  "version": "2.5.0",
+  "updated": "2026-12-21",
   "defaults": {
     "activation": "manual",
     "priority": "recommended"

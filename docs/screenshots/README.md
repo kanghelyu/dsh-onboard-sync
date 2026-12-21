@@ -1,8 +1,128 @@
-# 界面截图（v9.0.0）
+# 界面截图（v10.0.0）
+
+`v10/` 下 **37 张**截图来自**真实 DSH Web GUI**（独立验证 profile `onboard-v10`，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，rev `051c500`；数据目录 `.tmp/v10-data`；最终验证实例 PID 23548，`.tmp/server-v10x.log`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自最终冻结构建 **`lib/client.rev = c1ba50df1a16`**（`lib/client.js` 1,408,378 字节，sha256 `f6990709d98581f30c4f90b5ace18f189a2b8bcaff138bf0df0ac3db2061fe90`；`lib/index.js` 432,882 字节，sha256 `5815ed7a46900c0a8159b911f109b3f2d299d46f56078efb97fe49c3a5d78b7d`）。采集时间 2026-12-21 22:15–22:34（Asia/Shanghai）：22:15–22:16 场景配方 / 交付健康 E2E（`.tmp/v10z-recipes`，14 张）、22:21–22:22 停用配方后洞察回归（`.tmp/v10z-insights2`，11 张）、22:31–22:34 主 E2E 中 v10 视图与无障碍状态（`.tmp/v10z-main`，56 张原片中挑出 12 张归档）；共 14 + 11 + 12 = 37 张。暗色为宿主默认；浅色通过 `page.emulateMedia({ colorScheme: "light" })` 让宿主与插件同时切换。本目录是 **R12（英文短提示词）+ R16（缺 prompt 的有效计数）整改后**的重拍版本，界面中自动注入 / 预览显示的是英文 `prompt` 而非中文规则正文；截图是真实运行记录，不是像素级回归基线；更早的 `v9/`、`v8/`、… 保留为存档，归档说明见下文。
+
+## v10.0.0 · 场景配方 Context Recipes 与交付健康 Delivery Health
+
+`e2e-recipes-delivery.mjs`（11 组、**182 项全 PASS**）在真实插件上跑通：空态 → 未体检基线「先看提醒」→ 编辑器的焦点 / 字段校验 / 标准勾选与分层 / 实时英文提示词预览（选好标准并等预览恢复后旧校验错误必须消失，重拍 `03`）→ 重名拒绝 → 保存不激活 → 启用接管 → Overview / Injection 有效计数与预算 → 编辑生效配方 → 停用恢复全局 → 预设套用（唯一命名）→ 删除守卫 / 激活中删除回退 → 交付报告四步引导、六项清单、原始 Markdown、复制与下载 → 浅色 / 390。R12 额外验证：预览、注入实验室与报告中只出现选中的英文短 `prompt`，不出现中文 `title` / `rule` 正文；页脚为 `Details: onboard_get(id). Index: onboard_list.`；未选标准的 prompt 不出现。随后经 UI 停用配方（`deactivate.log`），在全局口径下复跑 `e2e-insights.mjs` 112/112（6 次渲染 / **7776 字符** / 平均 1296 / 5 次工具调用）；主 `e2e.mjs` 111/111 覆盖十三视图 × 六视口与无障碍状态。全程 0 console error / pageerror。最终布局探针 `ux-probe.json` 在 recipes 1440、recipes 390、delivery 1440、delivery 390 四组中 `small = []`（阈值 11px）、无横向溢出（主内容 scrollW/mainW 907/907 与 383/383），13 个导航项均 40px。详情见 [`docs/iterations/v10.0.0.md`](../iterations/v10.0.0.md) 与 [`evidence/v10`](../iterations/evidence/v10/README.md)。
+
+### 场景配方 · 桌面 1440 × 900（暗色）
+
+| 空态：还没有配方 | 激活后：NOW 实时接管与预算 | 预设套用并启用 |
+| --- | --- | --- |
+| ![场景配方空态](v10/01-recipes-empty-1440.png) | ![场景配方激活接管](v10/04-recipes-active-1440.png) | ![预设套用并启用](v10/07-recipes-preset-active-1440.png) |
+| **编辑器：勾选标准、分层与实时预览真正进入提示词的英文 prompt** | | |
+| ![场景配方编辑器与实时预览](v10/03-editor-live-preview-1440.png) | | |
+
+### 场景配方 · 与注入实验室 / 概览对齐
+
+| 概览：有效计数与配方提示 | 注入实验室：有效预算与预览 | 三个配方保存后的终态 |
+| --- | --- | --- |
+| ![概览显示配方生效](v10/05-overview-recipe-1440.png) | ![注入实验室显示配方生效](v10/06-injection-recipe-1440.png) | ![场景配方终态](v10/09-recipes-final-1440.png) |
+| **浅色主题 · 场景配方终态** | | |
+| ![浅色场景配方](v10/10-recipes-final-light-1440.png) | | |
+
+### 交付健康 · 交付报告与结论
+
+| 未体检基线：先看提醒（2 / 4 步） | 激活配方后的交付健康（不是虚假 4 / 4） |
+| --- | --- |
+| ![交付健康基线](v10/02-delivery-baseline-1440.png) | ![配方生效时的交付健康](v10/08-delivery-recipe-active-1440.png) |
+
+### 手机 · 390 × 844（暗色）
+
+| 390px · 场景配方顶部 | 390px · 场景配方卡片 | 390px · 交付健康结论 |
+| --- | --- | --- |
+| ![390 场景配方顶部](v10/11-recipes-390-top.png) | ![390 场景配方卡片](v10/12-recipes-390-cards.png) | ![390 交付健康顶部](v10/13-delivery-390-top.png) |
+| **390px · 交付健康清单** | | |
+| ![390 交付健康清单](v10/14-delivery-390-checklist.png) | | |
+
+### 回归 · 团队洞察（停用配方后的全局口径，112 / 112）
+
+| 重置确认模态（焦点在「先不重置」） | 重置后空态 | 洞察总览 |
+| --- | --- | --- |
+| ![重置模态](v10/ins-01-insights-reset-dialog-1440.png) | ![洞察空态](v10/ins-02-insights-empty-1440.png) | ![洞察总览](v10/ins-03-insights-top-1440.png) |
+| **14 天趋势** | **标准覆盖地图** | **质量信号** |
+| ![洞察趋势](v10/ins-04-insights-trend-1440.png) | ![覆盖地图](v10/ins-05-insights-coverage-1440.png) | ![质量信号](v10/ins-06-insights-quality-1440.png) |
+| **最近观测（11 条全量）** | **浅色主题** | **390px · 洞察顶部** |
+| ![最近观测](v10/ins-07-insights-recent-1440.png) | ![浅色洞察](v10/ins-08-insights-light-1440.png) | ![390 洞察顶部](v10/ins-09-insights-390-top.png) |
+| **390px · 覆盖地图** | **390px · 观察趋势** | |
+| ![390 覆盖地图](v10/ins-10-insights-390-coverage.png) | ![390 趋势](v10/ins-11-insights-390-trend.png) | |
+
+### 回归 · 主 E2E 中的十三视图与无障碍（111 / 111）
+
+| 1440 · 概览 | 1440 · 场景配方 | 1440 · 注入实验室 |
+| --- | --- | --- |
+| ![主 E2E 概览](v10/main-1440-overview.png) | ![主 E2E 场景配方](v10/main-1440-recipes.png) | ![主 E2E 注入实验室](v10/main-1440-injection.png) |
+| **1440 · 交付健康** | **1440 · 团队洞察** | **768 · 场景配方** |
+| ![主 E2E 交付健康](v10/main-1440-delivery.png) | ![主 E2E 团队洞察](v10/main-1440-insights.png) | ![768 场景配方](v10/main-768-recipes.png) |
+| **390 · 概览** | **390 · 场景配方** | **390 · 交付健康** |
+| ![390 主 E2E 概览](v10/main-390-overview.png) | ![390 主 E2E 场景配方](v10/main-390-recipes.png) | ![390 主 E2E 交付健康](v10/main-390-delivery.png) |
+| **390 · 导航抽屉** | **无障碍 · 规范详情抽屉** | **无障碍 · 命令面板叠在抽屉之上** |
+| ![390 导航抽屉](v10/main-390-nav-open.png) | ![无障碍抽屉](v10/main-a11y-drawer.png) | ![命令面板叠在抽屉上](v10/main-a11y-palette-over-drawer.png) |
+
+### 自动断言与已核对的边界（v10）
+
+- `scripts/e2e-recipes-delivery.mjs`：**182 / 182**，11 组；真实输入、真实点击、真实剪贴板读取、真实浏览器下载并比对下载文件与原始 Markdown（忽略行尾差异）字节内容、真实 `recipes.json` / `state.json` 读取；最终不变式断言 settings / drafts / cache / history 未漂移且 0 console / pageerror。截图由该脚本在真实页面采集。R12 改动的预览 / 注入 / 报告英文 prompt 断言由同一脚本执行。
+- `scripts/e2e-insights.mjs`：**112 / 112**，在停用配方后的全局口径重跑；`scripts/e2e.mjs`：**111 / 111**，十三视图 × 六视口与 a11y。
+- 单测 / Host 集成 **232 / 232**（含写失败回滚、写链串行与 `stop()` 等待、报告转义、R01–R04/R11 结论与计数用例、R12 prompt 校验 / 缺失告警 / 不回退 `rule` / 语言校验 / 只注入 prompt、R16 缺 prompt 不计有效注入 / 不虚报 `ready` / 4/4；`prompt.test` 10 项）；客户端 smoke PASS（rev `c1ba50df1a16`，1413 字面 + 16 动态）。
+- 未覆盖 / 不作为证明的事项：详见 [`evidence/v10/README.md`](../iterations/evidence/v10/README.md) 与复审记录。截图仅证明当时页面状态，不替代独立视觉审计；v10 未新增 GitHub 写路径，交付健康不主动运行体检（`ready` 的体检 pass 路径由单测与 v9 体检证据支撑）。本轮未重跑旧版专属浏览器套件（authoring / bridge / doctor / review / insights-race）；流程桥、创作工坊、R16 等的单元与集成覆盖见迭代记录 §4.3。
+
+### 截图文件校验和（v10，37 张）
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| 01-recipes-empty-1440.png | 427,104 | 64bb7bae66a96c6a7dc5018dd2227f9f31958da54be39516a026b59c05e5d861 |
+| 02-delivery-baseline-1440.png | 567,201 | 95bfe501cfa3ba2c2d920c2c26fc16c231b1ac9123ab8f2d686aba0d0770e670 |
+| 03-editor-live-preview-1440.png | 439,368 | 14e9344804cc1bd19b7506412706c674abc1f92732fcd2c0dd8a42c47413523e |
+| 04-recipes-active-1440.png | 446,606 | 11f6b49d37191806ef460fc34b67c9a69a17bc3200874983e50ef886293bb99f |
+| 05-overview-recipe-1440.png | 646,520 | dfe6f631f01d447170b2314861b66ce71a2336f87344b5c1fd837f7161fe4a21 |
+| 06-injection-recipe-1440.png | 490,997 | fa496f211dc7eadd445c4f3ee394659f063231acb77f8c6681342550efe61b86 |
+| 07-recipes-preset-active-1440.png | 500,954 | f9d279978ba9be891a64e5724221cd5ec1c6208edc9a329e2b88f26aa26488c5 |
+| 08-delivery-recipe-active-1440.png | 567,808 | a36fcba44e62ab49a54a38624759db446c717548e327dc41918fea763be53e72 |
+| 09-recipes-final-1440.png | 581,235 | a8b07e31f25db2d53f91ec9dca76f5697ea29e734623f61b7ffb6cb6432a7f47 |
+| 10-recipes-final-light-1440.png | 545,994 | 91007a08d48e276ddbeea2ba57b5198dc09e290b10e44c8532745469f2ce3f43 |
+| 11-recipes-390-top.png | 182,725 | ff55e00ff7271b902e81e34df7d5dbdc39ee5f4e78c46250ed6ae49411d7f7f6 |
+| 12-recipes-390-cards.png | 193,311 | df592e2a6bc0f4986089f1e324fb00b9314edbbd2e37be0633b14bbeec6d0936 |
+| 13-delivery-390-top.png | 209,673 | 62a8230c2d5a7958e93e7a46df38ada97bf01b3e3b2195654548a84c9bf8f930 |
+| 14-delivery-390-checklist.png | 157,271 | 13919e671246bba701fbb290b838648a636f8e90ac0fa5aa2392ec2bab1b8f89 |
+| ins-01-insights-reset-dialog-1440.png | 305,949 | 8551fac39158a111b1c8e3b69188f6d32026df16baa56ef75793d3e02035b962 |
+| ins-02-insights-empty-1440.png | 558,337 | cee53b072290511c861edbf776dc22dd12fefa67a5c11372fe1b8931014d57c7 |
+| ins-03-insights-top-1440.png | 545,050 | 25464122e0476de56800b5586c7ea6f5ee3c1a0bf02e2f0661586903e11e79fd |
+| ins-04-insights-trend-1440.png | 431,989 | 5f877b5ee57d544c79843012d262f07ba348022626d56fb7fe0a3ce1345e6b91 |
+| ins-05-insights-coverage-1440.png | 414,795 | 4a07d236e5f7a692d94d92b6b4a3277d4c15718872f2ec544771b009de0c55b3 |
+| ins-06-insights-quality-1440.png | 453,169 | 3afaad13ea70b85dcb79d6c8f5dc990c91f9bdd0827c48234afd8b289e84e263 |
+| ins-07-insights-recent-1440.png | 420,793 | 3a1c5b553330e3c6b72382737712ac3b52b3050dcdf8f0fb0cc53620ab77191b |
+| ins-08-insights-light-1440.png | 520,041 | 92f95d34afc16b36fad85117db6eee3e6848336f6905343d10dba8a7194721c7 |
+| ins-09-insights-390-top.png | 214,423 | b847439fc74912e8614506e578ef1d1b713439333dc535a42cdf91af20d9a394 |
+| ins-10-insights-390-coverage.png | 159,029 | 045bfc8e8158d97b59524c5b4ab65cc48ec029ae9e5776f28523ba4ba520c207 |
+| ins-11-insights-390-trend.png | 162,515 | 773782f978e010e05503dac8dc1faeb823852ee53547dcc8669c37f51ea2854d |
+| main-1440-delivery.png | 531,218 | d814c3b32e3e40c44e78656e2279759763cf4baa7573888a0ec7d6dd7ee5f9b4 |
+| main-1440-injection.png | 416,239 | fc3839eb5cdb8d5713dff40d06d9c8a6a26454c7283ad31f9fd8adef1572e83b |
+| main-1440-insights.png | 519,175 | 39e5830bccaa7b592b40ca7c023ad25416ad53de46332a998730fef6d86fac4d |
+| main-1440-overview.png | 640,213 | 7016ddc0b299fde50a525a2b78d797fcba0ea2a6930415f649281e009b7a8af2 |
+| main-1440-recipes.png | 546,515 | 15851b61f4a94168c3959720eea1bf4019b29251c2bd00eff244be3f84f886d8 |
+| main-390-delivery.png | 201,277 | 78d0815a34d9457d00af54235662ad281f7140cacfc4e5127fe35c5b04a7cf27 |
+| main-390-nav-open.png | 90,204 | 5c553d261328da7470b83048323a8bf937766f4e7e3f394012dd6de308bd2ab3 |
+| main-390-overview.png | 255,348 | e64676538633331100b55ad906be50fc458c573f059cc7b7b946c015cdff21a1 |
+| main-390-recipes.png | 193,317 | 75cdf9b047b8757c6f8a1226fc9bb418e8ce43a24a21192117459d23461e187a |
+| main-768-recipes.png | 394,619 | 7f051052aec7faa7184732ba49d93d80bf1ef3ab141e630c76f15ef8b245b1fc |
+| main-a11y-drawer.png | 392,346 | 3fbc3867cea4403aec19a9a06795eaad3ac6f0950b86574077f75920879d8ec9 |
+| main-a11y-palette-over-drawer.png | 289,540 | ab974c9d480a8321af22f934733a063e51e59a04712d4f7b6ec0c0ed2332dd28 |
+
+合计 37 张、14,612,868 字节。校验：
+
+```powershell
+Get-ChildItem docs/screenshots/v10/*.png | Get-FileHash -Algorithm SHA256
+```
+
+---
+
+
+## v9.0.0 存档 · 团队洞察 Team Insights
 
 `v9/` 下 11 张截图来自**真实 DSH Web GUI**（`onboard-verify` profile，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，HEAD `bb852c20ad3eea5465ac1db7680272f5a6f4f95e`；同时装载真实 `deepseek-flow 0.11.0`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自最终冻结构建 `lib/client.rev = f8541a803f10`（`lib/client.js` 1,182,356 字节，sha256 `3cc5bd181f94dae2debeaf94d84ee4113868ab069e0ab18427815a45fea897ee`；`lib/index.js` 374,528 字节，sha256 `3da9b5f60709e7e72ec61f4bf0b00c7fba21ac9dc8bf02e3d5b34354f079bd37`），截图采集轮实例 PID 3044（`.tmp/server-v9i.log`）；R10–R12 仅改 Host，client 产物未变，最终证据轮使用 PID 40216（`.tmp/server-v9m.log`，14:37–14:52）与最终实例 PID 40296（`.tmp/server-v9n.log`，14:52 起）。采集时间 2026-12-21 12:43–12:44（Asia/Shanghai；R01–R09 全部整改并重建后的重拍，截图均在回滚大型夹具、恢复正常播种之后采集）。暗色为宿主默认，浅色通过 `page.emulateMedia({ colorScheme: "light" })` 让宿主与插件同时切换。`v8/`、`v7/` 及更早目录保留为存档；截图是真实运行记录，不是像素级回归基线。另有 4 张大型夹具截图在 [`docs/iterations/evidence/v9/large/`](../iterations/evidence/v9/large/)（14:51，40 条 recent / 24 工作区 / 390 顶部），不混入正常状态截图集。
 
-## v9.0.0 · 团队洞察 Team Insights
+### v9.0.0 · 团队洞察 Team Insights
 
 `e2e-insights.mjs` 在真实插件上跑通 10 组 112 项：真实重置模态（焦点 / Esc / 取消 / 确认）→ 重置后空态与本地不变量 → 在真实验收会话「同频 Onboard Sync 插件验收测试」中触发 5 次真实 `onboard_*` 工具调用 → 逐项对照本机台账（6 次提示词渲染 / 6252 字符 / 5 次工具调用 / 11 条标准：8 已注入、1 仅读取、2 尚未用到）→ 隐私检查 → Markdown 导出与剪贴板复制 → 覆盖地图抽屉与焦点回归 → 推荐跳转体检再返回 → 390 可读性与触控（R06）→ 终态一致性。R01–R09 整改后：`07` 显示全部 11 条最近活动；`01` 重置模态初始焦点在安全按钮「先不重置」；390 三张为加大字号与热区后的重拍。数据来自实际注入钩子与工具调用，不是 mock RPC。重置与播种会改写验证 profile 的 `insights.json`，结束时台账保留播种结果；不改标准、设置、草稿与快照历史。
 

@@ -25,8 +25,6 @@ export const BRIDGE_LIMITS = Object.freeze({
   defaultIterations: 3,
   ruleBlockChars: 2400,
   promptChars: 4200,
-  checksPerStandard: 4,
-  checkChars: 90,
   titleChars: 36,
   flowNameChars: 56,
   outputLabelChars: 160,

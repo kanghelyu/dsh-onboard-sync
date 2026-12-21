@@ -20,6 +20,7 @@ function standard(overrides = {}) {
     id: "release-checklist",
     title: "发布前检查",
     rule: "发布前必须核对版本号、变更记录与回滚方式，缺一项不得发布。",
+    prompt: "Check version, changelog, and rollback before release.",
     summary: "这是不会进入流程提示词的完整摘要，避免把长文塞进上下文。",
     priority: "core",
     activation: "always",
@@ -38,6 +39,7 @@ const STANDARDS = [
     id: "api-compat",
     title: "接口兼容性",
     rule: "修改对外接口时必须保持向后兼容，或提供明确的迁移说明。",
+    prompt: "Keep public APIs backward compatible or document migration.",
     priority: "recommended",
     effectiveActivation: "matching",
     enabled: true,
@@ -48,6 +50,7 @@ const STANDARDS = [
     id: "test-first",
     title: "先写失败的测试",
     rule: "修复缺陷前先写一个能稳定复现问题的失败测试。",
+    prompt: "Write a failing regression test before fixing a bug.",
     priority: "optional",
     effectiveActivation: "manual",
     enabled: true,
@@ -58,6 +61,7 @@ const STANDARDS = [
     id: "disabled-rule",
     title: "已停用规则",
     rule: "本机停用的标准仍可手动编入流程，但会给出提醒。",
+    prompt: "Include disabled standards manually and show a warning.",
     priority: "optional",
     effectiveActivation: "always",
     enabled: false,
@@ -96,7 +100,7 @@ test("bridgeFlowId is deterministic, order-insensitive and changes with mode/dep
 test("loop mode produces a DSF-shaped flow with a real feedback loop", () => {
   const { flow, summary, warnings } = buildBridgeFlow({ standards: STANDARDS, repository, revision, request: loopRequest() });
   assert.equal(flow.id, summary.flowId);
-  assert.match(flow.name, /^同频门禁 · 发布前检查 等 2 条$/);
+  assert.equal(flow.name, "Onboard Gate · release-checklist +1");
   assert.equal(flow.language, "zh-CN");
   assert.equal(flow.workflowDoc, "WORKFLOW.md");
   assert.equal(flow.version, 1);
@@ -149,28 +153,32 @@ test("loop prompts are compact, grounded in selected rules and point to onboard_
   const verify = byId.verify.data.prompt;
   const fix = byId.fix.data.prompt;
   for (const prompt of [exec, verify, fix]) {
-    assert.match(prompt, /发布前必须核对版本号、变更记录与回滚方式/);
-    assert.match(prompt, /修改对外接口时必须保持向后兼容/);
-    assert.match(prompt, /\[核心 · release-checklist\]/);
+    assert.match(prompt, /Check version, changelog, and rollback before release\./);
+    assert.match(prompt, /Keep public APIs backward compatible or document migration\./);
+    assert.match(prompt, /\[core · release-checklist\]/);
+    assert.match(prompt, /\[rec · api-compat\]/);
     assert.match(prompt, /onboard_get/);
     assert.ok(!prompt.includes("这是一段很长的规范正文"), "full body must never be pasted into prompts");
     assert.ok(!prompt.includes("这是不会进入流程提示词的完整摘要"));
-    assert.ok(!prompt.includes("先写失败的测试"), "unselected standard rule must not leak in");
+    assert.ok(!prompt.includes("Write a failing regression test"), "unselected standard prompt must not leak in");
+    assert.ok(!/[\u4e00-\u9fff]/.test(prompt), "agent-facing prompt text must be English");
     // Core rules lead recommended rules even if selected in the other order.
-    assert.ok(prompt.indexOf("发布前必须") < prompt.indexOf("修改对外接口"));
+    assert.ok(prompt.indexOf("Check version, changelog") < prompt.indexOf("Keep public APIs backward compatible"));
   }
   assert.match(verify, /verify-report\.md/);
-  assert.match(verify, /JSON 布尔值/);
-  assert.match(verify, /true（全部通过）或 false/);
+  assert.match(verify, /You are the independent reviewer/);
+  assert.match(verify, /only the boolean true or false/);
+  assert.match(verify, /do not redo the task/);
   assert.match(verify, /flow_evaluate/);
   assert.match(verify, /values=\{"verify": <true\|false>\}/);
-  assert.match(exec, /检查点：核对版本号；核对变更记录；确认回滚步骤/);
-  assert.match(exec, /交付前逐条自查/);
-  assert.match(exec, /未执行的检查不要声称完成/);
+  assert.ok(!exec.includes("核对版本号"), "long checks stay on demand via onboard_get");
+  assert.match(exec, /Verify each standard; cite concrete evidence/);
+  assert.match(exec, /Never claim an unchecked item passed; state unverified risks\./);
+  assert.match(exec, /Pass the result and evidence to review; never declare the gate passed\./);
   assert.match(fix, /verify-report\.md/);
-  assert.match(fix, /只修正/);
-  assert.match(fix, /不修改 verify-report\.md/);
-  assert.match(verify, /不重写整个任务/);
+  assert.match(fix, /fix only the listed failures and missing evidence/);
+  assert.match(fix, /Do not edit verify-report\.md to hide failures/);
+  assert.match(fix, /report remaining failures truthfully/);
   assert.ok(exec.length < 4200 && verify.length < 4200 && fix.length < 4200);
   assert.equal(summary.promptChars, exec.length + verify.length + fix.length);
   assert.ok(summary.promptChars < BRIDGE_LIMITS.promptChars, "prompt budget must hold");
@@ -182,15 +190,16 @@ test("workflow document explains nodes, gate, feedback exit and provenance", () 
   const { flow } = buildBridgeFlow({ standards: STANDARDS, repository, revision, request: loopRequest() });
   const doc = flow.workflowContent;
   assert.ok(doc.startsWith(`# ${flow.name}\n`));
-  assert.match(doc, /门禁闭环/);
-  assert.match(doc, /反馈上限：3 轮/);
+  assert.match(doc, /mode: gate loop/);
+  assert.match(doc, /allows at most 3 rounds/);
   assert.match(doc, /c26e832abcdef/);
   assert.match(doc, /kanghelyu\/dsh-onboard-sync-standards/);
   assert.match(doc, /flow_evaluate/);
-  assert.match(doc, /\{"verify": true\}/);
+  assert.match(doc, /\{"verify": <boolean>\}/);
   assert.match(doc, /verify-report\.md/);
-  assert.match(doc, /只计算门禁，不执行 Agent 步骤/);
-  assert.match(doc, /最多 3 轮/);
+  assert.match(doc, /evaluates the gate only; run the active fix or verify node/);
+  assert.match(doc, /Agent prompt \| Priority/);
+  assert.match(doc, /\| 1 \| release-checklist \| Check version, changelog, and rollback before release\. \| core \|/);
   assert.match(doc, /\| 1 \| release-checklist \|/);
   assert.match(doc, /\| 2 \| api-compat \|/);
 });
@@ -202,7 +211,7 @@ test("linear mode has no verifier, gate or feedback edge", () => {
     revision,
     request: { standardIds: ["release-checklist"], mode: "linear", maxIterations: 5 }
   });
-  assert.equal(flow.name, "同频执行 · 发布前检查");
+  assert.equal(flow.name, "Onboard Run · release-checklist");
   assert.equal(summary.mode, "linear");
   assert.equal(summary.maxIterations, 0);
   assert.equal(summary.feedbackCount, 0);
@@ -212,25 +221,25 @@ test("linear mode has no verifier, gate or feedback edge", () => {
   assert.equal(summary.edgeCount, 2);
   assert.ok(flow.nodes.every((node) => node.kind !== "condition"));
   const exec = flow.nodes.find((node) => node.id === "execute").data.prompt;
-  assert.match(exec, /自查/);
-  assert.match(exec, /完成后交付结果/);
+  assert.match(exec, /Verify each standard; cite concrete evidence/);
+  assert.match(exec, /Deliver the result with evidence for every standard\./);
+  assert.ok(!/[\u4e00-\u9fff]/.test(exec));
   assert.deepEqual(warnings, []);
-  assert.match(flow.workflowContent, /直通执行/);
-  assert.match(flow.workflowContent, /没有条件门与反馈环/);
+  assert.match(flow.workflowContent, /mode: linear run/);
+  assert.match(flow.workflowContent, /This mode has no gate or feedback loop/);
   const linearId = bridgeFlowId({ repository, standardIds: ["release-checklist"], mode: "linear", maxIterations: 5 });
   assert.equal(flow.id, linearId);
 });
 
-test("rule summaries cap checks per standard and report the remainder", () => {
+test("rule lines carry only the concise English prompt; long checks stay on demand", () => {
   const many = standard({
     checks: Array.from({ length: 7 }, (_, index) => `检查点 ${index + 1}：${"细节".repeat(60)}`)
   });
   const lines = bridgeRuleLines([many]);
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /另有 3 项检查点，见 onboard_get/);
-  assert.ok(lines[0].length < 700, "one rule line must stay short even with huge checks");
-  assert.ok(lines[0].includes("检查点 1："));
-  assert.ok(!lines[0].includes("检查点 5："));
+  assert.equal(lines[0], "- [core · release-checklist] Check version, changelog, and rollback before release.");
+  assert.ok(lines[0].length < 200, "one rule line stays tiny no matter how long its checks are");
+  assert.ok(!lines[0].includes("检查点"));
 });
 
 test("preview returns structured Chinese errors instead of throwing", () => {
@@ -253,13 +262,13 @@ test("preview returns structured Chinese errors instead of throwing", () => {
   assert.throws(() => buildBridgeFlow({ standards: STANDARDS, repository, request: { standardIds: [], mode: "loop" } }), BridgeError);
 });
 
-test("budget overflow is rejected with actionable details", () => {
+test("overlong or missing English prompts are rejected with actionable details", () => {
   const huge = Array.from({ length: 6 }, (_, index) => standard({
     id: `huge-${index}`,
     title: `超长规范 ${index + 1}`,
     priority: "core",
     rule: "很长的规范要求，必须逐条核对并留下证据。".repeat(14),
-    checks: Array.from({ length: 4 }, (_, check) => `检查点 ${check + 1}：${"很长的检查点".repeat(20)}`)
+    prompt: "This is an overlong prompt that should never enter an agent context. ".repeat(4)
   }));
   const result = previewBridgeFlow({
     standards: huge,
@@ -267,10 +276,16 @@ test("budget overflow is rejected with actionable details", () => {
     request: { standardIds: huge.map((s) => s.id), mode: "loop" }
   });
   assert.equal(result.ok, false);
-  assert.equal(result.error.code, "bridge-budget");
-  assert.ok(result.error.details.chars > BRIDGE_LIMITS.ruleBlockChars);
-  assert.equal(result.error.details.budget, BRIDGE_LIMITS.ruleBlockChars);
-  assert.match(result.error.message, /减少规范/);
+  assert.equal(result.error.code, "bridge-prompt-missing");
+  assert.equal(result.error.details.ids.length, 6);
+  assert.match(result.error.message, /英文 prompt/);
+  const missing = previewBridgeFlow({
+    standards: [standard({ prompt: "", rule: "只有中文正文的旧标准。" })],
+    repository,
+    request: { standardIds: ["release-checklist"], mode: "loop" }
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.error.code, "bridge-prompt-missing");
 });
 
 test("disabled standards warn but remain selectable; duplicate ids are deduplicated", () => {
@@ -284,7 +299,7 @@ test("disabled standards warn but remain selectable; duplicate ids are deduplica
   assert.equal(summary.mode, "loop");
   assert.match(warnings.join(" "), /已停用/);
   assert.match(warnings.join(" "), /disabled-rule/);
-  assert.equal(flow.nodes.find((node) => node.id === "fix").data.prompt.includes("本机停用的标准仍可手动编入流程"), true);
+  assert.equal(flow.nodes.find((node) => node.id === "fix").data.prompt.includes("Include disabled standards manually and show a warning."), true);
 });
 
 test("preview succeeds with parseable JSON, stable order and revision-only content changes", () => {
@@ -314,7 +329,7 @@ test("defaults: maxIterations defaults to 3 for loop and does not leak loop word
 
 test("case-variant duplicate standard ids collapse to one canonical standard", () => {
   const result = previewBridgeFlow({
-    standards: [standard({ id: "ui-craft-bar", title: "界面工艺", rule: "对齐、留白与对比度必须经得起真实浏览器检查。" })],
+    standards: [standard({ id: "ui-craft-bar", title: "界面工艺", rule: "对齐、留白与对比度必须经得起真实浏览器检查。", prompt: "Apply craft bar: align spacing before claiming polish." })],
     repository,
     revision,
     request: { standardIds: ["ui-craft-bar", "UI-CRAFT-BAR", " Ui-Craft-Bar "], mode: "loop" }
@@ -322,12 +337,13 @@ test("case-variant duplicate standard ids collapse to one canonical standard", (
   assert.equal(result.ok, true);
   assert.deepEqual(result.summary.standardIds, ["ui-craft-bar"]);
   const execute = result.flow.nodes.find((node) => node.id === "execute");
-  assert.equal(execute.data.prompt.split("界面工艺").length - 1, 1);
+  assert.equal(execute.data.prompt.split("Apply craft bar: align spacing before claiming polish.").length - 1, 1);
+  assert.ok(!execute.data.prompt.includes("界面工艺"));
 });
 
-test("pipes in titles and ids cannot break the WORKFLOW.md standards table", () => {
+test("pipes and backslashes in agent prompts cannot break the WORKFLOW.md standards table", () => {
   const tricky = [
-    standard({ id: "evil-one", title: "A | B", rule: "不要破坏 | 表格，也不要吞掉反斜杠 \\。" }),
+    standard({ id: "evil-one", title: "A | B", rule: "不要破坏 | 表格，也不要吞掉反斜杠 \\。", prompt: "Keep A | B tables safe; escape \\ pipes." }),
     standard({ id: "second", title: "Second", priority: "optional", effectiveActivation: "manual" })
   ];
   for (const mode of ["loop", "linear"]) {
@@ -336,12 +352,12 @@ test("pipes in titles and ids cannot break the WORKFLOW.md standards table", () 
       repository,
       request: { standardIds: ["evil-one", "second"], mode }
     });
-    const row = flow.workflowContent.split("\n").find((line) => line.includes("evil-one"));
+    const row = flow.workflowContent.split("\n").find((line) => line.startsWith("|") && line.includes("evil-one"));
     assert.ok(row, `${mode}: standards table row should exist`);
-    assert.match(row, /A \\\| B/);
+    assert.match(row, /Keep A \\\| B tables safe; escape \\\\ pipes\./);
     const cells = row.split(/(?<!\\)\|/);
     assert.equal(cells.length, 6, `${mode}: four table cells stay four columns`);
-    assert.equal(cells[3].trim(), "A \\| B");
+    assert.equal(cells[3].trim(), "Keep A \\| B tables safe; escape \\\\ pipes.");
   }
 });
 

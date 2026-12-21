@@ -65,11 +65,12 @@ for (const rel of sharedSources.sort()) {
   revisionParts.push(`${rel}\0${await readFile(new URL(rel.replace(/^shared\//, ""), sharedSourceRoot), "utf8")}`);
 }
 const revision = createHash("sha256").update(revisionParts.join("\0")).digest("hex").slice(0, 12);
-await writeFile(new URL("client.js", libDir), `/* onboard-sync client-rev:${revision} */\n${wrapped}`, "utf8");
+const clientBundle = `/* onboard-sync client-rev:${revision} */\n${wrapped}`;
+await writeFile(new URL("client.js", libDir), clientBundle, "utf8");
 await writeFile(new URL("client.rev", libDir), `${revision}\n`, "utf8");
 
-console.log(`built lib/index.js (${hostCode.length} bytes)`);
-console.log(`built lib/client.js (${wrapped.length} bytes, rev ${revision})`);
+console.log(`built lib/index.js (${Buffer.byteLength(hostCode)} bytes)`);
+console.log(`built lib/client.js (${Buffer.byteLength(clientBundle)} bytes, rev ${revision})`);
 
 // Keep seed/ in sync with the canonical standards repository when it exists
 // next to this checkout. `seed/` is committed so published bundles never

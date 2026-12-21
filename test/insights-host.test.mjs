@@ -66,6 +66,7 @@ function standardMd({ id, title, rule }) {
     "checks:",
     '  - "check one"',
     `rule: ${JSON.stringify(rule)}`,
+    `prompt: ${JSON.stringify(`Follow ${id} as written; cite evidence.`)}`,
     "---",
     "",
     `# ${title}`,

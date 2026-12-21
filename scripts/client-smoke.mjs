@@ -192,16 +192,19 @@ assert.match(studioSource, /check\.budget\.baselineChars/, "budget panel shows t
 assert.match(studioSource, /check\.budget\.maxChars/, "budget panel shows the actual live budget cap");
 assert.match(studioSource, /check\.budget\.evicted/, "budget panel names rules that would be displaced");
 
-const traversalDraft = validateDraft({ id: "../../etc/passwd", title: "x", rule: "x" });
+const traversalDraft = validateDraft({ id: "../../etc/passwd", title: "x", rule: "x", prompt: "Keep changes small and verified." });
 assert.equal(traversalDraft.ok, false, "a traversal-shaped id is rejected before any path is built");
 assert.ok(traversalDraft.errors.some((error) => error.field === "id"), "id error is reported on the id field");
 assert.equal(traversalDraft.targetPath, null, "invalid drafts never get a target path");
 for (const reserved of ["readme", "con", "nul", "com1", "lpt9", "onboard-sync"]) {
-  const reservedDraft = validateDraft({ id: reserved, title: "x", rule: "x" });
+  const reservedDraft = validateDraft({ id: reserved, title: "x", rule: "x", prompt: "Keep changes small and verified." });
   assert.equal(reservedDraft.ok, false, `${reserved} is rejected as a reserved id`);
   assert.ok(reservedDraft.errors.some((error) => error.field === "id"));
 }
-assert.equal(validateDraft({ id: "index", title: "x", rule: "x" }).ok, true, "index is not a reserved name");
+assert.equal(validateDraft({ id: "index", title: "x", rule: "x", prompt: "Keep changes small and verified." }).ok, true, "index is not a reserved name");
+assert.equal(validateDraft({ id: "missing-prompt", title: "x", rule: "x" }).ok, false, "a non-English/missing agent prompt is rejected in the studio");
+assert.equal(validateDraft({ id: "chinese-prompt", title: "x", rule: "x", prompt: "保持简洁并验证改动。" }).ok, false, "Chinese prompt text is rejected");
+assert.equal(validateDraft({ id: "ascii-prompt", title: "x", rule: "x", prompt: "Keep changes small and verified." }).ok, true, "a short English prompt is accepted");
 assert.throws(
   () => resolveDraftTarget({ id: "safe-id", title: "x", rule: "x", sourcePath: "standards/someone-else.md" }, []),
   /源规范已不在当前快照/,
@@ -256,7 +259,7 @@ const nonClassIds = new Set([
   "ob-cmd-listbox", "ob-activity-panel", // ARIA relationship ids
   "ob-tab-templates", "ob-panel-templates", "ob-tab-revise", "ob-panel-revise", // authoring tabs
   "ob-draft-id", "ob-draft-id-help", "ob-draft-title", "ob-draft-summary", "ob-draft-category",
-  "ob-category-options", "ob-draft-owner", "ob-draft-version", "ob-draft-tags", "ob-draft-rule",
+  "ob-category-options", "ob-draft-owner", "ob-draft-version", "ob-draft-tags", "ob-draft-rule", "ob-draft-prompt",
   "ob-draft-workspaces", "ob-draft-body", "ob-activation-label", "ob-priority-label",
   "ob-pr-title", "ob-pr-desc", // authoring form ids / label targets
   "ob-bridge-arrow", "ob-bridge-config-title", "ob-bridge-preview-title", // bridge SVG marker id / heading ids
@@ -265,7 +268,13 @@ const nonClassIds = new Set([
   "ob-doc-hero-title", "ob-doc-report-title", "ob-doc-modal-title", "ob-doc-modal-desc",
   "ob-doc-snapshot-label", "ob-doc-tab-doctor", "ob-doc-tab-time", "ob-doc-timeline-title",
   "ob-doc-compare-title", "ob-doc-group-config", "ob-doc-group-added", "ob-doc-group-removed",
-  "ob-doc-group-updated", "ob-doc-panel-doctor", "ob-doc-panel-time" // doctor heading / tab / aria ids
+  "ob-doc-group-updated", "ob-doc-panel-doctor", "ob-doc-panel-time", // doctor heading / tab / aria ids
+  "ob-del-hero-title", "ob-del-guide-title", "ob-del-checks-title", "ob-del-facts-title",
+  "ob-del-boundaries-title", "ob-del-raw-title", // delivery heading ids
+  "ob-rec-editor", "ob-rec-editor-title", "ob-rec-editor-desc", "ob-rec-name", "ob-rec-desc",
+  "ob-rec-tone-label", "ob-rec-budget-resident", "ob-rec-budget-context", "ob-rec-preview-cwd",
+  "ob-rec-delete", "ob-rec-delete-title", "ob-rec-delete-desc", "ob-rec-hero-title",
+  "ob-rec-now-title", "ob-rec-presets-title", "ob-rec-mine-title" // recipes modal / form / heading ids
 ]);
 for (const file of sources) {
   const text = readFileSync(file, "utf8");

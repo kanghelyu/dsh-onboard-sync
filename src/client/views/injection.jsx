@@ -84,10 +84,13 @@ export function PromptText({ text, emptyTitle, emptyHint, tone = "mint", disable
   );
 }
 
-export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
+export function InjectionView({ data, now, saveSettings, preview, pushToast, navigate }) {
   const { settings, injection, status, counts, standards, repository } = data;
   const injectionSettings = settings.injection;
   const defaults = { maxChars: 1600, contextualMaxChars: 800 };
+  const recipeTakeover = data.recipe?.applied ? data.recipe : null;
+  const viewCounts = recipeTakeover?.effectiveCounts || counts;
+  const slidersLocked = Boolean(recipeTakeover);
 
   const [draft, setDraft] = useState({
     maxChars: injectionSettings.maxChars,
@@ -116,8 +119,13 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
     maxChars: dirty ? draft.maxChars : injectionSettings.maxChars,
     contextualMaxChars: dirty ? draft.contextualMaxChars : injectionSettings.contextualMaxChars
   };
-  const residentMax = effectiveBudget.maxChars;
-  const contextualMax = effectiveBudget.contextualMaxChars;
+  // The automatic prompt is rendered through the active recipe overlay. Its
+  // budgets are what actually govern this preview; editing the global sliders
+  // while a recipe is active would otherwise appear to do nothing.
+  const residentMax = recipeTakeover ? recipeTakeover.maxChars : effectiveBudget.maxChars;
+  const contextualMax = recipeTakeover ? recipeTakeover.contextualMaxChars : effectiveBudget.contextualMaxChars;
+  const sliderResident = recipeTakeover ? recipeTakeover.maxChars : draft.maxChars;
+  const sliderContextual = recipeTakeover ? recipeTakeover.contextualMaxChars : draft.contextualMaxChars;
 
   // Keep the draft in sync with snapshots when the user is not editing.
   useEffect(() => {
@@ -233,10 +241,10 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
     return standards.filter((s) => s.enabled && !embedded.has(s.id));
   }, [standards, previewResident.included, previewContextual.included]);
   const titleById = useMemo(() => new Map(standards.map((s) => [s.id, s.title])), [standards]);
-  const enabledCount = counts.enabled;
+  const enabledCount = viewCounts.enabled;
   const hasData = Boolean(pv);
   const budgetDirty = dirty;
-  const statusText = savingBudget ? "正在应用预算…" : budgetDirty ? "即将自动应用…" : "预算已应用 · 下次组装生效";
+  const statusText = recipeTakeover ? "预算由当前配方接管" : savingBudget ? "正在应用预算…" : budgetDirty ? "即将自动应用…" : "预算已应用 · 下次组装生效";
 
   return (
     <div className="ob-page ob-injection">
@@ -279,11 +287,19 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
               {injection.enabled && injection.bound && <span className="ob-minitag ob-minitag--mint">LIVE</span>}
             </div>
 
+            {recipeTakeover && (
+              <div className="ob-inline-note ob-inline-note--mint ob-inj-recipe" data-ob-injection-recipe>
+                <Icon name="layers" size={13} />
+                <span>当前由场景配方「{recipeTakeover.activeName}」接管自动注入：预算与分层按配方执行，下方全局预算暂不生效；未选中的标准仍可被工具检索。</span>
+                <button type="button" className="ob-textbtn" onClick={() => navigate?.("recipes")}>去场景配方</button>
+              </div>
+            )}
+
             <div className="ob-sliders">
               <div className="ob-slider">
                 <div className="ob-slider__head">
                   <label htmlFor="ob-budget-resident">常驻注入预算 <em>ALWAYS</em></label>
-                  <output htmlFor="ob-budget-resident">{formatChars(draft.maxChars)} <small>字</small></output>
+                  <output htmlFor="ob-budget-resident">{formatChars(sliderResident)} <small>字</small></output>
                 </div>
                 <input
                   id="ob-budget-resident"
@@ -292,8 +308,9 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
                   min={BUDGET_LIMITS.maxChars.min}
                   max={BUDGET_LIMITS.maxChars.max}
                   step={BUDGET_LIMITS.maxChars.step}
-                  value={draft.maxChars}
-                  style={{ "--fill": `${pct(draft.maxChars - BUDGET_LIMITS.maxChars.min, BUDGET_LIMITS.maxChars.max - BUDGET_LIMITS.maxChars.min)}%` }}
+                  value={sliderResident}
+                  disabled={slidersLocked}
+                  style={{ "--fill": `${pct(sliderResident - BUDGET_LIMITS.maxChars.min, BUDGET_LIMITS.maxChars.max - BUDGET_LIMITS.maxChars.min)}%` }}
                   onChange={(event) => updateBudget({ maxChars: Number(event.target.value) })}
                   aria-label="常驻注入预算"
                 />
@@ -301,7 +318,7 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
                   <span>{BUDGET_LIMITS.maxChars.min}</span>
                   <div className="ob-slider__presets">
                     {RESIDENT_PRESETS.map((preset) => (
-                      <button key={preset.value} type="button" className={cx("ob-preset", draft.maxChars === preset.value && "is-active")} onClick={() => updateBudget({ maxChars: preset.value })}>
+                      <button key={preset.value} type="button" disabled={slidersLocked} className={cx("ob-preset", sliderResident === preset.value && "is-active")} onClick={() => updateBudget({ maxChars: preset.value })}>
                         {preset.label} <span>{formatChars(preset.value)}</span>
                       </button>
                     ))}
@@ -313,7 +330,7 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
               <div className="ob-slider">
                 <div className="ob-slider__head">
                   <label htmlFor="ob-budget-contextual">场景追加预算 <em>MATCHING</em></label>
-                  <output htmlFor="ob-budget-contextual">{formatChars(draft.contextualMaxChars)} <small>字</small></output>
+                  <output htmlFor="ob-budget-contextual">{formatChars(sliderContextual)} <small>字</small></output>
                 </div>
                 <input
                   id="ob-budget-contextual"
@@ -322,8 +339,9 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
                   min={BUDGET_LIMITS.contextualMaxChars.min}
                   max={BUDGET_LIMITS.contextualMaxChars.max}
                   step={BUDGET_LIMITS.contextualMaxChars.step}
-                  value={draft.contextualMaxChars}
-                  style={{ "--fill": `${pct(draft.contextualMaxChars - BUDGET_LIMITS.contextualMaxChars.min, BUDGET_LIMITS.contextualMaxChars.max - BUDGET_LIMITS.contextualMaxChars.min)}%` }}
+                  value={sliderContextual}
+                  disabled={slidersLocked}
+                  style={{ "--fill": `${pct(sliderContextual - BUDGET_LIMITS.contextualMaxChars.min, BUDGET_LIMITS.contextualMaxChars.max - BUDGET_LIMITS.contextualMaxChars.min)}%` }}
                   onChange={(event) => updateBudget({ contextualMaxChars: Number(event.target.value) })}
                   aria-label="场景追加预算"
                 />
@@ -331,7 +349,7 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
                   <span>{BUDGET_LIMITS.contextualMaxChars.min}</span>
                   <div className="ob-slider__presets">
                     {CONTEXTUAL_PRESETS.map((preset) => (
-                      <button key={preset.value} type="button" className={cx("ob-preset", draft.contextualMaxChars === preset.value && "is-active")} onClick={() => updateBudget({ contextualMaxChars: preset.value })}>
+                      <button key={preset.value} type="button" disabled={slidersLocked} className={cx("ob-preset", sliderContextual === preset.value && "is-active")} onClick={() => updateBudget({ contextualMaxChars: preset.value })}>
                         {preset.label} <span>{formatChars(preset.value)}</span>
                       </button>
                     ))}
@@ -349,16 +367,16 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
                 <Icon name={savingBudget ? "refresh" : budgetDirty ? "clock" : "check"} size={13} className={savingBudget ? "ob-spin" : ""} />
                 {statusText}
               </span>
-              {(draft.maxChars !== defaults.maxChars || draft.contextualMaxChars !== defaults.contextualMaxChars) && (
+              {!slidersLocked && (draft.maxChars !== defaults.maxChars || draft.contextualMaxChars !== defaults.contextualMaxChars) && (
                 <button type="button" className="ob-textbtn" onClick={() => updateBudget(defaults)}>
                   <Icon name="reset" size={12} /> 恢复推荐值
                 </button>
               )}
             </div>
             <div className="ob-inj-lanes">
-              <div className="ob-inj-lanes__row"><span><i className="ob-dot ob-dot--mint" /> 常驻</span><b>{counts.always}</b><small>条 · 自动注入</small></div>
-              <div className="ob-inj-lanes__row"><span><i className="ob-dot ob-dot--cyan" /> 场景</span><b>{counts.matching}</b><small>条 · 命中追加</small></div>
-              <div className="ob-inj-lanes__row"><span><i className="ob-dot ob-dot--amber" /> 按需</span><b>{counts.manual}</b><small>条 · 工具展开</small></div>
+              <div className="ob-inj-lanes__row"><span><i className="ob-dot ob-dot--mint" /> 常驻</span><b>{viewCounts.always}</b><small>条 · 自动注入</small></div>
+              <div className="ob-inj-lanes__row"><span><i className="ob-dot ob-dot--cyan" /> 场景</span><b>{viewCounts.matching}</b><small>条 · 命中追加</small></div>
+              <div className="ob-inj-lanes__row"><span><i className="ob-dot ob-dot--amber" /> 按需</span><b>{viewCounts.manual}</b><small>条 · 工具展开</small></div>
             </div>
           </section>
 
@@ -504,7 +522,7 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
               tone="mint"
               value={previewResident.chars}
               max={residentMax}
-              badge={<span className="ob-meter__badge">{previewResident.included?.length ?? 0} / {previewResident.total ?? counts.always} 条纳入</span>}
+              badge={<span className="ob-meter__badge">{previewResident.included?.length ?? 0} / {previewResident.total ?? viewCounts.always} 条纳入</span>}
               caption={
                 previewResident.truncated
                   ? `预算已用满，${previewResident.omitted?.length || 0} 条未能进入常驻层；仍可通过工具检索。`
@@ -553,9 +571,9 @@ export function InjectionView({ data, now, saveSettings, preview, pushToast }) {
               tone="cyan"
               value={previewContextual.chars}
               max={contextualMax}
-              badge={<span className="ob-meter__badge">{previewContextual.included?.length ?? 0} / {previewContextual.total ?? counts.matching} 条命中</span>}
+              badge={<span className="ob-meter__badge">{previewContextual.included?.length ?? 0} / {previewContextual.total ?? viewCounts.matching} 条命中</span>}
               caption={
-                (previewContextual.total ?? counts.matching) === 0
+              (previewContextual.total ?? viewCounts.matching) === 0
                   ? "没有处于「场景」层的启用规范。"
                   : previewContextual.truncated
                     ? `预算已用满，${previewContextual.omitted?.length || 0} 条未追加。`

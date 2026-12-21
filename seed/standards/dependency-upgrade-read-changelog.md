@@ -19,6 +19,7 @@ checks:
   - "已阅读目标版本的 Breaking Changes 与迁移说明"
   - "已确认锁文件、运行时版本与兼容范围"
   - "已跑最小回归，并保留可行的回退路径"
+prompt: "Read upstream changelogs and migration guides before upgrading; verify small, then merge."
 rule: "升级依赖前先读上游变更日志与迁移说明；先小范围验证，再合并锁文件与兼容修复。"
 ---
 

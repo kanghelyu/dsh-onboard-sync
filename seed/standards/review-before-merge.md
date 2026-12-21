@@ -7,13 +7,14 @@ priority: recommended
 activation: always
 owner: engineering-guild
 tags: [评审, 协作, 质量]
+prompt: "Complete an independent review before merge; reproduce real issues, fix them, and report each resolution."
 rule: 合入前至少完成一轮独立评审；对实质问题先复现再修复，并逐条说明处理结果。
 checks:
   - 评审覆盖行为正确性、边界情况、安全与可回退性
   - 区分“必须修复”和“可选建议”，避免只有主观风格争论
   - 修复后由测试或评审者确认，未处理项说明理由
-version: 2
-updated: 2026-12-20
+version: 3
+updated: 2026-12-21
 ---
 
 # 合并前独立评审
@@ -40,3 +41,11 @@ updated: 2026-12-20
 
 - 只写“LGTM”而没有检查记录。
 - 评审意见只存在于聊天里，没有进入 issue、CHANGELOG 或提交说明。
+
+## 在审阅室里完成合并前检查
+
+团队在 DSH 审阅室里合并规范 PR 之前，先逐项核对门禁、逐字段对照标准元数据、逐行查看正文差异；门禁未通过时先修复或关闭，不绕过检查。合并后确认同步已把新标准带回团队上下文。
+
+## 复核意见要闭环
+
+对复审提出的每一条意见都要有明确落点：已修复的附上改动与复测证据，暂不处理的说明理由与后续版本。P2 级问题也应在合并前处理，并由独立审阅者复核确认，而不是留到下一次迭代。

@@ -1,0 +1,311 @@
+{
+  "version": 1,
+  "savedAt": "2026-12-21T14:21:20.681Z",
+  "insights": {
+    "version": 1,
+    "since": "2026-12-21T14:21:12.356Z",
+    "updatedAt": "2026-12-21T14:21:18.638Z",
+    "totals": {
+      "promptRenders": 6,
+      "promptChars": 7776,
+      "toolCalls": 5,
+      "toolGets": 2,
+      "toolSearches": 2,
+      "toolLists": 1,
+      "searchMisses": 0,
+      "omitted": 0,
+      "truncatedRenders": 0
+    },
+    "standards": {
+      "verify-before-delivery": {
+        "injections": 6,
+        "lastInjectedAt": "2026-12-21T14:21:18.638Z",
+        "reads": 1,
+        "lastReadAt": "2026-12-21T14:21:17.692Z",
+        "searchHits": 1,
+        "lastSearchAt": "2026-12-21T14:21:17.026Z",
+        "omissions": 0,
+        "lastOmittedAt": null,
+        "workspaces": {
+          "D:/agent working": 6
+        }
+      },
+      "context-minimalism": {
+        "injections": 6,
+        "lastInjectedAt": "2026-12-21T14:21:18.638Z",
+        "reads": 0,
+        "lastReadAt": null,
+        "searchHits": 0,
+        "lastSearchAt": null,
+        "omissions": 0,
+        "lastOmittedAt": null,
+        "workspaces": {
+          "D:/agent working": 6
+        }
+      },
+      "secrets-and-repo-hygiene": {
+        "injections": 6,
+        "lastInjectedAt": "2026-12-21T14:21:18.638Z",
+        "reads": 0,
+        "lastReadAt": null,
+        "searchHits": 0,
+        "lastSearchAt": null,
+        "omissions": 0,
+        "lastOmittedAt": null,
+        "workspaces": {
+          "D:/agent working": 6
+        }
+      },
+      "review-before-merge": {
+        "injections": 6,
+        "lastInjectedAt": "2026-12-21T14:21:18.638Z",
+        "reads": 0,
+        "lastReadAt": null,
+        "searchHits": 1,
+        "lastSearchAt": "2026-12-21T14:21:17.026Z",
+        "omissions": 0,
+        "lastOmittedAt": null,
+        "workspaces": {
+          "D:/agent working": 6
+        }
+      },
+      "dsh-plugin-boundaries": {
+        "injections": 6,
+        "lastInjectedAt": "2026-12-21T14:21:18.638Z",
+        "reads": 0,
+        "lastReadAt": null,
+        "searchHits": 0,
+        "lastSearchAt": null,
+        "omissions": 0,
+        "lastOmittedAt": null,
+        "workspaces": {
+          "D:/agent working": 6
+        }
+      },
+      "dsh-ui-acceptance": {
+        "injections": 6,
+        "lastInjectedAt": "2026-12-21T14:21:18.638Z",
+        "reads": 0,
+        "lastReadAt": null,
+        "searchHits": 0,
+        "lastSearchAt": null,
+        "omissions": 0,
+        "lastOmittedAt": null,
+        "workspaces": {
+          "D:/agent working": 6
+        }
+      },
+      "rollback-before-rollout": {
+        "injections": 6,
+        "lastInjectedAt": "2026-12-21T14:21:18.638Z",
+        "reads": 0,
+        "lastReadAt": null,
+        "searchHits": 2,
+        "lastSearchAt": "2026-12-21T14:21:18.637Z",
+        "omissions": 0,
+        "lastOmittedAt": null,
+        "workspaces": {
+          "D:/agent working": 6
+        }
+      },
+      "dependency-upgrade-read-changelog": {
+        "injections": 6,
+        "lastInjectedAt": "2026-12-21T14:21:18.638Z",
+        "reads": 0,
+        "lastReadAt": null,
+        "searchHits": 2,
+        "lastSearchAt": "2026-12-21T14:21:18.637Z",
+        "omissions": 0,
+        "lastOmittedAt": null,
+        "workspaces": {
+          "D:/agent working": 6
+        }
+      },
+      "clear-delivery-notes": {
+        "injections": 0,
+        "lastInjectedAt": null,
+        "reads": 1,
+        "lastReadAt": "2026-12-21T14:21:18.172Z",
+        "searchHits": 1,
+        "lastSearchAt": "2026-12-21T14:21:17.026Z",
+        "omissions": 0,
+        "lastOmittedAt": null,
+        "workspaces": {}
+      }
+    },
+    "workspaces": {
+      "D:/agent working": {
+        "renders": 6,
+        "lastAt": "2026-12-21T14:21:18.638Z",
+        "chars": 7776
+      }
+    },
+    "daily": {
+      "2026-12-21": {
+        "promptRenders": 6,
+        "toolCalls": 5
+      }
+    },
+    "recent": [
+      {
+        "at": "2026-12-21T14:21:18.638Z",
+        "kind": "injection",
+        "ids": [
+          "verify-before-delivery",
+          "context-minimalism",
+          "secrets-and-repo-hygiene",
+          "review-before-merge",
+          "dsh-plugin-boundaries",
+          "dsh-ui-acceptance",
+          "rollback-before-rollout",
+          "dependency-upgrade-read-changelog"
+        ],
+        "cwd": "D:/agent working",
+        "chars": 1296,
+        "truncated": false,
+        "omitted": 0
+      },
+      {
+        "at": "2026-12-21T14:21:18.637Z",
+        "kind": "tool_search",
+        "ids": [
+          "rollback-before-rollout",
+          "dependency-upgrade-read-changelog"
+        ],
+        "cwd": "D:/agent working",
+        "hits": 2,
+        "miss": false
+      },
+      {
+        "at": "2026-12-21T14:21:18.174Z",
+        "kind": "injection",
+        "ids": [
+          "verify-before-delivery",
+          "context-minimalism",
+          "secrets-and-repo-hygiene",
+          "review-before-merge",
+          "dsh-plugin-boundaries",
+          "dsh-ui-acceptance",
+          "rollback-before-rollout",
+          "dependency-upgrade-read-changelog"
+        ],
+        "cwd": "D:/agent working",
+        "chars": 1296,
+        "truncated": false,
+        "omitted": 0
+      },
+      {
+        "at": "2026-12-21T14:21:18.172Z",
+        "kind": "tool_get",
+        "ids": [
+          "clear-delivery-notes"
+        ],
+        "cwd": "D:/agent working"
+      },
+      {
+        "at": "2026-12-21T14:21:17.694Z",
+        "kind": "injection",
+        "ids": [
+          "verify-before-delivery",
+          "context-minimalism",
+          "secrets-and-repo-hygiene",
+          "review-before-merge",
+          "dsh-plugin-boundaries",
+          "dsh-ui-acceptance",
+          "rollback-before-rollout",
+          "dependency-upgrade-read-changelog"
+        ],
+        "cwd": "D:/agent working",
+        "chars": 1296,
+        "truncated": false,
+        "omitted": 0
+      },
+      {
+        "at": "2026-12-21T14:21:17.692Z",
+        "kind": "tool_get",
+        "ids": [
+          "verify-before-delivery"
+        ],
+        "cwd": "D:/agent working"
+      },
+      {
+        "at": "2026-12-21T14:21:17.028Z",
+        "kind": "injection",
+        "ids": [
+          "verify-before-delivery",
+          "context-minimalism",
+          "secrets-and-repo-hygiene",
+          "review-before-merge",
+          "dsh-plugin-boundaries",
+          "dsh-ui-acceptance",
+          "rollback-before-rollout",
+          "dependency-upgrade-read-changelog"
+        ],
+        "cwd": "D:/agent working",
+        "chars": 1296,
+        "truncated": false,
+        "omitted": 0
+      },
+      {
+        "at": "2026-12-21T14:21:17.026Z",
+        "kind": "tool_search",
+        "ids": [
+          "verify-before-delivery",
+          "clear-delivery-notes",
+          "rollback-before-rollout",
+          "review-before-merge",
+          "dependency-upgrade-read-changelog"
+        ],
+        "cwd": "D:/agent working",
+        "hits": 5,
+        "miss": false
+      },
+      {
+        "at": "2026-12-21T14:21:16.571Z",
+        "kind": "injection",
+        "ids": [
+          "verify-before-delivery",
+          "context-minimalism",
+          "secrets-and-repo-hygiene",
+          "review-before-merge",
+          "dsh-plugin-boundaries",
+          "dsh-ui-acceptance",
+          "rollback-before-rollout",
+          "dependency-upgrade-read-changelog"
+        ],
+        "cwd": "D:/agent working",
+        "chars": 1296,
+        "truncated": false,
+        "omitted": 0
+      },
+      {
+        "at": "2026-12-21T14:21:16.569Z",
+        "kind": "tool_list",
+        "ids": [
+          "versioned-iterations",
+          "rollback-before-rollout"
+        ],
+        "cwd": "D:/agent working",
+        "count": 2
+      },
+      {
+        "at": "2026-12-21T14:21:15.620Z",
+        "kind": "injection",
+        "ids": [
+          "verify-before-delivery",
+          "context-minimalism",
+          "secrets-and-repo-hygiene",
+          "review-before-merge",
+          "dsh-plugin-boundaries",
+          "dsh-ui-acceptance",
+          "rollback-before-rollout",
+          "dependency-upgrade-read-changelog"
+        ],
+        "cwd": "D:/agent working",
+        "chars": 1296,
+        "truncated": false,
+        "omitted": 0
+      }
+    ]
+  }
+}

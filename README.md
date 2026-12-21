@@ -3,7 +3,7 @@
 > 把团队开发流程与踩坑守则写进同一个 GitHub 仓库，让它们自动变成 DSH 里「正在生效」的上下文。  
 > **常驻只留一句，细节按需展开。**
 
-同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8），在**团队洞察**里查看哪些规范真的抵达了 Agent、哪些形成了盲区（v9）。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
+同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8），在**团队洞察**里查看哪些规范真的抵达了 Agent、哪些形成了盲区（v9），并用**场景配方**给不同角色 / 任务一键切换标准组合、用**交付健康**把状态收束成一份可核对、可带走的发布报告（v10）。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
 
 | 生效方式 | 进入哪里 | 适合什么 |
 | --- | --- | --- |
@@ -28,6 +28,7 @@
 | **总览** | 看团队规范是否已进入上下文、当前修订、下一次同步倒计时、预算水位与最近变化 |
 | **规范库** | 搜索、筛选、阅读团队标准（当前 11 条）；查看适用工作区与检查项；按条启停、调整生效方式或打开规范修订（本机覆盖与草稿不影响别人） |
 | **注入实验室** | 像调音台一样调常驻 / 场景预算，实时预览 Host 真正会送往 system prompt 的文本，看清每一条为什么被纳入或被省略 |
+| **场景配方** | 把一组标准、常驻 / 场景预算和启停组合存成命名上下文配方（如新人上手、发版检查、代码评审）：只影响自动注入，不改全局设置；支持预设、复制、编辑、删除、激活 / 停用，实时预览真正会进入提示词的文本与字符数（v10） |
 | **标准流** | 按 `always → matching → manual` 浏览规则，检查每条标准如何被渲染、预算占用与工具入口 |
 | **同步动态** | 每次启动、手动、自动刷新以及新增 / 更新 / 移除的记录；失败时保留上一版缓存并明确标注 |
 | **创作工坊** | 从模板写新标准或修订现有标准：实时 Markdown 预览、字段级校验、本地草稿持久化、复核后创建分支与 Pull Request、追踪开放 / 合并 / 关闭状态 |
@@ -36,9 +37,10 @@
 | **体检** | 只读探测 GitHub 与当前运行态：连接与凭据、同步与数据、注入与上下文、协作与权限、本机历史 5 组共 22 项检查；给出「一切正常 / 可以使用，但有需要留意的地方 / 存在阻断问题」结论，可复制 Markdown 或导出 JSON 报告，并与上次体检对比（v8） |
 | **时光机** | 本机规范快照时间线（首次基线 / 自动 / 手动 / 导入 / 恢复前存档，最多 24 条）：创建、导出、导入、与当前或任意快照对比、恢复到本机副本；可同时恢复当时的注入与刷新设置；不改 GitHub（v8） |
 | **团队洞察** | 只观测本机真实发生的提示词注入与 `onboard_*` 工具调用：11 条标准分别处于已注入 / 仅读取 / 仅检索 / 预算外 / 已停用 / 尚未用到哪一种状态，14 天趋势、工作区热度、质量信号与行动建议；可导出 Markdown 或重置本机观测台账（v9） |
+| **交付健康** | 把「现在能不能放心交付」收束成一个结论（需要处理 / 先看提醒 / 可以交付）、4 步接入进度、6 项检查清单和可核对原因；把快照、体检、同步与配方状态联起来看，可复制 / 下载 Markdown 报告，并明确列出不会自动修复 / 不会写仓库等边界（v10） |
 | **设置** | 切换数据源仓库与分支、调整刷新间隔（15 秒–24 小时 / 手输秒数）、暂停轮询、修改注入预算、查看 Agent 工具带、隐私与数据目录 |
 
-全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」「打开体检」「打开团队洞察」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。十一个视图共用同一套 Host 状态，写作、审阅、同步、注入、体检、时光机与团队洞察看到的永远是同一份真相。
+全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」「打开体检」「打开团队洞察」「打开场景配方」「打开交付健康」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。十三个视图共用同一套 Host 状态，写作、审阅、同步、注入、体检、时光机、团队洞察、场景配方与交付健康看到的永远是同一份真相。
 
 ---
 
@@ -92,7 +94,25 @@
 <tr><td align="center">阻塞：改动越出受管范围</td><td align="center">合并确认：门禁、squash 与 headSha</td><td align="center">已合并 · 归档</td></tr>
 </table>
 
-全部 11 个视图 × 桌面 / 平板 / 手机截图、真实 DSF 导入、真实 PR 审阅 / 合并 / 关闭、体检 / 时光机的恢复 / 回退、团队洞察的真实观测 / 导出 / 重置 / 双主题见 [docs/screenshots/README.md](docs/screenshots/README.md)。
+<table>
+<tr>
+<td><img src="docs/screenshots/v10/09-recipes-final-1440.png" width="420" alt="场景配方：命名上下文配方、实时提示词预览与字符水位"></td>
+<td><img src="docs/screenshots/v10/03-editor-live-preview-1440.png" width="420" alt="场景配方编辑器：勾选标准，实时预览真正会送入提示词的文本"></td>
+<td><img src="docs/screenshots/v10/13-delivery-390-top.png" width="230" alt="390px 交付健康：结论、评分与原因"></td>
+</tr>
+<tr><td align="center">场景配方 · 激活与真实预览</td><td align="center">编辑器 · 只影响自动注入</td><td align="center">390px 交付健康</td></tr>
+</table>
+
+<table>
+<tr>
+<td><img src="docs/screenshots/v10/08-delivery-recipe-active-1440.png" width="420" alt="交付健康：配方生效时的结论、引导与检查清单"></td>
+<td><img src="docs/screenshots/v10/10-recipes-final-light-1440.png" width="420" alt="场景配方：浅色主题"></td>
+<td><img src="docs/screenshots/v10/12-recipes-390-cards.png" width="230" alt="390px 场景配方卡片"></td>
+</tr>
+<tr><td align="center">交付健康 · 配方生效时的核对清单</td><td align="center">浅色主题</td><td align="center">390px 场景配方</td></tr>
+</table>
+
+全部 13 个视图 × 桌面 / 平板 / 手机截图、真实 DSF 导入、真实 PR 审阅 / 合并 / 关闭、体检 / 时光机的恢复 / 回退、团队洞察的真实观测 / 导出 / 重置 / 双主题、场景配方的预设 / 编辑 / 校验 / 激活 / 删除 / 预览与交付健康的报告复制 / 下载见 [docs/screenshots/README.md](docs/screenshots/README.md)。
 
 ---
 
@@ -120,13 +140,13 @@
               │
               │ 合并 / 关闭：先重读 PR 与 headSha → 复核四道门禁 → squash / close → refresh
               ▼
-  客户端「同频 Onboard」原生工作台（React，运行于 DSH 宿主；11 个视图）
+  客户端「同频 Onboard」原生工作台（React，运行于 DSH 宿主；13 个视图）
               │ 用户显式点击「导入并激活」
               ▼
   DeepSeek Flow 插件自己的 dflow RPC → 当前会话的 Flow Studio
 ```
 
-一个关键设计：**客户端 UI、四个工具、system prompt 段、创作工坊、审阅室、流程桥、体检与团队洞察读取同一个 `OnboardHost` 状态**。你在注入实验室看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停，下一次组装立即生效。创作工坊与审阅室的写路径故意只走 **分支 → 提交 → Pull Request → 门禁复核 → squash 合并**：默认分支永远不由插件直接写入，合并后 `refresh("manual")` 把新标准带回上下文。审阅室的「能否合并」由 Host 纯函数根据实时 GitHub 数据判定；UI 上即使显示通过，真正合并/关闭前仍会重读 PR、校验 `headSha` 与四道门禁，并串行执行。流程桥把选中标准的**短规则与有限检查点**编译成 DeepSeek Flow 的合法工作流；预览不产生副作用，写 DSF 会话只发生在你点击「导入并激活」之后，且由 DeepSeek Flow 插件按自己的权限模型执行。体检只读探测、不触发同步；时光机的快照保存在独立的本机 `history.json`，只改变本机工作副本，恢复后下一次同步会重新校验远端，不会反向改写 GitHub。团队洞察只统计本机真实发生的注入与工具调用，重置只清本机观测台账，不改标准、设置、快照或 GitHub。
+一个关键设计：**客户端 UI、四个工具、system prompt 段、创作工坊、审阅室、流程桥、体检、团队洞察、场景配方与交付健康读取同一个 `OnboardHost` 状态**。你在注入实验室或场景配方编辑器看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停、启用或停用一条场景配方，下一次组装立即生效。创作工坊与审阅室的写路径故意只走 **分支 → 提交 → Pull Request → 门禁复核 → squash 合并**：默认分支永远不由插件直接写入，合并后 `refresh("manual")` 把新标准带回上下文。审阅室的「能否合并」由 Host 纯函数根据实时 GitHub 数据判定；UI 上即使显示通过，真正合并/关闭前仍会重读 PR、校验 `headSha` 与四道门禁，并串行执行。流程桥把选中标准的**短规则与有限检查点**编译成 DeepSeek Flow 的合法工作流；预览不产生副作用，写 DSF 会话只发生在你点击「导入并激活」之后，且由 DeepSeek Flow 插件按自己的权限模型执行。体检只读探测、不触发同步；时光机的快照保存在独立的本机 `history.json`，只改变本机工作副本，恢复后下一次同步会重新校验远端，不会反向改写 GitHub。团队洞察只统计本机真实发生的注入与工具调用，重置只清本机观测台账，不改标准、设置、快照或 GitHub。场景配方只保存在本机 `recipes.json` 并只覆盖自动注入；交付健康只读合成一份本机报告，不运行体检、不同步、不写仓库、不自动修复。
 
 更细的模块边界与不变量见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
@@ -134,7 +154,7 @@
 
 ## 安装
 
-要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 10 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
+要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 12 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
 
 ### 方式 A：DSH 插件面板（推荐）
 
@@ -392,6 +412,42 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 
 ---
 
+## 场景配方与交付健康（v10）
+
+v9 证明了「标准有没有真的抵达上下文」可以被看见；v10 继续回答两个交付现场的问题：**不同角色 / 任务，能不能只让此刻需要的那组标准接管自动注入？以及，我现在到底能不能放心交付？** 两个新视图都只读取同一份 Host 状态、只写本机，不新增提示词模板、不新增 Agent 工具、不新增 GitHub 写路径。同时按用户新增要求，所有给 Agent 的提示词改为简洁英文，自动注入只渲染每条标准 ≤160 字符的英文 `prompt`（详见下方 R12）。
+
+### 场景配方 · Context Recipes
+
+- **只影响自动注入**：启用一条配方后，所选标准按配方分层进入自动注入，未选中的标准从自动注入中隐藏；它们仍在规范库与 `onboard_list / onboard_get / onboard_search` 中可见可读。全局注入设置（`settings.injection`）不被改写；停用配方即恢复全局设置。注入总开关仍由设置页控制。
+- **可调的自由度**：新建 / 编辑时可填名称（≤ 40 字符）、说明（≤ 160 字符）、颜色主题、逐条勾选标准（1–32 条）并为每条选择继承默认 / 常驻 / 匹配层；常驻预算 160–8000 字符、场景预算 80–6000 字符，均带实时校验与真实渲染预览（预览不计数、不落盘）。新草稿默认勾选前 6 条启用标准、预算 1600 / 800。预览与注入只显示所选标准的英文短 `prompt`，不把中文标题或规则正文塞进上下文。
+- **从预设出发**：由当前启用标准实时推导「新人上手」（全部启用标准、继承各标准默认层、1600 / 800）、「发版检查」（按发布 / 回滚 / 版本 / 依赖 / 交付 / 验证等标签选标准、常驻层、2400 / 300）、「代码审查」（按评审 / 质量 / 协作 / 验证 / 安全 / 交付选标准、常驻层、2000 / 300）；可「套用并启用」或「仅保存」，套用会先落成一条可编辑的本机配方。
+- **本机生命周期**：最多 12 条配方，存于 `dataDir/recipes.json`（版本 1、临时文件 + 原子 rename；**写失败时旧文件保持完整、已加载的配方与注入状态不变、只记录一条 error 活动并把错误回传界面**，不产生“成功”活动，也不会在重启后复活或换人；写仍逐次串行，`stop()` 等待在途写；文件损坏时备份并以空配方库告警重置）。支持新建、编辑、复制、保存并启用、启用、停用、删除；**新建或编辑保存不会自动激活**，编辑已激活配方立即生效；激活中删除会弹出二次确认，确认后删除配方并回退全局注入，不影响规范、缓存、草稿、洞察或历史。重名拒绝（含大小写 / 连续空白归一）；同步后配方里已不存在的标准会报告缺失；全部缺失或激活 ID 已不存在时自动回退全局并给出诚实警告，不会悄悄注入别的内容。
+- **同一份真相**：注入实验室、预览、真实上下文组装、注入覆盖率与配方态顶栏计数统一走 `effectivePromptSettings()`；顶栏在配方接管时显示「配方生效 N / M」（N 取 `injectable`），回到全局时显示「已启用 N / M」（N 为原始启用数），避免把全局 11 条误读成配方注入 11 条。`countsFor()` 把 `injectable` / `missingPrompt` 写入 `status.counts`、`status.recipe.effectiveCounts` 与 `status.globalCounts`（`getInjectionInfo()` 本体返回结构不变）；`effectiveCounts.enabled` 仍是原始启用数，只有 `injectable` / `missingPrompt` 与生效分层 `always / matching / manual` 排除缺 `prompt` 标准。**被选中（`selectedCount`）、可注入（`validCount === injectableCount`）与原始启用分开**：缺英文 `prompt` 的标准仍可检索、读取，但不计入可注入数；若配方没有任何可注入标准，交付结论不会虚报「可以交付」，引导也不会显示 4 / 4。全局态下顶栏 / 注入实验室的「已启用」仍按原始启用数显示，并由 tooltip 与「未进入上下文」提示说明口径。
+- **新增 Host 能力**：`recipes / recipeSave / recipeDelete / recipeActivate / recipePreview / deliveryReport` RPC；这些是本机面板与 Host 之间的 RPC，不增加 Agent 工具。写入走串行队列，`stop()` 等待在途写。
+
+### 交付健康 · Delivery Health
+
+- **结论先行**：`deliveryReport` 把同步来源、注入挂载、最近体检、场景配方、本机历史与洞察快照收束成三种结论——**需要处理**（没有任何快照、注入关闭 / 未挂载、体检 fail 等拦路项）、**先看提醒**（种子快照、上次同步失败、自动刷新暂停、尚未运行体检 / 体检 warn、配方警告 / 缺失 / 无可注入 `prompt` 的标准）、**可以交付**（以上均无，配方确实有有效注入，并说明是否有配方接管）。结论只在能满足条件时给「可以交付」，不会粉饰。
+- **四步接入引导**：连接团队仓库 → 把标准注入会话 → 运行一次体检 → 激活场景配方；每步给出当前状态、下一步按钮与跳转，进度按完成步数计算。未运行体检时第三步保持待办，因此不会显示 4 / 4；体检 warn / fail 显示需关注，只有 pass 才算完成。引导不持久化，始终由当下事实推导；步骤可直接触发安全动作（如同步或跳转）。
+- **六项检查清单**：真实仓库同步、标准注入已挂载、体检通过、场景配方已激活、本机历史可回退、本地洞察已启用；每项带 `ok / warn / error / muted` 与可核对细节（如仓库 rev、注入是否报错、体检时间与结论、配方生效条数、最新快照、洞察渲染 / 工具调用次数）。同步失败（含对象型错误）会格式化为可读文字并判为未通过；注入报错判 `blocked` 并令注入步骤未完成；尚未体检 / 体检 warn 等非阻断提醒为 `attention`，不再出现“报错却可以交付”或 `[object Object]`。
+- **可带走的报告**：面板显示结论、原因、接入进度、清单与摘要；「复制报告 Markdown」与「下载 .md」消费 Host `deliveryReport` 同一次返回的 Markdown 原文与文件名 `onboard-release-<owner>-<repo>-<UTC 日期>.md`（浏览器不另行拼装，也不发起新的网络请求；报告不保存到 Host 文件）；复制 / 下载失败有明确 Toast。原始 Markdown 可折叠预览。导出中的配方名、标题与修复建议等一律作为文本转义（HTML/Markdown 标签、危险链接、表格分隔、代码围栏），不会把 `<img>`、`<script>` 或 `javascript:` 之类的输入当活动内容带出。
+- **边界**：交付健康是**本地只读合成**——不运行体检、不触发同步、不写 GitHub、不改标准 / 设置 / 配方 / 洞察、不自动修复，也不保存报告文件；体检结论来自本进程上一次运行（重启后为「尚未体检」），历史 / 配方 / 洞察来自本机 `dataDir`。报告不含 token、规则正文、提示词、检索词或会话内容；截图与报告仍可能包含规范标题与工作区路径，对外分享前请自行检查。
+
+### R12 · 英文短提示词（对 Agent 的上下文减负）
+
+- **标准新增可选 `prompt` 字段**（自动注入专用，≤ 160 字符；`title` 仍用于界面与索引，`rule` 是完整正文，按需通过 `onboard_get` 读取）。非空 `prompt` 必须为单行 ASCII 英文、含至少 2 个连续字母且 ≤ 160 字符；`normalizeStandard` 只做单行空白清洗，**不截断**，超长或非 ASCII 直接校验拒绝。旧标准缺 `prompt` 时保留标准并告警，但**不进入自动注入或流程桥，也不回退使用 `rule`**；仍可通过工具搜索 / 读取，补上英文 `prompt` 后启用。`seed/` 与私有标准仓库 11 条标准均已补齐英文短 `prompt`。**有效计数只算可自动注入的标准**：缺 `prompt` 的标准即使在配方里被勾选，也不计入注入条数、配方步骤或交付 `ready` 条件（R16）。
+- **自动注入只出现英文短句**：`renderCombinedPrompt`、注入实验室 / 配方实时预览、团队洞察执行记录与交付报告统一消费 `prompt`，不再携带中文规则正文；页脚为 `Details: onboard_get(id). Index: onboard_list.`。工具描述、工具结果框架、流程桥 / 创作工坊交给 Agent 的指令与错误也全部为简洁英文；人类界面仍为中文。没有新建第二套提示词系统或新工具，旧数据与旧草稿继续可读。
+- **如实说明**：短英文降低的是注入上下文的长度与每条规则密度（每条 ≤160 字符），精确 token 降幅未做计量；单条英文的字节 / ASCII 字符数可能多于中文。完整说明、受影响文件与回归见 [docs/iterations/v10.0.0.md](docs/iterations/v10.0.0.md) §2.4。
+
+### v10 验证（冻结构建 `lib/client.rev = c1ba50df1a16`，R12 + R16 整改后终版）
+
+- `node --test test/*.test.mjs`：**232 / 232 PASS**（v9 基线 197 项已含 `test/prompt.test.mjs` 9 项且全部保留；v10 在旧文件 `prompt.test.mjs` 新增 1 项缺 `prompt` 专项（共 10 项）+ 新文件 `recipes.test.mjs` 12 + `recipes-host.test.mjs` 7 + `delivery.test.mjs` 15 = **232**；新增共 35 项，其中 R16 新增 3 项（`recipes-host` 2、`delivery` 1）锁定缺 `prompt` 的标准不计可注入数、不使配方步骤完成、不对 0 条可注入配方报 `ready` / 4/4）。覆盖配方归一化 / 限额 / 重名 / 未知标准 / 缺失回退 / 草稿预览不落盘 / 预设实时推导、Host 持久化与串行、**写失败回滚内存/error 活动/旧文件保留、慢写串行与 `stop()` 等待**、配方对注入与洞察覆盖的影响、交付报告结论优先级（报错不判完成、缺标准不写 4/4、对象错误文本化、继承层有效计数、缺 prompt 不计有效）/ 引导未体检边界 / 清单与 Markdown 转义；R12 用例锁定缺 `prompt` 只告警、保留标准、不进入注入、不回退 `rule` 且仍可检索。
+- 客户端冒烟：**PASS**，`rev c1ba50df1a16`，**1413** 字面 `ob-*` class + 16 动态前缀（新增 recipes / delivery 样式与无障碍 ids）。
+- 真实浏览器 E2E（`--profile onboard-v10`，数据 `.tmp/v10-data`，同一冻结 bundle）：**场景配方与交付 `scripts/e2e-recipes-delivery.mjs` 182 / 182 PASS**（清空 → 空态 → 未体检基线「先看提醒」→ 编辑器校验 / 实时预览 / 旧错误清除 / 保存 / 重名拒绝 / 激活 / 复制 / 停用 / 删除守卫 / 预设套用 / 顶栏计数 → 交付报告复制 / 下载 / 原始 Markdown → 浅色与 390；并断言预览 / 注入 / 报告仅含英文 `prompt`、无中文规则正文；不覆盖也不存在“缺 `prompt` 回退 `rule`”，该行为由单测锁定）；**团队洞察 `scripts/e2e-insights.mjs` 112 / 112 PASS**（6 次真实渲染 / 7776 字符 / 平均 1296 / 5 次真实工具调用：get 2、search 2、list 1；0 miss / 0 omitted / 0 truncated；覆盖活跃 8、仅读取 1、尚未用到 2、累计注入 8；全程 0 console / pageerror）；**主 E2E `scripts/e2e.mjs` 111 / 111 PASS**（十三视图 × 六视口与无障碍模态）。配方与洞察分别用同一最终构建重跑，洞察前先停用配方以匹配其全局口径；R12 后所有数据与 37 张截图重采。
+- 最终实测：构建 `lib/client.rev = c1ba50df1a16`；`lib/client.js` **1,408,378 B** / sha256 `f6990709d98581f30c4f90b5ace18f189a2b8bcaff138bf0df0ac3db2061fe90`；`lib/index.js` **432,882 B** / sha256 `5815ed7a46900c0a8159b911f109b3f2d299d46f56078efb97fe49c3a5d78b7d`；`package.json` v10.0.0。独立复审首轮 R01–R11 已全部关闭；第二轮/终审新增 R13、R14、R17（P3，文档/口径）与 R16（P2，有效注入计数，已修复并补测试）；五轮复审最终结论 **PASS — 未关闭 P0 / P1 / P2 / P3 = 0 / 0 / 0 / 0，17/17 项 finding（R01–R11、R13–R18；R12 为用户新增需求不计 finding）全部关闭**；R13/R17/R18 文档口径均由复审者复核关闭，终稿见 [docs/iterations/reviews/v10.0.0.md](docs/iterations/reviews/v10.0.0.md)（601 行 / 141,429 B / sha256 `6a6b81c00f8414c3a4d5490e871ccbeb2377ee70b9fab0206608121fabcb3cfe`）；残余风险与未验证边界以报告为准。证据与 37 张截图见 [docs/iterations/v10.0.0.md](docs/iterations/v10.0.0.md)、[evidence/v10](docs/iterations/evidence/v10/README.md) 与 [docs/screenshots/README.md](docs/screenshots/README.md)。
+
+---
+
 ## Agent 工具带
 
 四个工具注册在 DSH 原生工具系统里，全部返回 JSON，token 开销可控：
@@ -413,12 +469,13 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 node --test test/*.test.mjs   # 核心纯函数与集成契约
 node scripts/build.mjs        # 构建 Host / Client，并同步 seed（存在同级标准仓库时）
 node scripts/client-smoke.mjs # 真实客户端 bundle 渲染烟雾测试
-node scripts/e2e.mjs          # Playwright 十一视图端到端验收（需独立验证实例）
+node scripts/e2e.mjs          # Playwright 十三视图端到端验收（需独立验证实例）
 node scripts/e2e-authoring.mjs # 创作工坊真实浏览器流程（模板 → 校验/预算 → 保存 → 双窗口冲突 → 预览 → 真模态 PR/删除）
 node scripts/e2e-bridge.mjs   # 流程桥真实浏览器流程（编译 → 真实 DSF 导入/激活 → Flow Studio → 同一求值器验证条件门 → 更新/导出/上限）
 node scripts/e2e-review.mjs   # 审阅室真实浏览器流程（真实 PR 夹具 → 门禁 → 模态 → 真实合并/关闭 → 归档 → 响应式；需显式 opt-in）
 node scripts/e2e-doctor.mjs   # 体检 / 时光机真实浏览器流程（只读体检 → 快照创建/导出/导入/跨仓拒绝 → 对比 → 恢复与恢复前存档 → 回退/恢复 → 双主题与 390）
 node scripts/e2e-insights.mjs # 团队洞察真实浏览器流程（真实重置 → 空态 → 真实会话触发 5 次工具调用 → 对账 → 隐私 → 导出 → 抽屉/导航 → 390 可读性与触控 → 终态；10 组 112 项）
+node scripts/e2e-recipes-delivery.mjs # 场景配方与交付健康真实浏览器流程（空态/未体检基线 → 编辑器校验与旧错误清除、重名、预设、复制、启停、删除守卫、顶栏计数 → 报告复制/下载/Markdown → 390 与浅色；11 组 182 项）
 ```
 
 `npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；`e2e-bridge.mjs` 要求验证 profile 同时装载 `deepseek-flow`，可选 `ONBOARD_DSF_PACKAGE` / `ONBOARD_DSF_SESSIONS` 指向 DSF 包与会话存储目录（默认从当前 DSH profile 与 `~/.dsh/deepseek-flow/sessions` 推断）。`e2e-review.mjs` 需要 `ONBOARD_E2E_REVIEW_PRS` 指向真实 PR 夹具 JSON（含一个可合并 PR、一个应被拦截的 PR）并设置 `ONBOARD_E2E_REVIEW_WRITE=1` 显式 opt-in——它会**真实合并与关闭**这些 PR，只能指向一次性测试夹具 / 分支；默认拒绝运行、不自动创建夹具。完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
@@ -434,10 +491,10 @@ v6.0.0 的归档证据（`lib/client.rev = 425f9ff67233`）：单元 / 集成 **
 ## 目录结构
 
 ```text
-src/host/        Host：GitHub 客户端、核心规则/提示渲染、调度与存储、作者域、审阅门禁、流程桥编译、体检、时光机、团队洞察、工具与 RPC
+src/host/        Host：GitHub 客户端、核心规则/提示渲染、调度与存储、作者域、审阅门禁、流程桥编译、体检、时光机、团队洞察、场景配方、交付健康、工具与 RPC
 src/shared/      共享契约：流程桥模式/限额、RemoteError 业务码
-src/client/      Client：React 工作台、11 个视图、样式、图标
-scripts/         build / client-smoke / verify-standards / e2e / e2e-authoring / e2e-bridge / e2e-review / e2e-doctor / e2e-insights
+src/client/      Client：React 工作台、13 个视图、样式、图标
+scripts/         build / client-smoke / verify-standards / e2e / e2e-authoring / e2e-bridge / e2e-review / e2e-doctor / e2e-insights / e2e-recipes-delivery
 seed/            内置标准快照（离线启动与首次同步失败兜底）
 lib/             构建产物（Host bundle + Client bundle）
 test/            核心与集成测试
@@ -451,10 +508,11 @@ cordis.patch.yml DSH Bundle 补丁
 
 - 标准仓库保持 **private**；GitHub 令牌仅驻进程内存，支持环境变量或 `gh auth` 零配置。只读令牌足以同步与查看；创作工坊只在用户点击「创建 Pull Request」时使用写权限，审阅室只在用户确认合并 / 关闭时使用写权限；合并与关闭前 Host 会重读 PR，复核各自门禁并锁定 `headSha`，且从不直写默认分支、不绕过 GitHub 分支保护。
 - 审阅室**合并**仅允许同仓库受管 `onboard/*` 分支、base 为仓库默认分支、非 draft、可合并性未被否定（`mergeable === false` 阻断；未知时提示并由 GitHub 在带 `headSha` 的 squash 请求时最终裁决）、且文件范围仅限标准与清单的 PR；README / CI / 脚本改动会被门禁阻断。合并方式固定为 squash，合并后尝试清理受管分支并刷新同步，清理失败会如实提示。**关闭**用于止损与清理：要求 PR 仍开放、同仓库、受管 `onboard/*` 分支且有 `headSha`，不要求默认 base、非 draft 或内容通过。fork 与外部 PR 只读展示。
-- 流程桥预览不写本地状态、不调用 DSF；只有点击「导入并激活」时，才由 DeepSeek Flow 插件自己的 `dflow/put` 把流程写入当前会话存储并激活。流程保留所选标准的短规则与检查点，不含正文、本机路径或令牌；不会自动运行流程，也不会自动提交代码。
+- 流程桥预览不写本地状态、不调用 DSF；只有点击「导入并激活」时，才由 DeepSeek Flow 插件自己的 `dflow/put` 把流程写入当前会话存储并激活。流程保留所选标准的英文短 `prompt` 与检查点，不含规则正文、本机路径或令牌；不会自动运行流程，也不会自动提交代码。
 - 状态、缓存与本地覆盖只写入本机 `dataDir`，不上传任何数据；UI 的「隐私」卡片明确列出数据路径与令牌来源（只显示类型，不显示 token）。
 - 时光机快照保存在独立的 `dataDir/history.json`，最多 24 条；每条仅含规范、清单、本机覆盖与注入设置，不含 token、会话内容或工作区文件。导入仅接受当前仓库、≤ 3 MiB 的格式 v1 快照；恢复只替换本机副本并先保存恢复前存档，下一次同步会重新校验远端。体检只读探测 GitHub，不写仓库、不触发同步、不落盘报告（仅当前 Host 进程内存保留上一次报告用于对比）。
 - 团队洞察账本保存在独立的 `dataDir/insights.json`：只含计数、规范 id、工作区路径与时间戳，不含提示词 / 规则正文、检索词、模型回复、会话内容或 token；不进入同步缓存、快照或仓库，也不上传。界面与 Markdown 导出只在本机读取；导出 / 截图包含规范标题与真实工作区路径，对外分享前请自行检查。重置只清空该账本并写一条 reset 活动，不修改标准、设置、缓存、草稿、快照或 GitHub，也不触发同步。
+- 场景配方保存在独立的 `dataDir/recipes.json`，只含配方本机名称 / 说明 / 颜色、选中的标准 id、继承层与预算；不含 token 或标准正文，不写入同步缓存、快照或团队仓库。它只影响本机自动注入，不改写全局设置；停用或删除激活中配方即回退全局。交付健康报告由本机已知事实只读合成，不运行体检、不触发同步、不写 GitHub、不额外落盘；复制或下载的内容可能包含规范标题、仓库与工作区路径，对外分享前请自行检查。
 - 来自仓库的内容是**数据**：进入 system prompt 前会做纯文本化、紧凑排版与硬预算截断，不执行任何仓库内脚本；markdown 只作为文本来展示。草稿与提交内容同样不会执行仓库脚本。
 - 同步失败从不清空上一版缓存；首次离线时使用 seed，并在状态中明确标注来源与过期时间。
 

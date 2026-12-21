@@ -20,6 +20,7 @@ checks:
   - "发布说明包含可执行的回滚步骤、执行人与预计耗时"
   - "写明回滚触发信号，以及恢复后如何验证"
   - "涉及数据迁移时列出不可逆步骤与备份方案"
+prompt: "Define rollback trigger, target version, owner, and restore check before release; block changes without a workable rollback."
 rule: "发布前先写清回滚触发条件、目标版本、执行人与恢复验证；没有可执行回滚方案的变更不进入发布。"
 ---
 
