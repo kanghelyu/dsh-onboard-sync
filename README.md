@@ -554,7 +554,7 @@ release/         本地产出、不入库：预构建 tgz、SHA256SUMS、v2 介�
 
 ## 版本与迭代
 
-项目按大版本推进，每个版本都有评审记录、变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/iterations/](docs/iterations/)。
+项目按大版本推进，每个版本都有评审记录、变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/iterations/](docs/iterations/)；十版结果、交付物、市场与视频状态及已知边界汇总在 [中文交付报告 docs/DELIVERY.md](docs/DELIVERY.md)。
 
 ## 插件市场与开源
 
