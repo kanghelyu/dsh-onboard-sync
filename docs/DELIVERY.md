@@ -62,7 +62,7 @@ R16 后受影响项与最终冷构建复核见 [v10 复审记录](iterations/rev
 
 - **开源**：仓库已转 PUBLIC，MITNC-1.0；公开前扫描全部 tracked 文件、历史与证据，令牌模式 0 命中；团队私有标准源仓保持私有、不在包内。GitHub 许可证自动识别为 `Other`（MITNC 非 OSI 许可），条款以仓库 `LICENSE` 为准。
 - **市场**：条目 `data/plugins/kanghelyu__dsh-onboard-sync.yml`，分类 `workflow`，固定 `v10.0.0` tarball 与 raw 图标；8 张真实截图与 `screenshots.json`。上游生成器与 `check-submission` 本地预检通过。PR 当前 `OPEN`、`MERGEABLE`、CI `check` 排队约 45 分钟仍 `QUEUED`（首个 fork PR 的常见审批门槛），**尚未合并 / 尚未被收录**；录用以 PR 页面与维护者决定为准，见 [MARKETPLACE.md](MARKETPLACE.md)。
-- **视频 v2**：用户反馈 v1 太长、听不懂、封面不吸睛、配乐有翻页声 → 重做为 89.86 s / 13 镜 / 14 段 xiaohe 旁白；音频 8/8 硬门槛（−15.0 LUFS、−1.6 dBTP、14/14 字幕同步）；全片只用 4 张真实产品截图，其余明确标注“示意/虚构”。ASR 使用 faster-whisper small 复检（CER 6.69%，数字全对，非人工听写；c04→c05 整片复读假象经切片复测排除）。完整工程 164 文件 / 600,175,540 B，包内验证器 **115/115 PASS**。v1 归档，旧哈希不再出现在当前 `release/SHA256SUMS.txt`。详见 [VIDEO.md](VIDEO.md)。
+- **视频 v2**：用户反馈 v1 太长、听不懂、封面不吸睛、配乐有翻页声 → 重做为 89.86 s / 13 镜 / 14 段 xiaohe 旁白；音频 8/8 硬门槛（−15.0 LUFS、−1.6 dBTP、14/14 字幕同步）；全片只用 4 张真实产品截图，其余明确标注“示意/虚构”。ASR 使用 faster-whisper small 复检（CER 6.69%，数字全对，非人工听写；c04→c05 整片复读假象经切片复测排除）。**封面按用户“封面要 4:3”从首版 16:9 重做为 1600×1200 原生 4:3 两张**（`cover.png` 1,743,184 B / `f712d334…9297b`；`cover-story.png` 1,667,178 B / `c2cb7e8f…e19bd`；成片/字幕/音频未变）。完整工程 164 文件 / 602,262,510 B，包内验证器 **117/117 PASS**。v1 归档，旧哈希不再出现在当前 `release/SHA256SUMS.txt`。详见 [VIDEO.md](VIDEO.md)。
 
 ## 7. 已知边界（不粉饰）
 
