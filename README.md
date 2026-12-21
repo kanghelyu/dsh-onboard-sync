@@ -519,12 +519,15 @@ v6.0.0 的归档证据（`lib/client.rev = 425f9ff67233`）：单元 / 集成 **
 src/host/        Host：GitHub 客户端、核心规则/提示渲染、调度与存储、作者域、审阅门禁、流程桥编译、体检、时光机、团队洞察、场景配方、交付健康、工具与 RPC
 src/shared/      共享契约：流程桥模式/限额、RemoteError 业务码
 src/client/      Client：React 工作台、13 个视图、样式、图标
-scripts/         build / client-smoke / verify-standards / e2e / e2e-authoring / e2e-bridge / e2e-review / e2e-doctor / e2e-insights / e2e-recipes-delivery
+scripts/         build / client-smoke / verify-standards / e2e* / make-market-icon.py（市场图标生成，Python + Pillow）
 seed/            内置标准快照（离线启动与首次同步失败兜底）
+assets/          市场图标（icon-180.png / icon-256.png）与说明
+screenshots.json 市场商店的 8 张 v10 实测截图清单（路径相对仓库根）
 lib/             构建产物（Host bundle + Client bundle）
 test/            核心与集成测试
-docs/            架构、验收、迭代记录
+docs/            架构、验收、迭代记录、截图索引、市场投稿记录（MARKETPLACE.md）
 cordis.patch.yml DSH Bundle 补丁
+release/         本地产出、不入库：预构建 tgz、SHA256SUMS、验收视频
 ```
 
 ---
@@ -552,11 +555,11 @@ cordis.patch.yml DSH Bundle 补丁
 ## 插件市场与开源
 
 - **源码公开**：本仓库以 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）公开；实际运行代码在 `src/`，构建产物在 `lib/`，`seed/` 是内置演示快照，便于无网络时离线启动。欢迎 Issue 与 PR。
-- **插件市场**：向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交收录条目；状态与 PR 链接在下方持续回填，最终收录以维护者合并为准。
-- **市场物料**：卡片图标 [`assets/icon-180.png`](assets/icon-180.png)，商店截图由根目录 [`screenshots.json`](screenshots.json) 声明（8 张 v10 实测截图），预构建包见 [Releases · v10.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v10.0.0)。
+- **插件市场**：已向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交收录条目 —— [PR #25356 `Add kanghelyu/dsh-onboard-sync`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)，分类 `workflow`。最终收录以维护者审阅与合并为准；提交记录、本地预检与维护手册见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md)。
+- **市场物料**：卡片图标 [`assets/icon-180.png`](assets/icon-180.png)（由 [`scripts/make-market-icon.py`](scripts/make-market-icon.py) 按产品轨道标生成），商店截图由根目录 [`screenshots.json`](screenshots.json) 声明（8 张 v10 实测截图），预构建包见 [Releases · v10.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v10.0.0)（当前公开重打包 `501,623 B` / sha256 `783f873f27e9b9482cf9135c703b774dcb9756cb0273d9f4f2c0efd0a5088d57`）。
 - **边界**：团队标准仓库 `kanghelyu/dsh-onboard-sync-standards` 保持私有、不在本仓库内；本仓库与安装包不含 GitHub 令牌、用户数据、会话内容或私有仓库管理凭据。安装后请把数据源换成你自己的团队仓库。
 
-> 收录状态：投稿准备中（创建 PR 后回填链接、CI 与合并结果）。
+> 收录状态：**已提交 PR #25356（2026-12-22 00:23 +08），等待市场 CI 与维护者审阅**。市场收录由维护者决定，本仓库不预设结果；后续状态以 PR 页面为准。
 
 ## License
 

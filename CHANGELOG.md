@@ -31,6 +31,13 @@
 - 私有标准仓库 `kanghelyu/dsh-onboard-sync-standards` 推送 **`051c500`**（manifest `2.5.0`），11 条标准补齐 ≤160 字符英文 `prompt`；`seed/` 同步。写作 / 编辑界面新增「英文短提示词 prompt」字段、帮助与往返测试。
 - 新增/更新测试：**232 项全过** —— 拆分：v9 基线 197（已含 `prompt.test` 9）+ 旧文件 `prompt.test` 新增 1（缺 `prompt` 告警 / 保留 / 排除注入 / 仍可检索专项，共 10）+ 新文件 `delivery.test` 15、`recipes.test` 12、`recipes-host.test` 7 = 232（新增共 35 项）；另有 `flow-bridge.test` 15、`authoring.test` 13、`authoring-host.test` 9、`core.test` 22 等旧文件回归。其中 R16 新增 3 项（`recipes-host` 2、`delivery` 1）锁定缺 `prompt` 不计可注入、不使配方步骤完成、0 条可注入配方不报 `ready` / 4/4。E2E 182 项新增断言预览 / 注入 / 报告只含英文短 prompt、不含中文标题与正文，不覆盖也不存在“缺 prompt 回退 rule”（缺失行为由单测锁定）；洞察 112、主 E2E 111、smoke 与布局探针在 R16 后重跑。**不宣称具体 token 降幅**：英文 ASCII 字符 / 字节数可能多于中文，减少的是自动注入每条规则的文本量与正文暴露。
 
+### 开源发布与插件市场（2026-12-22）
+
+- 仓库转为公开（`kanghelyu/dsh-onboard-sync`，topics 含 `dsh-plugin`），保持 MITNC-1.0；私有标准仓 `kanghelyu/dsh-onboard-sync-standards` 不随插件公开、不在安装包内。公开前凭据扫描 0 命中；团队标准正文、会话内容、令牌均未进入公开仓库或 Release。
+- 新增公开物料与安装入口：`assets/icon-180.png` / `icon-256.png`（由 `scripts/make-market-icon.py` 生成）、根目录 `screenshots.json`（8 张 v10 实测截图）、`package.json` 的 `author` / `bugs` / `keywords`；README 增加 Release 徽章、公开版安装命令与「第一次打开：换成你的团队仓库」。冻结构建与全部验收不变。
+- 在 GitHub 创建 Release `v10.0.0` 并上传公开重打包 `dsh-onboard-sync-10.0.0.tgz`（**501,623 B / sha256 `783f873f27e9b9482cf9135c703b774dcb9756cb0273d9f4f2c0efd0a5088d57`**，原 406,478 B 包被替换）与 `SHA256SUMS.txt`；Release 下载实测与哈希一致。
+- 向 `awesome-dsh-plugin/awesome-dsh-plugin` 提交收录条目 `data/plugins/kanghelyu__dsh-onboard-sync.yml`（分类 `workflow`）→ **PR [#25356](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)**。本地运行上游 `generate-readme.mjs` 与 `check-submission.mjs` 均通过（1 entry, failures []）；图标、8 张截图与 tarball 均 HTTP 200。市场收录以维护者审阅与合并为准；过程、验证命令与后续发版流程见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md)。
+
 ### 验收与独立评审
 - **独立复审**：五轮 `v10-reviewer` 独立复审（首轮 **PASS WITH FIXES**：0 P0 / 1 P1 / 7 P2 / 3 P3 = 11 项 R01–R11；后续新增 R13–R18 文档口径 / 验证项，其中 **R16（P2，缺英文 `prompt` 仍计有效注入）** 修复后由复审者独立探针复核关闭）；**最终结论 PASS — 未关闭 0 P0 / 0 P1 / 0 P2 / 0 P3，17/17 项 finding（R01–R11、R13–R18；R12 为用户新增需求，不计 finding）全部关闭**。终稿 601 行 / 141,429 B / sha256 `6a6b81c00f8414c3a4d5490e871ccbeb2377ee70b9fab0206608121fabcb3cfe`；逐项证据、残余风险与未验证边界以 [复审记录](docs/iterations/reviews/v10.0.0.md) 为准。
 - R16 整改后冻结构建 `lib/client.rev = c1ba50df1a16`（22:29 最终构建）：`lib/client.js` 1,408,378 B / sha256 `f6990709d98581f30c4f90b5ace18f189a2b8bcaff138bf0df0ac3db2061fe90`；`lib/index.js` 432,882 B / sha256 `5815ed7a46900c0a8159b911f109b3f2d299d46f56078efb97fe49c3a5d78b7d`；`package.json` 1,850 B / sha256 `21b2ab18a04a4e82fd3f9283faa5f04f53cb456f15f8151400235947cd16f5a3`；`package-lock.json` 28,979 B；`lib/client.rev` sha256 `49dab5bf990a34322a035725082684f49a28cbd74980c3b113ee58f9c8be9576`；`LICENSE` 5,169 B（MITNC-1.0）。

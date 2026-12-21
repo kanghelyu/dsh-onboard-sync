@@ -1,0 +1,83 @@
+# 开源发布与插件市场
+
+2026-12-22，项目从私有仓库切换为公开仓库，并向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交收录。功能代码、构建产物与冻结构建 **没有变化**：`lib/client.rev = c1ba50df1a16`，五轮独立复审 PASS 与全部验收数据保持有效。
+
+## 1. 仓库公开状态
+
+| 项 | 值 |
+| --- | --- |
+| 仓库 | <https://github.com/kanghelyu/dsh-onboard-sync>（PUBLIC） |
+| 默认分支 | `main` |
+| 许可证 | [MITNC-1.0](../LICENSE)（MIT + NO CLAUDE，source-available） |
+| topics | `dsh-plugin`, `dsh`, `deepseek-harness`, `team-standards`, `workflow`, `context-engineering`, `delivery-health`, `onboarding` |
+| GitHub Release | [v10.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v10.0.0)（2026-12-22 00:16 +08 发布；tag 仍指向 release commit `9a839eb`） |
+| 公开化准备 commit | `c673df5` `chore: prepare public open-source release and marketplace assets` |
+
+**保持私有的内容**：团队标准源仓库 `kanghelyu/dsh-onboard-sync-standards` 不随插件公开，也不在 Release 包内；安装包、仓库、文档与测试证据均不含 GitHub token、会话内容或私有仓管理凭据。公开前的凭据扫描覆盖全部 tracked 文件、历史提交与证据目录，令牌模式 0 命中。
+
+## 2. 公开版安装包（重打包）
+
+Release 附件从冻结 v10 代码上重新打包，除构建产物外只多了公开版 `README.md`、`assets/`、`screenshots.json` 与 package 元数据（`author`、`bugs`、`keywords`、`files`）。
+
+| | 首次 v10 发布包 | 公开重打包（当前） |
+| --- | --- | --- |
+| 文件 | `dsh-onboard-sync-10.0.0.tgz` | `dsh-onboard-sync-10.0.0.tgz` |
+| 大小 | 406,478 B | **501,623 B** |
+| SHA-256 | `2e7c10ef9b9909472201515463c7ce44d9908a0f6a4ca03acb47fd7219bb17d9` | **`783f873f27e9b9482cf9135c703b774dcb9756cb0273d9f4f2c0efd0a5088d57`** |
+
+- 当前附件：`dsh-onboard-sync-10.0.0.tgz`（501,623 B）与 `SHA256SUMS.txt`（95 B，只列安装包；本地完整清单 `release/SHA256SUMS.txt` 还含验收视频，未整份上传）。
+- 实测从 Release URL GET 下载成功、sha256 与上表一致；GitHub 自动生成的 HEAD 重定向对 `Invoke-WebRequest -Method Head` 返回 404，GET 正常。
+- 旧哈希仅作为历史保留在迭代记录中；当前安装命令、README、`SHA256SUMS.txt` 与 Release 附件以 `783f…` 为准。
+- Release notes 用 `.tmp/release-notes-v10.md` 生成；本地记录稿不入库。
+
+### 公开包安装实测（2026-12-22）
+
+用全新 profile 从 Release 公网 URL 安装并实际启动，而不是只检查 tarball 内容：
+
+1. `dsh plugin --profile onboard-release-check add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0/dsh-onboard-sync-10.0.0.tgz` → 退出码 0；profile 首次使用自动初始化，pnpm 下载 tarball 并装入 `dsh-onboard-sync 10.0.0`（`package.json` license 为 `SEE LICENSE IN LICENSE`），12.9 秒完成。
+2. 新 profile 默认模板只含 `@deepseek-ai/dsh-base`，不提供 Web 宿主；补上 `@deepseek-ai/dsh-web-app` bundle 后以 `--port 56879` 启动，真实 DSH 输出 `dsh web:` 地址并监听端口。
+3. Playwright + Edge 真实打开新 profile → 进入已有验收会话 → 点击「同频 Onboard」标签，插件根 `.ob-root` 可见，13 个导航项齐全（总览、规范库、场景配方、注入实验室、交付健康、创作工坊、审阅室、流程桥、标准流、同步动态、团队洞察、体检与时光机、设置），顶部显示私有源 `kanghelyu/dsh-onboard-sync-standards` 与同步状态；0 console error / 0 pageerror。
+
+这次实测只验证**公开安装包能被真实 DSH 5 步装载并渲染**；业务验收仍以冻结构建 `c1ba50df1a16` 的五轮复审与全套 E2E 为准。安装日志与探针结果在 `.tmp/release-install-check.log`、`.tmp/release-install-probe.utf8.json`（不随仓库发布）。
+
+## 3. 插件市场条目
+
+- 市场仓库：`awesome-dsh-plugin/awesome-dsh-plugin`，条目文件 **`data/plugins/kanghelyu__dsh-onboard-sync.yml`**（单文件投稿，未改 README；README 由上游合并后生成）。
+- 提交 fork：`kanghelyu/awesome-dsh-plugin` 分支 `add-dsh-onboard-sync`，提交 `5d49a796` `Add kanghelyu/dsh-onboard-sync`（基于上游 `0f2b36b8`）。
+- **PR：[#25356](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)** — `Add kanghelyu/dsh-onboard-sync`。
+- 分类：`workflow`。条目说明只描述可核对的功能：私有 GitHub 规范仓同步、创作与审阅、配方级上下文注入、DeepSeek Flow 流程桥、交付前检查；没有最高级或营销词。
+- `tarball` 固定到 `v10.0.0` 的带版本文件名，不使用 `latest/download/`（避免后续 release 轮换时链接失效）；`icon` 为 GitHub raw 托管的 `assets/icon-180.png`。
+- 商店截图由插件仓库根目录 [`screenshots.json`](../screenshots.json) 声明 8 张 v10 实测截图（概览、配方、交付、洞察、注入、编辑器、浅色、390 移动端），全部为仓库内真实文件；详细清单见 [docs/screenshots/README.md](screenshots/README.md)。
+
+### 条目内容
+
+```yaml
+url: https://github.com/kanghelyu/dsh-onboard-sync
+name: kanghelyu/dsh-onboard-sync
+category: workflow
+description:
+  en: 'Syncs team engineering standards from a private GitHub repository into DeepSeek Harness, with a shared authoring and review surface, previewable recipe-scoped context injection, DeepSeek Flow workflow bridges, and delivery readiness checks.'
+  zh: '把团队开发流程与踩坑守则放在同一个 GitHub 仓库共享，自动同步为 DeepSeek Harness 中可预览、可按场景注入的上下文，并提供规范创作、PR 审阅、DeepSeek Flow 流程桥、体检、时光机、团队洞察和交付前检查。'
+icon: https://raw.githubusercontent.com/kanghelyu/dsh-onboard-sync/main/assets/icon-180.png
+tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0/dsh-onboard-sync-10.0.0.tgz
+```
+
+### 本地预检（提交前）
+
+| 检查 | 结果 |
+| --- | --- |
+| `node scripts/generate-readme.mjs` | 通过，16,706 条目重新生成；条目出现在 README 第 12903 行；生成文件已还原、未提交 |
+| `node scripts/check-submission.mjs --base origin/main --json .submission-check.json` | `{"ok":true,"checked":1,"failures":[],"incomplete":[]}`；仓库声明 `dsh.bundle`、创建满 1 天、未归档 |
+| 资源 URL | 图标、8 张截图、Release tarball 全部 HTTP 200；tarball 下载 sha256 与条目一致 |
+| 仓库年龄 | 创建于 `2026-12-20T15:16:06Z`，提交时已超过 1 天 |
+| PR 模板 | 一个文件、`dsh.bundle`（`dsh.bundle.patch: ./cordis.patch.yml`）、`dsh-plugin` topic、分类与描述均已核对 |
+
+> 市场收录以维护者审阅与合并为准；CI 通过只是前置条件。
+
+## 4. 维护与后续发版
+
+1. 在 `dsh-onboard-sync` 更新代码 → 全套验收 → 更新 `package.json` / `CHANGELOG.md` / `docs/` → 构建并提交。
+2. `npm pack` 出包；截图更新写回仓库 `docs/screenshots/` 与 `screenshots.json`；图标由 `scripts/make-market-icon.py`（Python + Pillow）重生成。
+3. 打新 tag、创建 GitHub Release 并上传 `.tgz` 与校验值；同步更新市场条目中的 `tarball`（带新版本文件名/标签）、`icon` 若路径变更，以及本仓库 README 的安装命令与哈希。
+4. 市场条目只改自己的 `data/plugins/kanghelyu__dsh-onboard-sync.yml`；新 PR 不要手工编辑上游 README，也不要提交凭据。
+5. `release/` 产物（安装包、验收视频）不入版本库；公开交付的哈希与路径记录在本文件、迭代记录和交付报告。
