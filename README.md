@@ -3,6 +3,8 @@
 > 把团队开发流程与踩坑守则写进同一个 GitHub 仓库，让它们自动变成 DSH 里「正在生效」的上下文。  
 > **常驻只留一句，细节按需展开。**
 
+[![Release](https://img.shields.io/github/v/release/kanghelyu/dsh-onboard-sync?label=release)](https://github.com/kanghelyu/dsh-onboard-sync/releases) [![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-8fe3b0)](LICENSE) [![DSH plugin](https://img.shields.io/badge/DSH%20plugin-%E2%89%A50.3.0--rc.2-59d8ff)](https://github.com/kanghelyu/dsh-onboard-sync)
+
 同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8），在**团队洞察**里查看哪些规范真的抵达了 Agent、哪些形成了盲区（v9），并用**场景配方**给不同角色 / 任务一键切换标准组合、用**交付健康**把状态收束成一份可核对、可带走的发布报告（v10）。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
 
 | 生效方式 | 进入哪里 | 适合什么 |
@@ -13,8 +15,10 @@
 
 当规则修订合并后，DSH 的下一轮上下文组装会直接使用新快照，不需要重启、也不需要向对话里追加一条「规范更新了」的噪声消息。
 
-- 团队标准仓库（私有）：<https://github.com/kanghelyu/dsh-onboard-sync-standards>
-- 插件源码（私有）：<https://github.com/kanghelyu/dsh-onboard-sync>
+- 插件源码（公开，MITNC-1.0）：<https://github.com/kanghelyu/dsh-onboard-sync>
+- 预构建安装包：[GitHub Releases · v10.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v10.0.0)
+- 团队标准仓库（私有；默认演示仓库，可在设置里换成你的仓库）：<https://github.com/kanghelyu/dsh-onboard-sync-standards>
+- 插件市场：已投稿 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)（投稿与收录状态见文末「插件市场与开源」）
 - 当前版本：见 `package.json`、`CHANGELOG.md` 与项目内「同步动态」页脚。
 
 ---
@@ -46,7 +50,7 @@
 
 ## 界面预览
 
-![总览：团队共识，无声抵达](docs/screenshots/v6/1440-overview.png)
+![总览：团队共识，无声抵达](docs/screenshots/v10/05-overview-recipe-1440.png)
 
 ![流程桥：把团队标准编译成可执行的 DeepSeek Flow 工作流](docs/screenshots/v6/bridge-1440-top.png)
 
@@ -56,7 +60,7 @@
 
 ![时光机：与当前规范逐字段对比，再决定是否恢复](docs/screenshots/v8/07-time-diff-1440.png)
 
-![团队洞察：哪些标准真正抵达了 Agent，哪些形成了盲区](docs/screenshots/v9/03-insights-top-1440.png)
+![团队洞察：哪些标准真正抵达了 Agent，哪些形成了盲区](docs/screenshots/v10/ins-03-insights-top-1440.png)
 
 <table>
 <tr>
@@ -156,18 +160,34 @@
 
 要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 12 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
 
-### 方式 A：DSH 插件面板（推荐）
+### 方式 A：一行命令安装（推荐）
 
-在 DSH 的插件管理中选择安装本地 Bundle，目标目录指向本仓库根目录（已包含构建产物 `lib/`、`cordis.patch.yml` 与 `seed/`），安装后重启 DSH。
+从 GitHub Release 装预构建包（已含 `lib/`，无需本地构建）：
 
-### 方式 B：写入本地 profile
+```powershell
+dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0/dsh-onboard-sync-10.0.0.tgz
+```
+
+或直接从源码仓库安装（构建产物已随仓库提交）：
+
+```powershell
+dsh plugin --profile <你的profile> add github:kanghelyu/dsh-onboard-sync
+```
+
+把 `<你的profile>` 换成实际 DSH profile 名（`~/.dsh/profiles/` 下的目录名，例如 `web`、`desktop`）；装完重启对应 DSH profile。若之后在 dsh-market / DSH Discover 中看到本插件，也可以直接在市场里安装。
+
+### 方式 B：DSH 插件面板
+
+在 DSH 的插件管理里安装本地 Bundle / 添加插件，目标目录指向本仓库根目录（已包含构建产物 `lib/`、`cordis.patch.yml` 与 `seed/`），或粘贴上方的 Release tarball 地址 / GitHub 仓库地址；安装后重启 DSH。
+
+### 方式 C：写入本地 profile（开发者）
 
 在目标 DSH profile（例如 `~/.dsh/profiles/desktop`）的 `package.json` 中：
 
 ```json
 {
   "dependencies": {
-    "dsh-onboard-sync": "link:D:/agent working/dsh-onboard-sync"
+    "dsh-onboard-sync": "link:D:/path/to/dsh-onboard-sync"
   },
   "dsh": {
     "profile": {
@@ -185,6 +205,10 @@
 然后重启该 profile 的 DSH 进程。`cordis.patch.yml` 会自动把插件插入，并把数据目录设为 `dshHomePath('onboard-sync')`。
 
 > `deepseek-flow` 仅在需要使用流程桥时加入；本机验收 profile `onboard-verify` 已同时装载两者。测试验证使用独立 profile，不会污染桌面 profile 的状态；各 profile 共用同一份插件代码。
+
+### 第一次打开：换成你的团队仓库
+
+默认数据源指向上面的私有演示仓；如果你没有它的读权限，插件仍会用内置 `seed/` 离线启动，并在同步状态与提示里如实标出失败 / 来源，不会假装已同步。打开 **同频 Onboard → 设置**，把仓库改成你自己团队的 `<owner>/<repo>` 与分支，再按下节配置读取凭据即可。团队仓库的目录与 `manifest.json` 布局见 [团队标准怎么写](#团队标准怎么写)；中英文提示词约定（自动注入只发一句英文短句）见 [注入分层与预算](docs/ARCHITECTURE.md#注入分层与预算)。
 
 ### 首次启动与 GitHub 访问
 
@@ -524,6 +548,15 @@ cordis.patch.yml DSH Bundle 补丁
 ## 版本与迭代
 
 项目按大版本推进，每个版本都有评审记录、变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/iterations/](docs/iterations/)。
+
+## 插件市场与开源
+
+- **源码公开**：本仓库以 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）公开；实际运行代码在 `src/`，构建产物在 `lib/`，`seed/` 是内置演示快照，便于无网络时离线启动。欢迎 Issue 与 PR。
+- **插件市场**：向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交收录条目；状态与 PR 链接在下方持续回填，最终收录以维护者合并为准。
+- **市场物料**：卡片图标 [`assets/icon-180.png`](assets/icon-180.png)，商店截图由根目录 [`screenshots.json`](screenshots.json) 声明（8 张 v10 实测截图），预构建包见 [Releases · v10.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v10.0.0)。
+- **边界**：团队标准仓库 `kanghelyu/dsh-onboard-sync-standards` 保持私有、不在本仓库内；本仓库与安装包不含 GitHub 令牌、用户数据、会话内容或私有仓库管理凭据。安装后请把数据源换成你自己的团队仓库。
+
+> 收录状态：投稿准备中（创建 PR 后回填链接、CI 与合并结果）。
 
 ## License
 
