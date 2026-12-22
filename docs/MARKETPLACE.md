@@ -45,8 +45,9 @@ Release 附件从冻结 v10 代码上重新打包，除构建产物外只多了�
 ## 3. 插件市场条目
 
 - 市场仓库：`awesome-dsh-plugin/awesome-dsh-plugin`，条目文件 **`data/plugins/kanghelyu__dsh-onboard-sync.yml`**（单文件投稿，未改 README；README 由上游合并后生成）。
-- 提交 fork：`kanghelyu/awesome-dsh-plugin` 分支 `add-dsh-onboard-sync`，提交 `5d49a796` `Add kanghelyu/dsh-onboard-sync`（基于上游 `0f2b36b8`）。
+- 提交 fork：`kanghelyu/awesome-dsh-plugin` 分支 `add-dsh-onboard-sync`，初始提交 `5d49a796` `Add kanghelyu/dsh-onboard-sync`（基于上游 `0f2b36b8`），修复提交 `66bdedda` `Fix YAML BOM in kanghelyu/dsh-onboard-sync entry`。
 - **PR：[#25356](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)** — `Add kanghelyu/dsh-onboard-sync`。
+- **BOM 修复记录（2026-12-22）**：初始提交的条目 YAML 以 UTF-8 BOM（`EF BB BF`）开头，仓库使用的 `js-yaml 5.3.0` 在 `(2:1)` 报 `end of the stream or a document separator is expected`，导致 PR 的 `check` 与 `Submission gate` 失败。`66bdedda` 仅移除这 3 个字节（内容、中文说明、版本号均未变），已推送到同一 fork 分支。修复后本地 `js-yaml` 解析通过，`generate-readme` 与 `check-submission` 均通过；CI 结果以 PR 页面为准。
 - 分类：`workflow`。条目说明只描述可核对的功能：私有 GitHub 规范仓同步、创作与审阅、配方级上下文注入、DeepSeek Flow 流程桥、交付前检查；没有最高级或营销词。
 - **关于分类（2026-12-22 复核）**：上游 `contributing.md` 的 `category` 是**单值**，只能从 23 个分类（`agi`、`ui`、`usage`、`theme`、`model`、`identity`、`session`、`memory`、`tools`、`wsl`、`browser`、`vision`、`voice`、`docs`、`skill`、`workflow`、`git`、`notify`、`dev`、`security`、`remote`、`market`、`fun`）中选一个，`scripts/lib/entries.mjs:209` 会拒绝未知值或非单值；没有 `team` 分类，也不能在一个条目上挂多个分类。上游评审说明明确写着分类体系会持续拆分/改名/合并（`security`、`browser`、`git`、`docs`、`remote`、`voice` 等都从大分类拆出），**不会因为分类打回投稿**，维护者认为更贴切时会直接重排，投稿者只需选最接近的一个。因此保留 `workflow`（工作流与自动化）：本插件把团队开发流程和守则共享、按场景装配并注入上下文，再串起创作、审阅、流程桥与交付检查；不在条目里另造 `team` 等新分类，也不拆成多个条目刷榜。若上游未来真正拆出团队/规范类，可由维护者重排，或随新版本更新条目。
 - `tarball` 固定到 `v10.0.0` 的带版本文件名，不使用 `latest/download/`（避免后续 release 轮换时链接失效）；`icon` 为 GitHub raw 托管的 `assets/icon-180.png`。
@@ -65,12 +66,13 @@ icon: https://raw.githubusercontent.com/kanghelyu/dsh-onboard-sync/main/assets/i
 tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0/dsh-onboard-sync-10.0.0.tgz
 ```
 
-### 本地预检（提交前）
+### 本地预检（BOM 修复后）
 
 | 检查 | 结果 |
 | --- | --- |
+| 条目 YAML 编码与解析 | 无 BOM（首字节 `75 72 6C`，长度 846）；`js-yaml 5.3.0` 解析通过，中英文说明长度 240 / 119 字符 |
 | `node scripts/generate-readme.mjs` | 通过，16,706 条目重新生成；条目出现在 README 第 12903 行；生成文件已还原、未提交 |
-| `node scripts/check-submission.mjs --base origin/main --json .submission-check.json` | `{"ok":true,"checked":1,"failures":[],"incomplete":[]}`；仓库声明 `dsh.bundle`、创建满 1 天、未归档 |
+| `node scripts/check-submission.mjs --base 0f2b36b8 --json .submission-check.json` | `{"ok":true,"checked":1,"failures":[],"incomplete":[]}`；`0f2b36b8` 是本 PR 的基线提交（上游 `origin/main` 已前进 512 个提交，用它当 base 会把别人的 986 个条目算进来，故不用于本 PR）；仓库声明 `dsh.bundle`、创建满 1 天、未归档 |
 | 资源 URL | 图标、8 张截图、Release tarball 全部 HTTP 200；tarball 下载 sha256 与条目一致 |
 | 仓库年龄 | 创建于 `2026-12-20T15:16:06Z`，提交时已超过 1 天 |
 | PR 模板 | 一个文件、`dsh.bundle`（`dsh.bundle.patch: ./cordis.patch.yml`）、`dsh-plugin` topic、分类与描述均已核对 |
