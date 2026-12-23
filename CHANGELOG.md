@@ -2,6 +2,38 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v11.0.0 — 2026-12-23 — Simpler Navigation · Full English · Follows DSH Language
+
+主题：把「十三个平铺视图」收敛成**常用 4 项 + 可折叠的进阶工具 8 项**，让第一次打开的人先看到此刻生效的上下文与下一步；同时交付**完整英文界面**，语言**跟随 DSH 宿主语言自动切换**（中文宿主 → 简体中文，其它语言 → 英文），不增加语言开关或语言设置。全部 12 个视图、Host 生成的动态文案（同步动态、交付报告、体检结论、团队洞察与 Markdown 导出）都走同一套语言口径；自动注入给 Agent 的英文短 `prompt` 与 Host 行为不变。
+
+### 界面减负
+- 侧栏改为两组：**常用**（总览 / 规范库 / 场景配方 / 同步动态）与可折叠的**进阶工具**（创作工坊 / 审阅室 / 流程桥 / 注入实验室 / 标准流 / 团队洞察 / 交付健康 / 体检与时光机）；当前视图属于进阶工具时自动展开并保持展开状态，设置固定在侧栏底部。导航项、命令面板与 `localStorage` 视图记忆保留；旧的 13 视图 URL / 视图键仍可打开（`injection`、`authoring` 等）。仅在常用导航上显示必要的计数徽标；进阶工具在展开后保留完整入口。
+- 顶栏去掉仓库 chip 与重复入口，保留「下次自动同步 + 立即同步 + 搜索」；侧栏去掉常驻的「同步脉搏」与「工具带」卡片，相关事实留在总览 / 注入实验室 / 设置。总览首屏只保留一句主张、两个主操作（浏览规范 / 场景配方）、仓库与同步事实，以及四张统计卡（规范、常驻注入、场景匹配、按需检索）、预算与最近动态。所有既有能力（配方、洞察、交付、体检、时光机、审阅、创作、流程桥）都在进阶工具里，不删功能。
+- `src/client/app.jsx`：新增 `ADVANCED_VIEWS` 与 `NAV_GROUP_DEFS`、`advancedOpen` 状态与 `#ob-nav-advanced`、`.ob-nav__toggle` 折叠控件；顶层 `.ob-root` 写入 `data-lang` / `lang`，便于排版与无障碍。
+
+### 全英文与自动语言切换（R13，用户新增要求）
+- 新增 `src/client/i18n.js`：`languageFromLocale(active)` 只把 `zh*` 识别为中文、其它一律英文；`getLanguage()` / `setLanguage()` / `t(key, params)` 与语言变更订阅。`entry.jsx` 从 DSH 客户端 locale 服务读取当前语言（`ctx.locale.current` / `getLocale()` / `onChange`，兼容不同宿主调用形态），在首屏与每次语言变化时应用并重渲染。默认在未知环境回退英文；不读写本地语言开关，不调用宿主设置。
+- 新增 `src/client/i18n-en.js`（生成表，**2,006 条**）；18 个客户端源文件（`app.jsx`、`entry.jsx`、`ui.jsx`、`icons.jsx` 与 13 个视图 + 设置）中的 **1,957 个 `t("…")` 字面 key 全量覆盖**（静态扫描 0 缺失；`…` 仅来自注释示例）。全部视图标题 / 副标题 / 按钮 / 空态 / 错误提示 / 表单校验 / 模态 / 无障碍 `aria-label` / `title` 均为英文；标准标题、规则正文、工作区路径、仓库名等**数据**原样保留（不做机器翻译）。
+- Host 生成文案的本地化层（纯函数、可单测；`getLanguage() !== "en"` 时原样返回，不改变中文模式）：
+  - `src/client/activity-i18n.js`：把同步动态的 `message`（同步完成 / 新增 / 更新 / 移除 / 失败 / 设置 / 配方等模板与遗留中文记录）译为英文，保留数字、修订号、仓库与错误原文；`views/activity.jsx` 渲染前转换。
+  - `src/client/host-delivery-i18n.js`：交付健康与体检的结论、原因、下一步、四步引导、清单、体检 item 标题与详情、Markdown 报告（`renderLocalizedReleaseReport` / `renderLocalizedDoctorMarkdown`）英文渲染；嵌入的规则标题与仓库 / 修订数据保留；`views/delivery.jsx`、`views/doctor.jsx` 接入，复制与下载同一英文文本。
+  - `src/client/host-insights-i18n.js`：团队洞察的行状态标签 / 描述、缺口与建议、提示与空态、页面 Markdown 导出（`renderEnglishInsightsMarkdown`）与剪贴板统一英文；`views/insights.jsx` 的 `Copy Markdown` / `Export Markdown` 使用英文稿，数据中的规范标题保留。
+- 其它英文细节：预设配方名称 / 描述按当前语言显示（`recipes.jsx` 的 `PRESET_EN` 映射与本地化名称查重），`views/recipes.jsx`、`views/bridge.jsx`、`views/review.jsx` 等补齐标题、按钮、空态与提示；`overview`、`settings`、`standards`、`flow`、`injection`、`authoring` 文案全量英文化。
+
+### 验证
+- `node --test test/*.test.mjs`：**268 / 268 PASS**（v10 基线 232 + 新增 36：`i18n.test.mjs` 5、`activity-i18n.test.mjs` 7、`host-delivery-i18n.test.mjs` 6、`host-insights-i18n.test.mjs` 18；v10 测试全部保留，`recipes-host` 的交付版本断言更新为 11.0.0）。
+- 构建：`lib/client.js` **1,744,224 B** / `lib/client.rev = 257744a46946` / sha256 `5cb3417405d53bf127e3b86fd0d19a939966b36bee6d8256c84d75490203a385`；`lib/index.js` **432,882 B** / sha256 `84f8378c6b4a6e991acdf8d4bee45a03ba46c4e7cd8c399dcdc430e183fa3c6b`；`PLUGIN_VERSION = 11.0.0`。`node scripts/client-smoke.mjs` PASS（1381 字面类 + 15 动态前缀）。
+- 真实 DSH Web GUI 桌面/语言验收（独立 profile `onboard-v11`，`.tmp/v11-home`，1440×900，真实私有标准仓库 11 条，rev `051c500`）：
+  - DSH 英文（`en-US`）下走遍全部 13 个导航项（含设置）：界面文案全部英文；CJK 文本仅来自标准标题 / 规则正文 / 工作区路径 / 仓库等数据（Overview、Activity、Authoring、Review、Doctor、Settings 为 0；其余为规范数据）以及交付报告中的规范数据；13 个视图布局溢出 0、超宽 0。截图归档 `docs/screenshots/v11/`。
+  - DSH 中文（`zh-CN`）下全部 13 个视图仍为中文，无英文界面回退；语言由宿主 locale 决定，无需重启或手动设置。
+  - 真实点击「Export Markdown」下载 `.md` 为英文报告（2,666 字符，CJK 仅规范标题）；「Copy Markdown」剪贴板内容与之一致（换行差异）；Delivery Health / Doctor 复制与下载同样为英文。
+  - 最终构建复验：脚本读取 DSH 实际 locale 渲染后，侧栏页脚显示 `v11.0.0 · Onboard Sync`；`entry.jsx` 宿主 locale 变化会自动重新应用（语言变化监听与重渲染）。
+- 未重跑 v10 的全套浏览器 E2E 脚本（其选择器基于旧的 13 项平铺导航）；v11 视图内容与 Host 行为不变，回归以 268 项单测、客户端 smoke、真实 DSH 13 视图 × 中英文走查与真实导出 / 剪贴板为准。此为 v11 的已知验证边界，不把未运行的旧 E2E 计为通过。
+
+### 文档与市场物料
+- `docs/iterations/v11.0.0.md`、`docs/screenshots/README.md`（v11 实拍说明）、`README.md`（安装命令 / v11 概览 / 英文与语言切换说明）、`ROADMAP.md`、`MARKETPLACE.md`、`screenshots.json`（8 张 v11 实拍）同步；`docs/screenshots/v11/` 新增 12 张真实运行截图（英文 11 + 中文总览 1）。
+- 版本 `11.0.0`：`package.json`、`PLUGIN_VERSION`、`CHANGELOG.md`、README 安装链接统一。
+
 ## v10.0.0 — 2026-12-21 — Context Recipes & Delivery Health
 
 > 发布：annotated tag `v10.0.0`，release commit `9a839eb`（2026-12-21 23:44:54 +08:00）。
@@ -41,7 +73,8 @@
 ### 介绍视频 v2（2026-12-22）
 - 按用户反馈把 v1（148.56 s / 36 镜 / 31 段旁白）重做为 **v2「说人话」90 秒版**（89.856576 s / 13 镜 / 14 段旁白）：只讲一条故事线，删去功能蒙太奇与 v10 验收数字；新封面与全轨重做的原创配乐/音效，消除翻页声。
 - 14 段旁白全部使用本机 **xiaohe 音色**（`xiaohe_max`，VoxCPM2 + LoRA，未用替代声线、未变速变调）；音频 **8/8 硬门槛 PASS**（−15.0 LUFS / −1.6 dBTP / 14/14 字幕-旁白同步）；4 张真实产品截图，其余明确标「示意/虚构」。faster-whisper small 整片 CER 6.69%（非人工听写；数字全对，c04→c05 复读假象经切片复测排除），ASR 与精简版边界见 [docs/VIDEO.md](docs/VIDEO.md)。
-- 成片 `release/video/onboard-sync-intro-v10.mp4`（157,130,444 B / sha256 `41698b825b47ce6cdd891f370189f50bdcbdc5fb0a509cfd333aa343916aeded`）及 164 文件完整工程包仅本地归档、不入库/未上传 Release；包内 `project/tools/verify_release.py` 独立复核 **115/115 PASS**，v1 归档保留在 `onboard-video-v2/archive/v1-release-video-r17/`。未改运行代码、冻结构建或 v10 验收结论。
+- 成片 `release/video/onboard-sync-intro-v10.mp4`（157,130,444 B / sha256 `41698b825b47ce6cdd891f370189f50bdcbdc5fb0a509cfd333aa343916aeded`）及 164 文件 / 602,262,510 B 完整工程包仅本地归档、不入库/未上传 Release；包内 `project/tools/verify_release.py` 独立复核 **117/117 PASS**（含两张封面 1600×1200 检查；`.tmp/v2-verify-independent.log`、4:3 后重跑 `.tmp/v2-cover-verify-4x3.log`），v1 归档保留在 `onboard-video-v2/archive/v1-release-video-r17/`。未改运行代码、冻结构建或 v10 验收结论。
+- **封面按用户追加要求由 16:9 原生重做为 1600×1200（4:3，非裁切/加边）**：`release/video/cover.png` 1,743,184 B / sha256 `f712d33454ea9dd958bfad67a5b99fbb0b68cf5ea9e501a7f945b46192e9297b`；`release/video/cover-story.png` 1,667,178 B / sha256 `c2cb7e8f55464bf18a6db9c376f2b424ecc5115fc7c23765c056fa8d85ce19bd`。成片、字幕、音轨未变；旧 16:9 封面仅存 `onboard-video-v2/archive/cover-16x9-20261222/`，不再列入当前清单。文档提交 `fe4d862`、分类说明提交 `b98e6a7`。
 
 ### 验收与独立评审
 - **独立复审**：五轮 `v10-reviewer` 独立复审（首轮 **PASS WITH FIXES**：0 P0 / 1 P1 / 7 P2 / 3 P3 = 11 项 R01–R11；后续新增 R13–R18 文档口径 / 验证项，其中 **R16（P2，缺英文 `prompt` 仍计有效注入）** 修复后由复审者独立探针复核关闭）；**最终结论 PASS — 未关闭 0 P0 / 0 P1 / 0 P2 / 0 P3，17/17 项 finding（R01–R11、R13–R18；R12 为用户新增需求，不计 finding）全部关闭**。终稿 601 行 / 141,429 B / sha256 `6a6b81c00f8414c3a4d5490e871ccbeb2377ee70b9fab0206608121fabcb3cfe`；逐项证据、残余风险与未验证边界以 [复审记录](docs/iterations/reviews/v10.0.0.md) 为准。

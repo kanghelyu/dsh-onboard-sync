@@ -372,3 +372,20 @@ v10 的实测环境：Windows 11 / DSH 桌面 Web GUI；验证 profile `onboard-
 4. `CHANGELOG.md`、`docs/iterations/vX.Y.Z.md`、复审记录、版本号（`package.json` 与 `PLUGIN_VERSION`）齐全；
 5. 在真实 DSH 中留存至少一组最终截图或可复现脚本；
 6. 提交、打 tag、推送 `main`；GitHub 仓库可见性与克隆可用性单独复核。
+
+---
+
+## v11.0.0 验收说明（2026-12-23）
+
+v11 是**纯客户端界面迭代**：新增两级导航、首屏减负与运行时 i18n，不改 Host、RPC、提示词或 GitHub 写路径。因此验收口径以「单测 + smoke + 真实 DSH 13 个导航项 × 中英文走查 + 真实导出 / 剪贴板 / 下载」为主，**没有重跑** v10 及更早的 `e2e*.mjs`（它们的选择器与断言基于旧的 13 项平铺导航和旧文案），不把旧通过计入 v11。
+
+- **自动化**：`node --test test/*.test.mjs` **268/268 PASS**（v10 基线 232 全部保留；新增 `i18n.test.mjs` 5、`activity-i18n.test.mjs` 7、`host-delivery-i18n.test.mjs` 6、`host-insights-i18n.test.mjs` 18；`recipes-host` 的交付版本断言改为 11.0.0）。`node scripts/client-smoke.mjs` PASS（1,381 字面 `ob-*` class + 15 动态前缀；bundle rev `257744a46946`）。
+- **构建**：`lib/client.js` 1,744,224 B / sha256 `5cb3417405d53bf127e3b86fd0d19a939966b36bee6d8256c84d75490203a385`；`lib/index.js` 432,882 B / sha256 `84f8378c6b4a6e991acdf8d4bee45a03ba46c4e7cd8c399dcdc430e183fa3c6b`；`package.json` 与 `PLUGIN_VERSION` = `11.0.0`；seed 11 条。
+- **真实宿主走查**（独立 profile `onboard-v11`，`DSH_HOME=.tmp/v11-home`，端口 56881，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards` @ `051c500`，1440×900，Playwright + Edge）：
+  - 英文宿主（`en-US`）：13 个导航项全部英文；Overview / Activity / Authoring / Review / Doctor / Settings 的可见 CJK = 0，其余只剩标准标题、规则正文、仓库 / 工作区数据；13 个视图 overflow 0 / 超宽 0；无 pageerror。
+  - 中文宿主（`zh-CN`）：13 个导航项保持简体中文，无英文界面回退。
+  - 最终构建下两种语言侧栏页脚均显示 `v11.0.0 · Onboard Sync`；`entry.jsx` 订阅宿主 locale 变化并重渲染（标签 `label()` 实时取语言）。
+  - 真实导出：Team Insights「Export Markdown」下载 2,666 字符英文报告（CJK 仅规范标题），「Copy Markdown」2713 字符与之一致（换行差异）；Delivery Health / Doctor 的复制与下载为英文；均由 `host-insights-i18n` / `host-delivery-i18n` 的单测与真实浏览器验证。
+  - 覆盖范围限制：走查只看英文 1440 桌面；中文轮只核对 13 个导航项与中文不回退，不重复跑导出；未做 390 响应式、浅色主题、对比度扫描、读屏器或像素回归（v11 未改响应式断点与主题令牌，但新导航折叠按钮与两组间距没有 390 实拍）。公开资料仅说明这一限定，不宣称 v11 已通过 v10 的全视口矩阵。
+- **数据与隐私**：英文层全部为客户端确定性映射，不调用模型、不发送内容、不新增网络请求；不读取或写入宿主设置；标准标题 / 规则正文 / 路径不翻译。Host / 存储 / token 路径未改。
+- **未验证边界**：非 `zh*` 的所有语言统一英文（未逐语言验证）；DSH 宿主若不提供 locale 服务则回退英文（代码路径，未在真实宿主构造该故障）；实时切换：`i18n.js` 的 `setLanguage` / `onLanguageChange` 由单测覆盖，`entry.jsx` 对宿主 `locale.subscribe` 的订阅与 `key={lang}` 重渲染接线经代码审阅、最终构建的双语页脚核对；完整 DSH 设置页内的实时切换动作未由自动化驱动；未做人工母语审校。

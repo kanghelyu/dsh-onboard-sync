@@ -1,4 +1,29 @@
-# 界面截图（v10.0.0）
+# 界面截图（v11.0.0）
+
+## v11.0.0 · 更简单的导航 + 全英文界面 + 跟随 DSH 语言
+
+`v11/` 下 **12 张**截图来自**真实 DSH Web GUI**（独立验证 profile `onboard-v11`，数据目录 `.tmp/v11-home`，端口 56881，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，rev `051c500`；最终验证实例 `.tmp/server-v18.log`）的 Playwright 走查（`.tmp/walk-en5.json` 与 zh 轮），不是设计稿、不是 mock。11 张来自英文宿主（`en-US`），1 张来自中文宿主（`zh-CN`）；冻结构建 `lib/client.rev = 257744a46946`（`lib/client.js` 1,744,224 B，sha256 `5cb3417405d53bf127e3b86fd0d19a939966b36bee6d8256c84d75490203a385`；`lib/index.js` 432,882 B，sha256 `84f8378c6b4a6e991acdf8d4bee45a03ba46c4e7cd8c399dcdc430e183fa3c6b`），1440×900。截图是真实运行记录，不是像素级回归基线；v10 及更早的目录保留为历史存档。
+
+| 文件 | 视图 | 说明 |
+| --- | --- | --- |
+| `01-overview-en-1440.png` | 总览（英文） | 英文宿主首屏：一句主张、两个主操作、四张统计卡、预算与最近动态；侧栏常用 4 项 + 折叠的进阶工具 |
+| `02-recipes-en-1440.png` | 场景配方（英文） | 预设 / 编辑器 / 实时预览；标题间距与英文断行 |
+| `03-activity-en-1440.png` | 同步动态（英文） | Host 生成的同步动态经 `activity-i18n.js` 英文化，保留修订与仓库数据 |
+| `04-review-en-1440.png` | 审阅室（英文） | 审阅队列与门禁全部英文 |
+| `05-bridge-en-1440.png` | 流程桥（英文） | 编译设置、拓扑与英文短 `prompt` |
+| `06-insights-en-1440.png` | 团队洞察（英文） | 覆盖环、六态图例与英文数据说明（Host 文案经 `host-insights-i18n.js`） |
+| `07-delivery-en-1440.png` | 交付健康（英文） | 三态结论、四步引导与英文清单（Host 报告经 `host-delivery-i18n.js`） |
+| `08-doctor-en-1440.png` | 体检与时光机（英文） | 22 项只读检查的标题 / 详情 / 建议英文 |
+| `09-overview-zh-1440.png` | 总览（中文宿主） | 中文宿主下同一布局保持完整简体中文，验证自动语言切换不是只做英文 |
+| `10-injection-en-1440.png` | 注入实验室（英文） | 高级工具折叠组自动展开；注入预览英文 |
+| `11-standards-en-1440.png` | 规范库（英文） | 规范数据原文（中文标题 / 规则正文）保留，界面英文 |
+| `12-settings-en-1440.png` | 设置（英文） | 数据源、刷新、预算与隐私卡片英文 |
+
+验收口径：13 个导航项（12 个工作区视图 + 设置）在英文宿主下全部英文，CJK 仅来自规范标题 / 规则正文等工作区数据；中文宿主 13 个导航项保持中文；13 个视图 overflow 0 / 超宽 0。完整说明、语言覆盖统计、真实导出验证与未重跑旧 E2E 的边界见 [`docs/iterations/v11.0.0.md`](../iterations/v11.0.0.md)。
+
+---
+
+## v10.0.0 · 场景配方与交付健康（历史存档）
 
 `v10/` 下 **37 张**截图来自**真实 DSH Web GUI**（独立验证 profile `onboard-v10`，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，rev `051c500`；数据目录 `.tmp/v10-data`；最终验证实例 PID 23548，`.tmp/server-v10x.log`）中的 Playwright 运行，不是设计稿、不是 mock。证据采集自最终冻结构建 **`lib/client.rev = c1ba50df1a16`**（`lib/client.js` 1,408,378 字节，sha256 `f6990709d98581f30c4f90b5ace18f189a2b8bcaff138bf0df0ac3db2061fe90`；`lib/index.js` 432,882 字节，sha256 `5815ed7a46900c0a8159b911f109b3f2d299d46f56078efb97fe49c3a5d78b7d`）。采集时间 2026-12-21 22:15–22:34（Asia/Shanghai）：22:15–22:16 场景配方 / 交付健康 E2E（`.tmp/v10z-recipes`，14 张）、22:21–22:22 停用配方后洞察回归（`.tmp/v10z-insights2`，11 张）、22:31–22:34 主 E2E 中 v10 视图与无障碍状态（`.tmp/v10z-main`，56 张原片中挑出 12 张归档）；共 14 + 11 + 12 = 37 张。暗色为宿主默认；浅色通过 `page.emulateMedia({ colorScheme: "light" })` 让宿主与插件同时切换。本目录是 **R12（英文短提示词）+ R16（缺 prompt 的有效计数）整改后**的重拍版本，界面中自动注入 / 预览显示的是英文 `prompt` 而非中文规则正文；截图是真实运行记录，不是像素级回归基线；更早的 `v9/`、`v8/`、… 保留为存档，归档说明见下文。
 

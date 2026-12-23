@@ -59,14 +59,12 @@ export const standards = String.raw`
 .ob-stdcard__bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:9px}
 .ob-stdcard__dot{color:var(--ob-ink-4);font-weight:700}
 .ob-stdcard__tags{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
-.ob-stdcard__foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px dashed var(--ob-border);margin-top:0}
+.ob-stdcard__foot{display:flex;align-items:center;gap:8px;padding-top:10px;border-top:1px dashed var(--ob-border);margin-top:0}
 .ob-stdcard__foot>*{min-width:0}
-.ob-owner{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.ob-owner{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;overflow:hidden}
 .ob-avatar{display:inline-grid;place-items:center;width:21px;height:21px;border-radius:7px;background:linear-gradient(140deg,var(--ob-panel-3),var(--ob-panel-2));border:1px solid var(--ob-border-2);font:700 10px var(--ob-font);color:var(--ob-ink-2);text-transform:uppercase;flex:none}
-.ob-owner>div{display:inline-flex;align-items:center;gap:5px;min-width:0;font-size:10px;color:var(--ob-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ob-owner__name{color:var(--ob-ink-2);font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.ob-owner__dot{width:2px;height:2px;border-radius:50%;background:var(--ob-ink-4);flex:none}
-.ob-owner__time{overflow:hidden;text-overflow:ellipsis}
+.ob-owner__label{font-size:10px;color:var(--ob-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ob-stdcard__meta{flex:none;white-space:nowrap;font-size:10px;color:var(--ob-ink-3);font-variant-numeric:tabular-nums}
 .ob-stdcard__open{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 8px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ob-ink-2);font:600 10px var(--ob-font);cursor:pointer;white-space:nowrap;transition:all .15s ease;flex:none}
 .ob-stdcard__open:hover{background:var(--lane-soft);color:var(--lane);border-color:color-mix(in srgb,var(--lane) 26%,transparent)}
 .ob-stdcard__open .ob-chevron{transition:transform .15s ease}

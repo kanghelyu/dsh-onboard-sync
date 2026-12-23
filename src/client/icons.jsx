@@ -2,6 +2,7 @@ import React from "react";
 
 // A small, dependency-free stroke icon set. Everything inherits currentColor
 // so icons pick up the DSH light/dark theme automatically.
+import { t } from "./i18n.js";
 const STROKE_PATHS = {
   overview: ["M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M14 14h6v6h-6z"],
   library: ["M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z", "M5 17a3 3 0 0 1 3-3h10", "M9 8h5"],
@@ -58,27 +59,29 @@ const STROKE_PATHS = {
   history: ["M4 5v5h5", "M4.6 10A8 8 0 1 1 5 15.2", "M12 8v4l2.5 1.8"],
   save: ["M5 3h11l3 3v15H5z", "M8 3v6h8V3", "M8 21v-7h8v7"]
 };
-
-export function Icon({ name, size = 18, strokeWidth = 1.8, className = "", style }) {
+export function Icon({
+  name,
+  size = 18,
+  strokeWidth = 1.8,
+  className = "",
+  style
+}) {
   if (name === "github") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={`ob-icon ${className}`} style={style} aria-hidden="true">
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={`ob-icon ${className}`} style={style} aria-hidden="true">
         <path d="M12 .8C5.7.8.6 5.9.6 12.2c0 5 3.3 9.3 7.8 10.8.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.5-.3-5.2-1.3-5.2-5.7 0-1.3.4-2.3 1.2-3.2-.1-.3-.5-1.5.1-3 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.5.2 2.7.1 3 .8.9 1.2 1.9 1.2 3.2 0 4.4-2.7 5.4-5.2 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.5a11.4 11.4 0 0 0 7.8-10.8C23.4 5.9 18.3.8 12 .8z" />
-      </svg>
-    );
+      </svg>;
   }
   const paths = STROKE_PATHS[name] || STROKE_PATHS.info;
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={`ob-icon ${className}`} style={style} aria-hidden="true">
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={`ob-icon ${className}`} style={style} aria-hidden="true">
       {paths.map((d, index) => <path key={index} d={d} />)}
-    </svg>
-  );
+    </svg>;
 }
 
 // Brand mark: two linked orbits around a bright pulse, nodding to "sync".
-export function BrandMark({ size = 34 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true" className="ob-brandmark">
+export function BrandMark({
+  size = 34
+}) {
+  return <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true" className="ob-brandmark">
       <defs>
         <linearGradient id="ob-brand-a" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
           <stop stopColor="#c9ff7a" />
@@ -91,14 +94,19 @@ export function BrandMark({ size = 34 }) {
       <circle cx="20" cy="20" r="4.4" fill="url(#ob-brand-a)" />
       <circle cx="20" cy="20" r="7.6" stroke="rgba(201,255,122,.28)" strokeWidth="1" />
       <circle cx="31.4" cy="12.4" r="2" fill="#c9ff7a" />
-    </svg>
-  );
+    </svg>;
 }
 
 // Hero orbital illustration. Pure CSS animation keeps this cheap and crisp.
-export function OrbitArt({ total, resident, matching, manual, syncing, paused }) {
-  return (
-    <div className={`ob-orbit${syncing ? " is-syncing" : ""}${paused ? " is-paused" : ""}`} aria-hidden="true">
+export function OrbitArt({
+  total,
+  resident,
+  matching,
+  manual,
+  syncing,
+  paused
+}) {
+  return <div className={`ob-orbit${syncing ? " is-syncing" : ""}${paused ? " is-paused" : ""}`} aria-hidden="true">
       <div className="ob-orbit__halo" />
       <div className="ob-orbit__ring ob-orbit__ring--a">
         <i className="ob-orbit__sat ob-orbit__sat--mint" />
@@ -113,19 +121,18 @@ export function OrbitArt({ total, resident, matching, manual, syncing, paused })
       <div className="ob-orbit__core">
         <span className="ob-orbit__core-kicker">IN SYNC</span>
         <strong>{String(total).padStart(2, "0")}</strong>
-        <span className="ob-orbit__core-label">条团队标准</span>
+        <span className="ob-orbit__core-label">{t("条团队标准")}</span>
         <span className="ob-orbit__core-pulse" />
       </div>
       <div className="ob-orbit__float ob-orbit__float--a">
-        <span className="ob-dot ob-dot--mint" />常驻注入 <b>{resident}</b>
+        <span className="ob-dot ob-dot--mint" />{t("常驻注入 ")}<b>{resident}</b>
       </div>
       <div className="ob-orbit__float ob-orbit__float--b">
-        <span className="ob-dot ob-dot--cyan" />场景命中 <b>{matching}</b>
+        <span className="ob-dot ob-dot--cyan" />{t("场景命中 ")}<b>{matching}</b>
       </div>
       <div className="ob-orbit__float ob-orbit__float--c">
-        <span className="ob-dot ob-dot--amber" />按需检索 <b>{manual}</b>
+        <span className="ob-dot ob-dot--amber" />{t("按需检索 ")}<b>{manual}</b>
       </div>
       <div className="ob-orbit__grid" />
-    </div>
-  );
+    </div>;
 }

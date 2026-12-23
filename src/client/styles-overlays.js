@@ -116,14 +116,11 @@ export const overlays = String.raw`
 @container ob (max-width:1180px){
   .ob-topbar__search{width:34px;padding:0;justify-content:center;gap:0}
   .ob-topbar__search>span,.ob-topbar__search .ob-kbd{display:none}
-  .ob-repochip__copy strong{max-width:200px}
 }
 @container ob (max-width:1080px){
   .ob-sidebar{width:214px}
   .ob-topbar{gap:10px;padding:0 16px}
   .ob-topbar__brand{width:190px}
-  .ob-repochip .ob-statuspill{display:none}
-  .ob-repochip__copy strong{max-width:180px}
   .ob-main__bar{padding:0 18px}
   .ob-main__inner{padding:18px 18px 30px;gap:13px}
 }
@@ -132,7 +129,6 @@ export const overlays = String.raw`
   .ob-topbar__menu{display:inline-grid}
   .ob-topbar__brand{width:auto;flex:1;gap:8px}
   .ob-topbar__brandtext{display:none}
-  .ob-topbar__context{display:none}
   .ob-topbar__search{display:none}
   .ob-topbar__syncbtn{padding:0 9px}
   .ob-topbar__countdown{padding:0}
@@ -141,10 +137,10 @@ export const overlays = String.raw`
   .ob-sidebar{position:absolute;left:0;top:0;bottom:0;z-index:100;width:min(280px,86vw);transform:translateX(-102%);transition:transform .26s cubic-bezier(.2,.8,.2,1);box-shadow:30px 0 70px -30px rgba(0,0,0,.85);background:var(--ob-panel-solid)}
   .ob-sidebar.is-open{transform:translateX(0)}
   .ob-sidebar__mobilehead{display:flex}
-  .ob-nav{gap:9px}
-  .ob-nav__item{min-height:46px;padding:7px 9px}
+  .ob-nav{gap:8px}
+  .ob-nav__item{min-height:42px;padding:6px 9px}
+  .ob-nav__item--sub{min-height:38px}
   .ob-nav__copy strong{font-size:13px}
-  .ob-nav__copy small{font-size:11px}
   .ob-nav__group{gap:2px}
   .ob-scrim{display:block;position:absolute;inset:0;z-index:90;background:rgba(2,7,14,.56);backdrop-filter:blur(4px);animation:ob-fade .18s ease both}
   .ob-root[data-theme="light"] .ob-scrim{background:rgba(18,36,54,.3)}
@@ -152,10 +148,8 @@ export const overlays = String.raw`
   .ob-main__crumbing{min-width:0}
   .ob-main__inner{padding:14px 12px 26px;gap:12px}
   .ob-hero{grid-template-columns:1fr;padding:22px 18px 20px;min-height:0;border-radius:20px;gap:4px}
-  .ob-hero__art{order:-1;margin-bottom:-8px}
-  .ob-orbit{transform:scale(.82);transform-origin:center;margin:-18px 0}
   .ob-hero h1{font-size:clamp(28px,7vw,38px)}
-  .ob-ov-grid,.ob-ov-grid--lower{grid-template-columns:1fr}
+  .ob-ov-grid{grid-template-columns:1fr}
   .ob-flow-summary{grid-template-columns:1fr}
   .ob-drawer{width:min(520px,100%)}
   .ob-drawer__meta{grid-template-columns:repeat(2,minmax(0,1fr))}

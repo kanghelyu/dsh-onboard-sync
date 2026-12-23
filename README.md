@@ -5,7 +5,7 @@
 
 [![Release](https://img.shields.io/github/v/release/kanghelyu/dsh-onboard-sync?label=release)](https://github.com/kanghelyu/dsh-onboard-sync/releases) [![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-8fe3b0)](LICENSE) [![DSH plugin](https://img.shields.io/badge/DSH%20plugin-%E2%89%A50.3.0--rc.2-59d8ff)](https://github.com/kanghelyu/dsh-onboard-sync)
 
-同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8），在**团队洞察**里查看哪些规范真的抵达了 Agent、哪些形成了盲区（v9），并用**场景配方**给不同角色 / 任务一键切换标准组合、用**交付健康**把状态收束成一份可核对、可带走的发布报告（v10）。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
+同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8），在**团队洞察**里查看哪些规范真的抵达了 Agent、哪些形成了盲区（v9），并用**场景配方**给不同角色 / 任务一键切换标准组合、用**交付健康**把状态收束成一份可核对、可带走的发布报告（v10）。**v11** 把导航收敛为「常用 4 项 + 可折叠的进阶工具 8 项」，并交付完整英文界面；界面语言跟随 DSH 宿主语言自动切换（中文宿主 → 简体中文，其它语言 → 英文）。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
 
 | 生效方式 | 进入哪里 | 适合什么 |
 | --- | --- | --- |
@@ -16,51 +16,55 @@
 当规则修订合并后，DSH 的下一轮上下文组装会直接使用新快照，不需要重启、也不需要向对话里追加一条「规范更新了」的噪声消息。
 
 - 插件源码（公开，MITNC-1.0）：<https://github.com/kanghelyu/dsh-onboard-sync>
-- 预构建安装包：[GitHub Releases · v10.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v10.0.0)
+- 预构建安装包：[GitHub Releases · v11.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.0.0)
 - 团队标准仓库（私有；默认演示仓库，可在设置里换成你的仓库）：<https://github.com/kanghelyu/dsh-onboard-sync-standards>
 - 插件市场：已投稿 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)（投稿与收录状态见文末「插件市场与开源」）
-- 当前版本：见 `package.json`、`CHANGELOG.md` 与项目内「同步动态」页脚。
+- 当前版本：`11.0.0`（见 `package.json`、`CHANGELOG.md` 与项目内「同步动态」页脚）。
 
 ---
 
 ## 一眼看懂
 
-打开 DSH 的任意会话，在标签栏选择 **同频 Onboard**：
+打开 DSH 的任意会话，在标签栏选择 **同频 Onboard**。侧栏只有两组：**常用**（总览、规范库、场景配方、同步动态）与可折叠的**进阶工具**（创作工坊、审阅室、流程桥、注入实验室、标准流、团队洞察、交付健康、体检与时光机）；设置固定在底部。当前视图属于进阶工具时该组自动展开；旧的视图入口（含 `localStorage` 记忆）都保留，命令面板仍可直达。下表按「常用 → 进阶」顺序列出：
 
 | 页面 | 你在这里做什么 |
 | --- | --- |
 | **总览** | 看团队规范是否已进入上下文、当前修订、下一次同步倒计时、预算水位与最近变化 |
 | **规范库** | 搜索、筛选、阅读团队标准（当前 11 条）；查看适用工作区与检查项；按条启停、调整生效方式或打开规范修订（本机覆盖与草稿不影响别人） |
-| **注入实验室** | 像调音台一样调常驻 / 场景预算，实时预览 Host 真正会送往 system prompt 的文本，看清每一条为什么被纳入或被省略 |
 | **场景配方** | 把一组标准、常驻 / 场景预算和启停组合存成命名上下文配方（如新人上手、发版检查、代码评审）：只影响自动注入，不改全局设置；支持预设、复制、编辑、删除、激活 / 停用，实时预览真正会进入提示词的文本与字符数（v10） |
-| **标准流** | 按 `always → matching → manual` 浏览规则，检查每条标准如何被渲染、预算占用与工具入口 |
 | **同步动态** | 每次启动、手动、自动刷新以及新增 / 更新 / 移除的记录；失败时保留上一版缓存并明确标注 |
 | **创作工坊** | 从模板写新标准或修订现有标准：实时 Markdown 预览、字段级校验、本地草稿持久化、复核后创建分支与 Pull Request、追踪开放 / 合并 / 关闭状态 |
 | **流程桥** | 选 1–6 条标准与检查项，预览 DeepSeek Flow 的拓扑 / 步骤提示词 / WORKFLOW.md 与预算；复制或下载合法 flow JSON；在 DeepSeek Flow 在场时导入当前会话、激活并提示到顶部 DeepSeek Flow 标签查看画布（v6） |
 | **审阅室** | 把团队仓库的 PR 拉到同一张审阅台：逐字段对照、逐行 diff、四道门禁；确认后带必填 `headSha` 前置条件地 squash 合并或关闭受管 PR；合并后刷新团队上下文，清理 / 刷新失败如实提示（v7） |
-| **体检** | 只读探测 GitHub 与当前运行态：连接与凭据、同步与数据、注入与上下文、协作与权限、本机历史 5 组共 22 项检查；给出「一切正常 / 可以使用，但有需要留意的地方 / 存在阻断问题」结论，可复制 Markdown 或导出 JSON 报告，并与上次体检对比（v8） |
-| **时光机** | 本机规范快照时间线（首次基线 / 自动 / 手动 / 导入 / 恢复前存档，最多 24 条）：创建、导出、导入、与当前或任意快照对比、恢复到本机副本；可同时恢复当时的注入与刷新设置；不改 GitHub（v8） |
-| **团队洞察** | 只观测本机真实发生的提示词注入与 `onboard_*` 工具调用：11 条标准分别处于已注入 / 仅读取 / 仅检索 / 预算外 / 已停用 / 尚未用到哪一种状态，14 天趋势、工作区热度、质量信号与行动建议；可导出 Markdown 或重置本机观测台账（v9） |
-| **交付健康** | 把「现在能不能放心交付」收束成一个结论（需要处理 / 先看提醒 / 可以交付）、4 步接入进度、6 项检查清单和可核对原因；把快照、体检、同步与配方状态联起来看，可复制 / 下载 Markdown 报告，并明确列出不会自动修复 / 不会写仓库等边界（v10） |
+| **注入实验室**（进阶） | 像调音台一样调常驻 / 场景预算，实时预览 Host 真正会送往 system prompt 的文本，看清每一条为什么被纳入或被省略 |
+| **标准流**（进阶） | 按 `always → matching → manual` 浏览规则，检查每条标准如何被渲染、预算占用与工具入口 |
+| **团队洞察**（进阶） | 只观测本机真实发生的提示词注入与 `onboard_*` 工具调用：11 条标准分别处于已注入 / 仅读取 / 仅检索 / 预算外 / 已停用 / 尚未用到哪一种状态，14 天趋势、工作区热度、质量信号与行动建议；可导出 Markdown 或重置本机观测台账（v9） |
+| **交付健康**（进阶） | 把「现在能不能放心交付」收束成一个结论（需要处理 / 先看提醒 / 可以交付）、4 步接入进度、6 项检查清单和可核对原因；把快照、体检、同步与配方状态联起来看，可复制 / 下载 Markdown 报告，并明确列出不会自动修复 / 不会写仓库等边界（v10） |
+| **体检**（进阶） | 只读探测 GitHub 与当前运行态：连接与凭据、同步与数据、注入与上下文、协作与权限、本机历史 5 组共 22 项检查；给出「一切正常 / 可以使用，但有需要留意的地方 / 存在阻断问题」结论，可复制 Markdown 或导出 JSON 报告，并与上次体检对比（v8） |
+| **时光机**（进阶） | 本机规范快照时间线（首次基线 / 自动 / 手动 / 导入 / 恢复前存档，最多 24 条）：创建、导出、导入、与当前或任意快照对比、恢复到本机副本；可同时恢复当时的注入与刷新设置；不改 GitHub（v8） |
 | **设置** | 切换数据源仓库与分支、调整刷新间隔（15 秒–24 小时 / 手输秒数）、暂停轮询、修改注入预算、查看 Agent 工具带、隐私与数据目录 |
 
-全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」「打开体检」「打开团队洞察」「打开场景配方」「打开交付健康」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。十三个视图共用同一套 Host 状态，写作、审阅、同步、注入、体检、时光机、团队洞察、场景配方与交付健康看到的永远是同一份真相。
+全局还提供：`Ctrl / ⌘ + K` 命令面板（含「写一条新标准」「打开流程桥」「打开审阅室」「打开体检」「打开团队洞察」「打开场景配方」「打开交付健康」）、跟随 DSH 的明暗主题、规范详情抽屉、Toast 反馈；**容器查询**响应式布局（1440 → 390 全部实测）、键盘焦点与 `inert` 管理、减弱动效适配。十二个工作区视图与设置共用同一套 Host 状态，写作、审阅、同步、注入、体检、时光机、团队洞察、场景配方与交付健康看到的永远是同一份真相。
+
+**语言跟随 DSH**（v11）：中文宿主（`zh-CN` 等）显示简体中文；其它语言显示英文。界面静态文案、运行中生成的同步动态、交付报告、体检结论、团队洞察与 Markdown 导出 / 剪贴板都走同一语言口径；标准标题、规则正文、仓库与工作区路径等数据原样保留，不做机器翻译。切换 DSH 语言后已打开的插件视图会重新渲染（含标签页标题）。没有单独的插件语言开关，也不修改宿主设置；英文层是纯客户端确定性映射，不调用模型、不增加网络请求。
 
 ---
 
 ## 界面预览
 
-![总览：团队共识，无声抵达](docs/screenshots/v10/05-overview-recipe-1440.png)
+![v11 总览（英文宿主）：更简单的首屏，常用 4 项 + 可折叠进阶工具](docs/screenshots/v11/01-overview-en-1440.png)
 
-![流程桥：把团队标准编译成可执行的 DeepSeek Flow 工作流](docs/screenshots/v6/bridge-1440-top.png)
+![v11 流程桥（英文宿主）：把团队标准编译成可执行的 DeepSeek Flow 工作流](docs/screenshots/v11/05-bridge-en-1440.png)
 
-![审阅室：门禁通过、逐字段逐行看清变更后再合并](docs/screenshots/v7/02-open-ready-1440.png)
+![v11 团队洞察（英文宿主）：哪些标准真正抵达了 Agent，哪些形成了盲区](docs/screenshots/v11/06-insights-en-1440.png)
 
-![体检：5 组 22 项只读检查，一眼看清同步链路](docs/screenshots/v8/01-doctor-top-1440.png)
+![v11 交付健康（英文宿主）：结论、引导与报告统一英文](docs/screenshots/v11/07-delivery-en-1440.png)
 
-![时光机：与当前规范逐字段对比，再决定是否恢复](docs/screenshots/v8/07-time-diff-1440.png)
+![v11 总览（中文宿主）：完整简体中文，与英文版共用同一套布局](docs/screenshots/v11/09-overview-zh-1440.png)
 
-![团队洞察：哪些标准真正抵达了 Agent，哪些形成了盲区](docs/screenshots/v10/ins-03-insights-top-1440.png)
+![v11 场景配方（英文宿主）：预设、编辑器与预览](docs/screenshots/v11/02-recipes-en-1440.png)
+
+> 以上为 v11.0.0 真实 DSH 运行实拍。更早版本的截图保留在 `docs/screenshots/v10/`、`v9/` 等目录，用于版本记录，不代表当前界面。
 
 <table>
 <tr>
@@ -158,14 +162,14 @@
 
 ## 安装
 
-要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 12 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
+要求：DSH `>= 0.3.0-rc.2`（本插件使用 DSH Tools 与 Typert Remote 等 0.3 系列能力）、Node.js 20+。**流程桥导入**另要求同一 profile 已安装并启用 `deepseek-flow` `0.11.x` 或 `0.12.x`（DSF 的 `dflow/allFlows` / `dflow/put` / `dflow/activate` 契约）；未安装时其它 12 个视图、流程预览 / 复制 / 导出仍正常，流程桥会明确提示 DSF 不可用并禁用导入。
 
 ### 方式 A：一行命令安装（推荐）
 
 从 GitHub Release 装预构建包（已含 `lib/`，无需本地构建）：
 
 ```powershell
-dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0/dsh-onboard-sync-10.0.0.tgz
+dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v11.0.0/dsh-onboard-sync-11.0.0.tgz
 ```
 
 把 `<你的profile>` 换成实际 DSH profile 名（`~/.dsh/profiles/` 下的目录名，例如 `web`、`desktop`）；装完重启对应 DSH profile。若之后在 dsh-market / DSH Discover 中看到本插件，也可以直接在市场里安装。
@@ -432,6 +436,41 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 
 ---
 
+## 更简单的导航与全英文界面（v11）
+
+v10 已把「这组标准此刻该不该用、现在能不能交付」变成可操作的面板；v11 回答的是「第一次打开，先看什么、怎么找到要的东西」，以及来自用户的三条明确要求：**降低 UI 复杂度、简化使用；提供全英文版本；按 DSH 宿主语言自动切换**。这一版不新增 Host 能力、不改提示词、不新增工具，改动集中在导航信息架构、首屏与纯客户端语言层。
+
+### 导航：常用 4 项 + 可折叠的进阶工具 8 项
+
+- **常用**：总览、规范库、场景配方、同步动态——覆盖「看现在生效什么 → 找 / 改标准 → 切一套上下文 → 看最近变化」这条日常路径，全部摆在侧栏第一屏。
+- **进阶工具**（默认折叠）：创作工坊、审阅室、流程桥、注入实验室、标准流、团队洞察、交付健康、体检与时光机。当前视图属于进阶工具时自动展开，手动展开 / 收起会保留到下一次打开；设置固定在侧栏底部。折叠的只是入口，不是能力：命令面板与旧视图键仍能直达。
+- **首屏减负**：顶栏去掉重复的仓库 chip，只保留「下次自动同步 / 立即同步 / 搜索」；侧栏移除常驻的同步脉搏与工具带卡片；总览首屏只保留一句主张、两个主操作（浏览规范 / 场景配方）、仓库与同步事实、四张统计卡（规范 / 常驻注入 / 场景匹配 / 按需检索）、预算与最近动态。其余事实仍可在注入实验室、设置与对应视图核对。
+- 保留：`Ctrl / ⌘ + K` 命令面板、视图记忆、详情抽屉、明暗主题、容器查询响应式、键盘焦点与 `inert` 管理、减弱动效。视图键 `overview / standards / recipes / activity / authoring / review / bridge / injection / flow / insights / delivery / doctor` 共 12 个工作区视图 + `settings`，与 v10 一致。
+
+### 全英文与自动语言切换（R13）
+
+- **语言来源**：从 DSH 的 locale 服务读取当前活动语言（`ctx.locale.current` / `getSnapshot()` / 订阅变化，兼容不同宿主调用形态）。`zh*` → 简体中文，其它语言一律英文；未知环境回退英文。**不增加语言开关**，不读写本地语言设置，也不会调用宿主设置写入。
+- **自动切换**：`entry.jsx` 在 `apply`、视图挂载与语言变化时应用语言；语言变化后以 `key={lang}` 重建 `App`，标签 `label()` 实时读取当前语言，因此已打开的「同频 Onboard / Onboard Sync」标签会随宿主语言立即切换，不需要重启 DSH 或重新打开标签页。
+- **英文覆盖范围**：界面静态文案全部英文（13 个导航项含设置；标题、按钮、空态、错误、校验、模态、无障碍 `aria-label` / `title`）；运行中生成的四类动态文案也走英文层，中文宿主下原样返回中文：
+  - **同步动态**：同步完成 / 新增 / 更新 / 移除 / 失败 / 设置 / 配方等 `message` 模板，保留数字、修订号、仓库与错误原文；
+  - **交付健康**：结论（需要处理 / 先看提醒 / 可以交付）、原因与下一步、四步引导、六项清单、Markdown 报告；
+  - **体检与时光机**：22 项检查标题 / 详情 / 建议、总体结论与 Markdown 报告；
+  - **团队洞察**：行状态与描述、缺口与建议、页面提示、复制 / 导出的 Markdown 报告。
+- **数据不翻译**：标准标题、规则正文、自定义配方名、仓库 / 修订 / 工作区路径等是数据，按原文显示（英文界面里可能仍看到中文标准标题）；不调用模型、不把规则正文送去翻译、不新增网络请求。英文层在客户端完成，复制与下载共用同一份英文稿。
+- **给 Agent 的提示词不变**：自动注入仍是每条 ≤160 字符的英文 `prompt`（R12），Host 行为、RPC、GitHub 写路径与数据文件格式都未改。
+- 实现：`src/client/i18n.js`（语言检测 / `t()` / 订阅）、`src/client/i18n-en.js`（生成表，2,006 条）、`src/client/activity-i18n.js`、`src/client/host-delivery-i18n.js`、`src/client/host-insights-i18n.js` 与各视图接入；静态扫描 1,957 个 `t("…")` 字面 key 全部有英文映射（缺失 0）。
+
+### v11 验证（冻结构建 `lib/client.rev = 257744a46946`）
+
+- `node --test test/*.test.mjs`：**268 / 268 PASS**（v10 基线 232 项全部保留 + 36 项新增：`i18n.test.mjs` 5、`activity-i18n.test.mjs` 7、`host-delivery-i18n.test.mjs` 6、`host-insights-i18n.test.mjs` 18；`recipes-host` 的交付版本断言更新为 11.0.0）。
+- 构建：`lib/client.js` **1,744,224 B** / rev `257744a46946` / sha256 `5cb3417405d53bf127e3b86fd0d19a939966b36bee6d8256c84d75490203a385`；`lib/index.js` **432,882 B** / sha256 `84f8378c6b4a6e991acdf8d4bee45a03ba46c4e7cd8c399dcdc430e183fa3c6b`；`package.json` 与 `PLUGIN_VERSION` 为 `11.0.0`。`node scripts/client-smoke.mjs` PASS（1,381 字面 `ob-*` class + 15 动态前缀）。
+- **真实 DSH Web GUI 验收**（独立 profile `onboard-v11`，真实私有标准仓库 11 条、rev `051c500`，1440×900）：DSH 英文（`en-US`）下走遍 13 个导航项，界面全英文；Overview / Activity / Authoring / Review / Doctor / Settings 可见 CJK = 0，其余仅剩规范标题、规则正文与仓库等工作区数据；13 个视图 overflow 0 / 超宽 0。DSH 中文（`zh-CN`）下 13 个导航项保持中文、无英文界面回退。最终构建下两种语言页脚均显示 `v11.0.0 · Onboard Sync`。
+- **真实导出**：英文宿主下 Team Insights「Export Markdown」下载 2,666 字符英文报告（CJK 仅规范标题），「Copy Markdown」内容一致（换行差异）；Delivery Health 与 Doctor 的复制 / 下载为同一英文稿（由单测与真实下载验证）。
+- **未重跑的边界**：v10 及更早的 `scripts/e2e*.mjs` 选择器和断言面向旧的 13 项平铺导航与旧文案，未作为 v11 的验收运行，也不计入通过数；v11 采用「268 项单测 + 客户端 smoke + 真实 DSH 13 个导航项 × 中英文走查 + 真实导出 / 剪贴板 / 下载」作为验收。Host 行为与提示词未改，由原有单测回归覆盖。
+- 证据、12 张截图与已知边界见 [`docs/iterations/v11.0.0.md`](docs/iterations/v11.0.0.md) 与 [`docs/screenshots/README.md`](docs/screenshots/README.md)。
+
+---
+
 ## 场景配方与交付健康（v10）
 
 v9 证明了「标准有没有真的抵达上下文」可以被看见；v10 继续回答两个交付现场的问题：**不同角色 / 任务，能不能只让此刻需要的那组标准接管自动注入？以及，我现在到底能不能放心交付？** 两个新视图都只读取同一份 Host 状态、只写本机，不新增提示词模板、不新增 Agent 工具、不新增 GitHub 写路径。同时按用户新增要求，所有给 Agent 的提示词改为简洁英文，自动注入只渲染每条标准 ≤160 字符的英文 `prompt`（详见下方 R12）。
@@ -499,6 +538,8 @@ node scripts/e2e-insights.mjs # 团队洞察真实浏览器流程（真实重置
 node scripts/e2e-recipes-delivery.mjs # 场景配方与交付健康真实浏览器流程（空态/未体检基线 → 编辑器校验与旧错误清除、重名、预设、复制、启停、删除守卫、顶栏计数 → 报告复制/下载/Markdown → 390 与浅色；11 组 182 项）
 ```
 
+v11 的验收口径：`node --test test/*.test.mjs`（268 项）、`node scripts/build.mjs`、`node scripts/client-smoke.mjs`，加上真实 DSH 的 13 个导航项中英文走查与真实导出 / 剪贴板 / 下载（见上节）。上面的 `e2e*.mjs` 是 v10 及更早版本的旧导航 / 旧文案脚本，保留作历史回归资产；v11 未重跑它们。
+
 `npm` 在本机 PowerShell 若被执行策略拦截，直接用 `node` 调用等价脚本。端到端脚本读取 `ONBOARD_E2E_URL`（指向一个独立验证 profile 的 DSH Web URL），可选 `ONBOARD_E2E_SHOTS` / `ONBOARD_E2E_SESSION` / `PLAYWRIGHT_PATH`；`e2e-bridge.mjs` 要求验证 profile 同时装载 `deepseek-flow`，可选 `ONBOARD_DSF_PACKAGE` / `ONBOARD_DSF_SESSIONS` 指向 DSF 包与会话存储目录（默认从当前 DSH profile 与 `~/.dsh/deepseek-flow/sessions` 推断）。`e2e-review.mjs` 需要 `ONBOARD_E2E_REVIEW_PRS` 指向真实 PR 夹具 JSON（含一个可合并 PR、一个应被拦截的 PR）并设置 `ONBOARD_E2E_REVIEW_WRITE=1` 显式 opt-in——它会**真实合并与关闭**这些 PR，只能指向一次性测试夹具 / 分支；默认拒绝运行、不自动创建夹具。完整启动步骤见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。验收范围、真实宿主证据与各版本迭代记录见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) 与 [docs/iterations/](docs/iterations/)。
 
 v8.0.0 的归档证据（冻结构建 `lib/client.rev = 493828c46959`）：单元 / 集成 **171/171**（新增 42 项历史 / 体检 / 只读探测测试，其中 `history-host` 6 项覆盖基线、自动快照、恢复、跨仓拒绝与满仓清理）、客户端烟雾 **1109** 字面类 + 15 动态前缀（只做 class 覆盖，不新增源码契约）、十视图 E2E **93/93**、创作工坊 E2E **34/34**、流程桥 E2E **64/64**、体检 / 时光机真实浏览器 E2E **56/56**（真实仓库只读探测、真实本机快照 / 导出 / 导入 / 恢复 / 回退 / 恢复 / 清理，含同视图恢复后自动重检、失败时错误与重试可用、初始焦点断言、双主题与 390，截图 18 张）；独立 `v8-reviewer` 最终复核 **PASS — 0 P0 / 0 P1 / 0 P2 / 0 P3 未关闭**（正常探针 27/27、HTTP 500 故障注入 16/16），见 [v8 复审记录](docs/iterations/reviews/v8.0.0.md)、[v8 迭代记录](docs/iterations/v8.0.0.md) 与 [证据归档](docs/iterations/evidence/v8/README.md)。
@@ -514,11 +555,11 @@ v6.0.0 的归档证据（`lib/client.rev = 425f9ff67233`）：单元 / 集成 **
 ```text
 src/host/        Host：GitHub 客户端、核心规则/提示渲染、调度与存储、作者域、审阅门禁、流程桥编译、体检、时光机、团队洞察、场景配方、交付健康、工具与 RPC
 src/shared/      共享契约：流程桥模式/限额、RemoteError 业务码
-src/client/      Client：React 工作台、13 个视图、样式、图标
+src/client/      Client：React 工作台、12 个工作区视图 + 设置、i18n 与动画态英文层、样式、图标
 scripts/         build / client-smoke / verify-standards / e2e* / make-market-icon.py（市场图标生成，Python + Pillow）
 seed/            内置标准快照（离线启动与首次同步失败兜底）
 assets/          市场图标（icon-180.png / icon-256.png）与说明
-screenshots.json 市场商店的 8 张 v10 实测截图清单（路径相对仓库根）
+screenshots.json 市场商店的 8 张 v11 实测截图清单（路径相对仓库根）
 lib/             构建产物（Host bundle + Client bundle）
 test/            核心与集成测试
 docs/            架构、验收、迭代记录、截图索引、介绍视频说明（VIDEO.md）、市场投稿记录（MARKETPLACE.md）
@@ -554,7 +595,7 @@ release/         本地产出、不入库：预构建 tgz、SHA256SUMS、v2 介�
 
 ## 版本与迭代
 
-项目按大版本推进，每个版本都有评审记录、变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/iterations/](docs/iterations/)；十版结果、交付物、市场与视频状态及已知边界汇总在 [中文交付报告 docs/DELIVERY.md](docs/DELIVERY.md)。
+项目按大版本推进，每个版本都有评审记录、变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md)、[docs/iterations/v11.0.0.md](docs/iterations/v11.0.0.md) 与 [docs/iterations/](docs/iterations/)；十版结果、交付物、市场与视频状态及已知边界汇总在 [中文交付报告 docs/DELIVERY.md](docs/DELIVERY.md)，v11 为当前版本。
 
 ## 插件市场与开源
 

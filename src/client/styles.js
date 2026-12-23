@@ -14,6 +14,6 @@ import recipesStyles from "./styles-recipes.js";
 import deliveryStyles from "./styles-delivery.js";
 import { settings } from "./styles-settings.js";
 import { overlays } from "./styles-overlays.js";
-
+import { t } from "./i18n.js";
 export const styles = [core, overview, standards, authoring, bridge, flow, review, doctor, insightsStyles, recipesStyles, deliveryStyles, settings, overlays].join("\n");
 export const STYLES = styles;

@@ -54,7 +54,7 @@ const module = registration.factory((spec) => {
   if (spec === "react" || spec === "react/jsx-runtime" || spec === "react-dom") return require(spec);
   throw new Error(`unexpected external require: ${spec}`);
 });
-assert.deepEqual(Array.from(module.inject), ["slots", "connection"]);
+assert.deepEqual(Array.from(module.inject), ["slots", "connection", "locale"]);
 assert.equal(typeof module.apply, "function");
 assert.equal(typeof module.OnboardSyncView, "function");
 
@@ -77,7 +77,11 @@ const ctx = {
       return () => {};
     }
   },
-  connection: { __stub: "connection" }
+  connection: { __stub: "connection" },
+  locale: {
+    getSnapshot() { return { active: "zh-CN" }; },
+    subscribe() { return () => {}; }
+  }
 };
 module.apply(ctx);
 assert.equal(slotInjection, "conversation.view", "registers inside conversation.view");
@@ -87,6 +91,7 @@ assert.equal(slotRegistration.options.label(), "同频 Onboard");
 const injectedProps = slotRegistration.options.inject("sess_123");
 assert.equal(injectedProps.connection, ctx.connection);
 assert.equal(injectedProps.sessionId, "sess_123");
+assert.equal(injectedProps.locale, ctx.locale);
 assert.equal(slotRegistration.component, module.OnboardSyncView);
 assert.ok(injectedStyle, "style tag injected");
 assert.equal(injectedStyle.tag, "style");
@@ -148,11 +153,14 @@ assert.match(modalSource, /function isUsableFocusTarget/, "focus restore checks 
 assert.match(modalSource, /!node\.closest\("\[inert\]"\)/, "focus restore skips openers hidden behind another modal");
 assert.match(modalSource, /lastOpener = previous/, "logical opener survives modal-to-modal hand-offs");
 assert.match(modalSource, /restoreFallbackFocus\(\)/, "closing the last modal falls back to a visible trigger");
-assert.match(appSource, /role="option"\s*\n\s*tabIndex=\{-1\}/, "combobox options use activedescendant, not the Tab order");
+assert.match(appSource, /role="option"[^>]*tabIndex=\{-1\}/, "combobox options use activedescendant, not the Tab order");
 assert.match(modalSource, /node\.tabIndex >= 0/, "modal focus trap tracks only genuinely tabbable elements");
 assert.match(modalSource, /!nodes\.includes\(current\)/, "modal focus trap redirects focus that lands on a non-tab-stop");
 assert.match(appSource, /ob-cmd__list[^\n]*tabIndex=\{-1\}/, "palette scroll list is not a native Tab stop");
-assert.match(css, /\.ob-pulse\{[^}]*flex:none/, "sidebar sync pulse keeps its intrinsic height inside the scroll area");
+assert.match(appSource, /const \[advancedOpen, setAdvancedOpen\]/, "advanced tools are collapsed by default");
+assert.match(appSource, /ADVANCED_VIEWS = \[/, "advanced views are enumerated in one place");
+assert.match(css, /\.ob-nav__toggle\[aria-expanded="true"\]/, "advanced nav group exposes its expanded state");
+assert.ok(!/\.ob-pulse\{|\.ob-repochip\{|\.ob-sideblock\{/.test(css), "v11 removed the topbar repo chip, sidebar pulse and toolbelt");
 assert.match(css, /@container ob \(max-width:1060px\)/, "four-up stat cards collapse before their footers get clipped");
 
 // 5c) v5 authoring contracts: the studio is a *proposal* surface. Paths are derived
@@ -274,7 +282,8 @@ const nonClassIds = new Set([
   "ob-rec-editor", "ob-rec-editor-title", "ob-rec-editor-desc", "ob-rec-name", "ob-rec-desc",
   "ob-rec-tone-label", "ob-rec-budget-resident", "ob-rec-budget-context", "ob-rec-preview-cwd",
   "ob-rec-delete", "ob-rec-delete-title", "ob-rec-delete-desc", "ob-rec-hero-title",
-  "ob-rec-now-title", "ob-rec-presets-title", "ob-rec-mine-title" // recipes modal / form / heading ids
+  "ob-rec-now-title", "ob-rec-presets-title", "ob-rec-mine-title", // recipes modal / form / heading ids
+  "ob-nav-group-daily", "ob-nav-advanced" // v11 sidebar nav group ids
 ]);
 for (const file of sources) {
   const text = readFileSync(file, "utf8");
