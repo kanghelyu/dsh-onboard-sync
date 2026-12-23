@@ -12,7 +12,7 @@
 - `src/client/app.jsx`：新增 `ADVANCED_VIEWS` 与 `NAV_GROUP_DEFS`、`advancedOpen` 状态与 `#ob-nav-advanced`、`.ob-nav__toggle` 折叠控件；顶层 `.ob-root` 写入 `data-lang` / `lang`，便于排版与无障碍。
 
 ### 全英文与自动语言切换（R13，用户新增要求）
-- 新增 `src/client/i18n.js`：`languageFromLocale(active)` 只把 `zh*` 识别为中文、其它一律英文；`getLanguage()` / `setLanguage()` / `t(key, params)` 与语言变更订阅。`entry.jsx` 从 DSH 客户端 locale 服务读取当前语言（`ctx.locale.current` / `getLocale()` / `onChange`，兼容不同宿主调用形态），在首屏与每次语言变化时应用并重渲染。默认在未知环境回退英文；不读写本地语言开关，不调用宿主设置。
+- 新增 `src/client/i18n.js`：`languageFromLocale(active)` 只把 `zh*` 识别为中文、其它一律英文；`getLanguage()` / `setLanguage()` / `t(key, params)` 与语言变更订阅。`entry.jsx` 从 DSH 客户端 locale 服务读取当前语言（`ctx.locale.getSnapshot().active`），并以 `ctx.locale.subscribe(...)` 订阅变化，在首屏与每次语言变化时应用并重渲染。默认在未知环境回退英文；不读写本地语言开关，不调用宿主设置。
 - 新增 `src/client/i18n-en.js`（生成表，**2,006 条**）；18 个客户端源文件（`app.jsx`、`entry.jsx`、`ui.jsx`、`icons.jsx` 与 13 个视图 + 设置）中的 **1,957 个 `t("…")` 字面 key 全量覆盖**（静态扫描 0 缺失；`…` 仅来自注释示例）。全部视图标题 / 副标题 / 按钮 / 空态 / 错误提示 / 表单校验 / 模态 / 无障碍 `aria-label` / `title` 均为英文；标准标题、规则正文、工作区路径、仓库名等**数据**原样保留（不做机器翻译）。
 - Host 生成文案的本地化层（纯函数、可单测；`getLanguage() !== "en"` 时原样返回，不改变中文模式）：
   - `src/client/activity-i18n.js`：把同步动态的 `message`（同步完成 / 新增 / 更新 / 移除 / 失败 / 设置 / 配方等模板与遗留中文记录）译为英文，保留数字、修订号、仓库与错误原文；`views/activity.jsx` 渲染前转换。
