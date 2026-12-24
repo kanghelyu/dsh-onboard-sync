@@ -166,7 +166,13 @@
 
 ### 方式 A：一行命令安装（推荐）
 
-从 GitHub Release 装预构建包（已含 `lib/`，无需本地构建）：
+**npm**（2026-12-24 起，`dsh-onboard-sync@11.1.0` 已发布到 npm，与 GitHub Release 为同一构建）：
+
+```powershell
+dsh plugin --profile <你的profile> add dsh-onboard-sync@11.1.0
+```
+
+**或从 GitHub Release 装预构建包**（已含 `lib/`，无需本地构建；完整 UI 验收基于此路径）：
 
 ```powershell
 dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v11.1.0/dsh-onboard-sync-11.1.0.tgz
@@ -174,7 +180,7 @@ dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboar
 
 把 `<你的profile>` 换成实际 DSH profile 名（`~/.dsh/profiles/` 下的目录名，例如 `web`、`desktop`）；装完重启对应 DSH profile。若之后在 dsh-market / DSH Discover 中看到本插件，也可以直接在市场里安装。
 
-> 公网 Release tarball 路径已在全新 profile 中实测安装并启动（见 [MARKETPLACE.md](docs/MARKETPLACE.md)）。`github:kanghelyu/dsh-onboard-sync` 简写依赖 pnpm 的 Git 拉取，本机公网测试 7 分钟未完成，**未纳入验收**，请优先使用上面的 Release tarball。
+> 公网 Release tarball 路径已在全新 profile 中实测安装并启动（见 [MARKETPLACE.md](docs/MARKETPLACE.md)）。npm 路径也已在隔离 `DSH_HOME` 的全新 profile 中实测 `dsh plugin --profile web add dsh-onboard-sync@11.1.0` 成功，且安装后的 `lib/client.js` / `lib/index.js` SHA-256 与本地构建一致（2026-12-24）；未另行对 npm 安装做完整 UI 走查。`github:kanghelyu/dsh-onboard-sync` 简写依赖 pnpm 的 Git 拉取，本机公网测试 7 分钟未完成，**未纳入验收**。
 
 ### 方式 B：DSH 插件面板
 
@@ -610,12 +616,12 @@ release/         本地产出、不入库：预构建 tgz、SHA256SUMS、v2 介�
 ## 插件市场与开源
 
 - **源码公开**：本仓库以 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）公开；实际运行代码在 `src/`，构建产物在 `lib/`，`seed/` 是内置演示快照，便于无网络时离线启动。欢迎 Issue 与 PR。
-- **插件市场**：已向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交条目并已收录 —— 收录 PR [PR #25356 `Add kanghelyu/dsh-onboard-sync`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)，分类 `workflow`。v11.0.0 的条目更新为 [PR #25984](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25984)（tarball 固定到 v11.0.0，描述更新两级导航与中英文界面）；DeepSeek Flow v0.12.0 的条目更新为 [PR #25983](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25983)；v11.1.0 的条目更新 PR 在发布后提交，编号与状态记入 [docs/MARKETPLACE.md](docs/MARKETPLACE.md)。更新 PR 的最终收录以维护者审阅与合并为准；提交记录、本地预检与维护手册见该文件。
+- **插件市场**：已向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交条目并已收录 —— 收录 PR [PR #25356 `Add kanghelyu/dsh-onboard-sync`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)，分类 `workflow`。v11.0.0 的条目更新为 [PR #25984](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25984)（tarball 固定到 v11.0.0，描述更新两级导航与中英文界面）；DeepSeek Flow v0.12.0 的条目更新为 [PR #25983](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25983)；v11.1.0 的条目更新为 [PR #26045](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26045)。更新 PR 的最终收录以维护者审阅与合并为准；提交记录、本地预检与维护手册见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md)。
 - **市场物料**：卡片图标 [`assets/icon-180.png`](assets/icon-180.png)（由 [`scripts/make-market-icon.py`](scripts/make-market-icon.py) 按产品轨道标生成），商店截图由根目录 [`screenshots.json`](screenshots.json) 声明（8 张 v11.1 实测截图；完整 15 张见 `docs/screenshots/v11.1/`），预构建包见 [Releases · v11.1.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.1.0)（`dsh-onboard-sync-11.1.0.tgz`；大小与 SHA-256 以 Release 附件校验和及 `docs/DELIVERY.md` 记录为准）。
-- **npm 状态**：`dsh-onboard-sync@11.1.0`、`11.0.0` 与 `deepseek-flow@0.12.0` **尚未发布到 npm**（发布需账号 2FA 确认，用户先前选择暂缓）。npm 上最新仍为 `dsh-onboard-sync@10.0.0` 与 `deepseek-flow@0.11.4`；当前请使用上面的 GitHub Release tarball 安装/更新。
+- **npm 状态**：**已发布**（2026-12-24，用户完成账号 2FA 确认后）：[`dsh-onboard-sync@11.1.0`](https://www.npmjs.com/package/dsh-onboard-sync/v/11.1.0)、[`deepseek-flow@0.12.0`](https://www.npmjs.com/package/deepseek-flow/v/0.12.0)；npm 上 latest 即这两个版本（此前为 onboard 10.0.0 / DeepSeek Flow 0.11.4）。全新目录 `npm install` 与隔离 `DSH_HOME` 下的 `dsh plugin --profile web add` 均已实测成功。发布包内 README / CHANGELOG 是打包时快照，npm 页面不会回写本次状态，准确记录以仓库 [docs/MARKETPLACE.md](docs/MARKETPLACE.md) §6 为准。
 - **边界**：团队标准仓库 `kanghelyu/dsh-onboard-sync-standards` 保持私有、不在本仓库内；本仓库与安装包不含 GitHub 令牌、用户数据、会话内容或私有仓库管理凭据。安装后请把数据源换成你自己的团队仓库。
 
-> 收录状态（截至 v11.1.0 发布时）：**v10.0.0 收录 PR #25356 已合入；v11.0.0 更新 PR #25984 与 DeepSeek Flow v0.12.0 更新 PR #25983 已提交，等待维护者审阅；v11.1.0 的更新 PR 在发布后提交**。市场收录由维护者决定，本仓库不预设结果；后续状态以 PR 页面与 `docs/MARKETPLACE.md` 为准。
+> 收录状态（截至 2026-12-24）：**v10.0.0 收录 PR #25356 已合入；v11.1.0 更新 PR #26045 与 DeepSeek Flow v0.12.0 更新 PR #25983 均 OPEN / MERGEABLE 且 CI 已通过，等待维护者审阅；v11.0.0 的 #25984 已由 #26045 取代关闭**。市场收录由维护者决定，本仓库不预设结果；后续状态以 PR 页面与 `docs/MARKETPLACE.md` 为准。
 
 ## License
 

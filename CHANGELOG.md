@@ -30,6 +30,10 @@
 - 版本 `11.1.0`：`package.json`、`package-lock.json`、`PLUGIN_VERSION`、`CHANGELOG.md`、README 安装链接、`screenshots.json`、截图与交付文档统一；迭代记录见 [`docs/iterations/v11.1.0.md`](docs/iterations/v11.1.0.md)，发布哈希、Release 与市场 / npm 状态见 [`docs/MARKETPLACE.md`](docs/MARKETPLACE.md) 与 [`docs/DELIVERY.md`](docs/DELIVERY.md)。
 - v11.0.0 记录保留：`v11.0.0` tag `bc61986`、`dsh-onboard-sync-11.0.0.tgz` 610,973 B / sha256 `ca95d260d8caa853070cb66e37e1df6a9557cad272ecbac1d0ddcaf32bf77864`；v11.0 条目更新 PR [#25984](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25984) 与 DSF v0.12.0 PR [#25983](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25983) 由维护者审阅；v11.1.0 另行提交市场更新 PR。
 
+### 发布后补记（2026-12-24）
+- **npm 发布**：用户完成账号 2FA 确认后，`dsh-onboard-sync@11.1.0` 与 DeepSeek Flow `deepseek-flow@0.12.0` 已发布到 npm；全新目录 `npm install` 与隔离 `DSH_HOME` 下的 `dsh plugin --profile web add` 均实测成功，安装后的构建哈希与本地冻结构建一致。记录见 [`docs/iterations/v11.1.0.md`](docs/iterations/v11.1.0.md) §5 与 [`docs/MARKETPLACE.md`](docs/MARKETPLACE.md) §6。
+- 本补记与 README 的 npm 状态更新发生在发布之后：不改 tag `v11.1.0`、不改 Release 资产，也不改变 npm 上 `11.1.0` 的包字节；发布包内的 README / CHANGELOG 仍是打包时快照。
+
 ## v11.0.0 — 2026-12-23 — Simpler Navigation · Full English · Follows DSH Language
 
 主题：把「十三个平铺视图」收敛成**常用 4 项 + 可折叠的进阶工具 8 项**，让第一次打开的人先看到此刻生效的上下文与下一步；同时交付**完整英文界面**，语言**跟随 DSH 宿主语言自动切换**（中文宿主 → 简体中文，其它语言 → 英文），不增加语言开关或语言设置。全部 12 个视图、Host 生成的动态文案（同步动态、交付报告、体检结论、团队洞察与 Markdown 导出）都走同一套语言口径；自动注入给 Agent 的英文短 `prompt` 与 Host 行为不变。
