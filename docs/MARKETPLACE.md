@@ -91,7 +91,7 @@ tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0
 
 ## 5. v11.0.0 发布记录（2026-12-24）
 
-> §1–§4 保留 2026-12-22 的 v10.0.0 公开化与首次投稿记录；§5 为 v11.0.0 发布时的记录；当前版本与市场状态以 §6 为准。
+> §1–§4 保留 2026-12-22 的 v10.0.0 公开化与首次投稿记录；§5 为 v11.0.0 发布时的记录；§6 为 v11.1.0 发布时的记录；当前版本与市场状态以 §7 为准。
 
 | 项 | 状态 |
 | --- | --- |
@@ -106,7 +106,7 @@ tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0
 
 ## 6. v11.1.0 发布记录（2026-12-24）
 
-> 当前版本与市场状态以本节为准。v11.0.0 是 v11 首次发布（两级导航 + 中英文界面随 DSH 语言切换）；v11.1.0 是发布后按用户反馈做的减负复盘与英文打磨。
+> v11.1.0 发布时记录；当前版本与市场状态以 §7 为准。v11.0.0 是 v11 首次发布（两级导航 + 中英文界面随 DSH 语言切换）；v11.1.0 是发布后按用户反馈做的减负复盘与英文打磨。
 
 | 项 | 状态 |
 | --- | --- |
@@ -117,3 +117,28 @@ tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0
 | npm | **已发布（2026-12-24，发布后补记）**：用户完成账号 2FA 确认后，[`dsh-onboard-sync@11.1.0`](https://www.npmjs.com/package/dsh-onboard-sync/v/11.1.0) 与 [`deepseek-flow@0.12.0`](https://www.npmjs.com/package/deepseek-flow/v/0.12.0) 均发布成功，npm latest 即这两个版本。onboard 包 617,873 B / 24 文件 / shasum `bdf0a278b15ca664f7baf6bea43b99fe2b6f9b6d` / integrity `sha512-bOfUO1SQjmuHgdxfLOxUCvfRuM7V1cH7III/EI6oyIpy3A0sK8F0/PcSQdN13O4u0K1paWTr9UTDVEW2OG6r5A==`；全新目录 `npm install` 41 包、安装后的 `lib/client.js` / `lib/index.js` SHA-256 与冻结构建一致；隔离 `DSH_HOME` 下 `dsh plugin --profile web add dsh-onboard-sync@11.1.0` 与 `dsh plugin --profile web add deepseek-flow@0.12.0` 均 exit 0 且版本正确。发布包内 README 是打包时快照（npm 状态仍写未发布），仓库文档已补记；2FA 临时状态已清理 |
 | 截图物料 | `screenshots.json` 为 8 张 v11.1 实拍（英文 7 张 + 中文总览 1 张）；完整 15 张（11 英文桌面 + 1 中文总览 + 3 张 390px 移动）在 [docs/screenshots/v11.1/](screenshots/v11.1/)，索引见 [docs/screenshots/README.md](screenshots/README.md) |
 | 条目文件 | `data/plugins/kanghelyu__dsh-onboard-sync.yml`（onboard）、`data/plugins/kanghelyu__dsh-deepseek-flow.yml`（DeepSeek Flow，本仓库仅留档，改动在 DSF 仓库/其 PR） |
+
+---
+
+## 7. v11.2.0 发布记录（2026-12-24）
+
+> 当前版本与市场状态以本节为准。v11.2.0（Forest Studio）是按用户复核反馈完成的简洁高效 + 视觉重塑 + 中英文一致性版本，经过两轮独立评审：UX 收尾 PASS（无剩余 P1）、发布审计在最终构建 `088a120a1aec` 上 PASS（无 P0 / P1 / P2）。
+
+| 项 | 状态 |
+| --- | --- |
+| 当前版本 | `dsh-onboard-sync@11.2.0`（DeepSeek Flow 仍为 `deepseek-flow@0.12.0`，独立仓库发布） |
+| GitHub Release | [onboard v11.2.0 — Forest Studio · 视觉重塑与双语一致性](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.2.0)（2026-12-24 10:03:40 UTC 发布，非草稿）：tag / 发布提交 `1ac93cd`；`dsh-onboard-sync-11.2.0.tgz` **631,129 B** / sha256 `90ddbfe1a0f843845a116669609398430b4b05a615820f97747a1522c405687c` / `shasum` `b6bc4252283543f08e4a81aea726e7cc54c2af2d`；`SHA256SUMS.txt` 102 B（sha256 `cea3a7ba38fa0e41249f872cedc0bd705fab771c7898e44ec8f87ee853f168a1`，只列安装包）。解包 24 文件 / 2,541,050 B；公网重新下载哈希与本地一致，包内 README / CHANGELOG 与发布提交一致 |
+| 版本验收 | `lib/client.rev = 088a120a1aec`；`lib/client.js` 1,798,028 B sha256 `e8f5bab87779726a24abd31fb289fd409be73a7b1bbf1c05531649ebc5d1519a`，`lib/index.js` 432,882 B sha256 `c25013c055385bf22126b87d8d130683568683fc8a3cd613c60c354626250233`；269/269 单测 PASS、客户端 smoke PASS（1,393 字面 `ob-*` class + 15 动态前缀）；真实 DSH 下 EN / ZH 桌面 13 视图 × 2、EN / ZH 390px 各 13 视图，全部 `overflow 0 / wide 0`；中文界面遗留英文扫描与字号探针通过；详见 [iterations/v11.2.0.md](iterations/v11.2.0.md) 与 [ACCEPTANCE.md](ACCEPTANCE.md) |
+| 独立评审 | UX 收尾：**PASS — no remaining P1 visual/UX blocker. Ship it.**（复核终版 EN / ZH 桌面与移动截图、最终源码与指标；残留为已知触控目标 / 装饰小字 / 移动洞察 hero 高度 / 容器查询 / 日志差异等非阻断项）；发布审计：**PASS — clear to ship**（最终构建 `088a120a1aec`，无 P0 / P1 / P2；确认 i18n 修复、269 项测试、版本一致、Host 改动仅版本常量且无新增安全面；保留 P3 边界记录）。记录见 [reviews/v11.2.0-ux.md](iterations/reviews/v11.2.0-ux.md)、[reviews/v11.2.0-release.md](iterations/reviews/v11.2.0-release.md) |
+| 插件市场更新 PR | **[PR #26167](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26167)**（分支 `update-onboard-sync-v1120`，提交 `c6492c1a7f6d78900d9e8af415e86dbc55343fd3`；基于 `origin/main` `0d4cdaa5`；tarball 固定到 `v11.2.0`，描述同步两级导航、浅色 Forest Studio 主题、中英文界面随 DSH 语言切换与双语一致性）。本地 `node scripts/generate-readme.mjs` 仅改 README.md / README.zh.md 本条目各 1 行（17,144 条目），`scripts/check-submission.mjs --base origin/main` 通过。回填时 **OPEN / CLEAN / MERGEABLE**；CI `check`（run [51562595156](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/actions/runs/51562595156/job/159361259573)，2m44s，完成于 10:12:23 UTC）与 `Submission gate`（run [159363644630](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/runs/159363644630)，完成于 10:13:58 UTC）均 SUCCESS；等待维护者审阅，最终收录以合并为准。旧 [PR #26045](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26045)（v11.1.0）已留言指向本 PR 并在 10:09:56 UTC 关闭 |
+| npm | **未发布 v11.2.0**：发布后 `npm.cmd whoami` 仍为 `ENEEDAUTH`，`npm view dsh-onboard-sync version` 为 `11.1.0`；发布需要维护者账号登录与 2FA。当前请使用 GitHub Release tarball；待维护者在已登录环境执行 `npm publish` 后以本节更新为准。npm 11.1.0 的既有发布状态见 §6 |
+| 公开安装验证 | 在真实 DSH home 中新建临时 web profile `onboard-release-v1120`，先用 `--from-default-profile web` 从官方 web 模板初始化（仅 `dsh plugin --profile <new> add` 自动生成的 profile 只含 base，不含 web-app，不能直接启动 Web 宿主），再从公网 Release URL 执行 `dsh plugin add` → 退出码 0，装入 `dsh-onboard-sync 11.2.0`，安装后的 `lib/client.js` / `lib/index.js` 哈希与发布构建一致。使用隔离 `dataDir` overlay 启动（避免写入用户真实插件数据）并真实打开 DSH：进入已有会话 → 点击 Onboard Sync 标签 → `.ob-root` 可见（1153×824），顶栏显示 `v11.2.0`、11 条规范、私有源 `kanghelyu/dsh-onboard-sync-standards` 与 `Sync complete`，Overview 标题 “The right standards, right on time.”；无 pageerror，1 条 console 404 来自未安装 DSF 的 `POST /api/dflow/allFlows`（已知边界，流程桥降级正常）。验证完成后已停止服务并删除临时 profile，未改动用户原有 profile 与插件数据。探针与日志在 `.tmp/release-install-*`（不入库） |
+| 截图物料 | `screenshots.json` 为 8 张 v11.2 实拍（总览 / 规范 / 配方 / 洞察 / 交付 / 体检 / 设置 / 移动总览），完整 15 张（8 英文桌面 + 4 中文桌面 + 3 张 390px 英文移动）在 [docs/screenshots/v11.2/](screenshots/v11.2/)，索引见 [docs/screenshots/README.md](screenshots/README.md)。截图采集于构建 `97296b0d81c2`；最终构建 `088a120a1aec` 仅多中文洞察数值索引前缀修复，不影响归档画面 |
+| 条目文件 | `data/plugins/kanghelyu__dsh-onboard-sync.yml`（onboard；tarball 指向 `v11.2.0`） |
+
+### 已知边界（v11.2.0）
+
+- **npm**：v11.2.0 未发布（`ENEEDAUTH`）；GitHub Release 与市场 PR 均已完成。此为唯一未完成的发布渠道。
+- **市场 PR**：CI 通过且 CLEAN/MERGEABLE，但尚未合入；收录以维护者审阅为准。
+- **中文界面残留英文**：品牌式英文副标（如顶栏 `TEAM STANDARD FLOW`、部分眉题）、`BODY DIFF`、高级设置字段标签、启动错误页 `CONNECTION LOST`、技术标识 / 用户数据（草稿正文、DSF 工作流节点标题等）保留；详细清单见 [iterations/v11.2.0.md](iterations/v11.2.0.md) §4。
+- **其他**：触控目标部分 28–30px / 徽章 34px；装饰性小字 8.5–9.5px；移动洞察 hero 约 520px；390 与 1440 已实测，中间宽度（1280 等）未验证；深色主题最终未全量重走 / 未归档；未重跑旧 E2E；以上均不阻断发布，详见 [iterations/v11.2.0.md](iterations/v11.2.0.md) §4。
