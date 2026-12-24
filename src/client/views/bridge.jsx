@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Icon } from "../icons.jsx";
 import { ActivationBadge, PriorityBadge, copyText, cx, formatRelative, shortSha } from "../ui.jsx";
 import { BRIDGE_LIMITS, BRIDGE_MODES } from "../../shared/bridge-contract.js";
-import { t } from "../i18n.js";
+import { countUnit, t } from "../i18n.js";
 const PRIORITY_RANK = {
   core: 0,
   recommended: 1,
@@ -563,7 +563,7 @@ export function BridgeView({
               <h2 id="ob-bridge-config-title">{t("编译参数")}</h2>
             </div>
             <span className={cx("ob-bridge-count", atLimit && "is-full")} aria-live="polite">
-              <strong>{selectedCount}</strong><i>/</i>{BRIDGE_LIMITS.maxStandards}{t(" 条")}</span>
+              <strong>{selectedCount}</strong><i>/</i>{BRIDGE_LIMITS.maxStandards}{countUnit(BRIDGE_LIMITS.maxStandards, " 条", " standard", " standards")}</span>
           </div>
 
           <div className="ob-bridge-field">

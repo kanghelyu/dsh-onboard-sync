@@ -1,6 +1,32 @@
-# 界面截图（v11.0.0）
+# 界面截图（v11.1.0）
 
-## v11.0.0 · 更简单的导航 + 全英文界面 + 跟随 DSH 语言
+## v11.1.0 · 减负与英文打磨（当前版本）
+
+`v11.1/` 下 **15 张**截图来自**真实 DSH Web GUI**（独立验证 profile `onboard-v11`，数据目录 `.tmp/v11-home`，端口 56881，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，rev `051c500`；最终验证实例 `.tmp/server-v28.log`，Playwright 走查 `.tmp/walk-en.mjs en-US en11` / `zh-CN zh11` 与 `.tmp/walk-mobile.mjs`）的最终构建实拍，不是设计稿、不是 mock。12 张来自英文宿主（`en-US`），1 张来自中文宿主（`zh-CN`），3 张来自英文宿主 390px 手机视口；**冻结构建** `lib/client.rev = 91924742cd2f`（`lib/client.js` 1,757,885 B，sha256 `7770dcfe6591e2fd26d5a7151d05258bc2edc914b44d67e79095fb9696dce39b`；`lib/index.js` 432,882 B，sha256 `89dd99f7505834ac9b47ad013e048605aa873c27eaafc2d6f7bbc656ce231f63`），1440×900 / 390×844。截图是真实运行记录，不是像素级回归基线；v11.0、v10 及更早的目录保留为历史存档。
+
+| 文件 | 视图 | 说明 |
+| --- | --- | --- |
+| `01-overview-en-1440.png` | 总览（英文） | v11.1 首屏：安静的名词标题 + 一条紧凑同步条（状态、仓库/分支/修订、立即同步）+ 主操作 + 四张统计卡、预算与最近动态；不再有深色口号海报 |
+| `02-recipes-en-1440.png` | 场景配方（英文） | 状态条 + 预设与配方列表；场景配方条只保留状态、84px 拨盘与主操作，不再重复统计与第二段说明 |
+| `03-activity-en-1440.png` | 同步动态（英文） | Host 生成的动态经 `activity-i18n.js` 英文化；页头记录数使用单复数一致的 `countUnit`（如 `1 record` / `3 records`） |
+| `04-review-en-1440.png` | 审阅室（英文） | 审阅队列与门禁全部英文 |
+| `05-bridge-en-1440.png` | 流程桥（英文） | 编译设置、拓扑与英文短 `prompt` |
+| `06-insights-en-1440.png` | 团队洞察（英文） | 覆盖条取代海报：100px 覆盖环、六态图例完整可见、主操作与当前状态；工作区数量按 `workspace(s)` 正确显示 |
+| `07-delivery-en-1440.png` | 交付健康（英文） | 三态结论与 compact 印章在一屏内，四步引导与检查清单英文；`prompt injection(s)`、`active session(s)`、`snapshot(s)` 单复数正确 |
+| `08-doctor-en-1440.png` | 体检与时光机（英文） | 紧凑结论条、82px 环形计数、统计与 22 项只读检查英文 |
+| `09-overview-zh-1440.png` | 总览（中文宿主） | 中文宿主下同一布局保持完整简体中文，验证自动语言切换不是只做英文 |
+| `10-injection-en-1440.png` | 注入实验室（英文） | 高级工具折叠组自动展开；注入预览英文 |
+| `11-standards-en-1440.png` | 规范库（英文） | 规范数据原文（中文标题 / 规则正文）保留，界面英文 |
+| `12-settings-en-1440.png` | 设置（英文） | 数据源、刷新、预算与隐私卡片英文 |
+| `13-mobile-insights-en-390.png` | 团队洞察 390px | 单列覆盖条、完整两列图例、44px 触控按钮；无横向溢出 |
+| `14-mobile-delivery-en-390.png` | 交付健康 390px | 单列结论、隐藏圆章装饰、引导与报告可读 |
+| `15-mobile-recipes-en-390.png` | 场景配方 390px | 单列状态与预设、完整图例、列表无截断 |
+
+验收口径（v11.1.0）：`node --test test/*.test.mjs` **269 / 269 PASS**；`node scripts/build.mjs` 产出上述冻结构建；`node scripts/client-smoke.mjs` PASS（1,367 字面 `ob-*` 类 + 15 动态前缀）；真实 DSH 13 个导航项在英文与中文宿主各走查一遍，13 个视图 overflow 0 / 超宽 0；390px 下 13 个视图缺失 0 / 溢出 0。英文宿主下可见 CJK 仅来自标准标题、规则正文 / 标准数据；Overview / Activity / Authoring / Review / Doctor / Settings 的 CJK 为 0。界面文案与单复数残留自动扫描为 0（`1 items` / `1 records` / `1 renders` / `1 prompt injections` / `1 active sessions` 等全部消除）。完整改动、两次 review 记录、导出复验与边界见 [`docs/iterations/v11.1.0.md`](../iterations/v11.1.0.md)。
+
+---
+
+## v11.0.0 · 更简单的导航 + 全英文界面 + 跟随 DSH 语言（历史存档）
 
 `v11/` 下 **12 张**截图来自**真实 DSH Web GUI**（独立验证 profile `onboard-v11`，数据目录 `.tmp/v11-home`，端口 56881，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，rev `051c500`；最终验证实例 `.tmp/server-v18.log`）的 Playwright 走查（`.tmp/walk-en5.json` 与 zh 轮），不是设计稿、不是 mock。11 张来自英文宿主（`en-US`），1 张来自中文宿主（`zh-CN`）；冻结构建 `lib/client.rev = 257744a46946`（`lib/client.js` 1,744,224 B，sha256 `5cb3417405d53bf127e3b86fd0d19a939966b36bee6d8256c84d75490203a385`；`lib/index.js` 432,882 B，sha256 `84f8378c6b4a6e991acdf8d4bee45a03ba46c4e7cd8c399dcdc430e183fa3c6b`），1440×900。截图是真实运行记录，不是像素级回归基线；v10 及更早的目录保留为历史存档。
 

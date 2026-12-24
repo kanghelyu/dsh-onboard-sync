@@ -56,3 +56,11 @@ export function t(key, params) {
   if (!params) return raw;
   return raw.replace(PLACEHOLDER, (match, name) => params[name] === undefined || params[name] === null ? match : String(params[name]));
 }
+
+// Pick a trailing count unit that agrees with the number in English, while
+// keeping the source Chinese unit untouched. The returned English string keeps
+// the leading space so call sites can append it straight after the number.
+export function countUnit(count, zhUnit, enSingular, enPlural) {
+  if (language !== "en") return zhUnit;
+  return ` ${Number(count) === 1 ? enSingular : enPlural}`;
+}

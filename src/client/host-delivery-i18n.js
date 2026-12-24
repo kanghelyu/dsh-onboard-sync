@@ -16,7 +16,7 @@
 //   recipe/standard names, user snapshot labels, error text, parse warnings,
 //   and arbitrary standard bodies — is preserved verbatim. Only host-authored
 //   labels, message templates, and known host fallback strings are translated.
-import { getLanguage } from "./i18n.js";
+import { countUnit, getLanguage } from "./i18n.js";
 
 function isEnglish() {
   return getLanguage() === "en";
@@ -579,7 +579,7 @@ const DELIVERY_RULES = [
   ],
   [
     /^注入 (\d+) 次 · 工具调用 (\d+) 次$/,
-    (m) => `${m[1]} prompt injections · ${m[2]} tool calls`,
+    (m) => `${m[1]}${countUnit(m[1], " 次", "prompt injection", "prompt injections")} · ${m[2]}${countUnit(m[2], " 次", "tool call", "tool calls")}`,
   ],
   // ── Verdict / attention reasons ──────────────────────────────────────────
   [

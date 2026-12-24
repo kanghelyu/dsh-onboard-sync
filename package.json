@@ -1,6 +1,6 @@
 {
   "name": "dsh-onboard-sync",
-  "version": "11.0.0",
+  "version": "11.1.0",
   "description": "Onboard Sync — share team development workflows and guardrails in a private GitHub repo; sync them into DSH prompts and onboard_* tools, compile them into DeepSeek Flow workflows, switch context recipes, check delivery health, and see local usage insights in a visual control panel. The v11 interface ships in English and Simplified Chinese and follows the DSH language automatically.",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {

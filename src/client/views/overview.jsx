@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { Icon } from "../icons.jsx";
 import { EmptyState, LaneLegend, PromptMeter, cx, errorHint, formatChars, formatCountdown, formatDateTime, formatRelative, pct, refLabel, shortSha, syncInfo } from "../ui.jsx";
-import { t } from "../i18n.js";
+import { countUnit, t } from "../i18n.js";
 import { activityDetailHint, activityMessage } from "../activity-i18n.js";
 function basename(path) {
   const parts = String(path || "").split(/[\\/]/).filter(Boolean);
@@ -67,44 +67,46 @@ export function OverviewView({
   const contextualMax = recipeActive ? recipe.contextualMaxChars : settings.injection.contextualMaxChars;
   const showWarn = data.warnings?.length > 0;
   const showError = status.state === "error" && status.error;
+  const syncTone = info.tone === "rose" ? "is-err" : info.tone === "amber" ? "is-warn" : info.tone === "mint" ? "" : "is-idle";
   return <div className="ob-page ob-overview">
-      <section className="ob-hero">
-        <div className="ob-hero__texture" aria-hidden="true" />
-        <div className="ob-hero__copy">
-          <div className="ob-eyebrow ob-eyebrow--light">
-            <span className="ob-eyebrow__dot" />
-            TEAM STANDARDS <span className="ob-eyebrow__slash">/</span> IN SYNC
+      <div className="ob-pagehead">
+        <div>
+          <h1>{t("总览")}</h1>
+        </div>
+        <div className="ob-pagehead__side">
+          <button type="button" className="ob-btn ob-btn--sm ob-btn--mint" onClick={() => navigate("standards")}>
+            <Icon name="library" size={14} />{t("浏览 ")}{counts.total}{countUnit(counts.total, " 条规范", " standard", " standards")}<Icon name="arrowRight" size={14} />
+          </button>
+          <button type="button" className="ob-btn ob-btn--sm" onClick={() => navigate("recipes")}>
+            <Icon name="layers" size={14} />{t("场景配方")}
+          </button>
+        </div>
+      </div>
+
+      <section className="ob-syncbar" aria-label={t("同步")}>
+        <div className="ob-syncbar__main">
+          <span className={cx("ob-syncbar__dot", syncTone)} aria-hidden="true" />
+          <div className="ob-syncbar__text">
+            <div className="ob-syncbar__line">
+              <span role="status">{syncing ? t("正在从 GitHub 拉取最新规范…") : info.label}</span>
+              {!syncing && <small>{t("上次同步 {{v0}} · 下次 {{v1}}", {
+                v0: formatRelative(status.lastSuccessAt, now),
+                v1: hasSchedule ? formatCountdown(remaining) : t("待定")
+              })}</small>}
+            </div>
+            <div className="ob-syncbar__meta">
+              <a className="ob-syncbar__repo" href={repository.url} target="_blank" rel="noreferrer noopener">
+                <Icon name="github" size={13} />{repository.owner}/{repository.repo}<span>· {refLabel(repository)}</span>
+              </a>
+              <span>rev <code>{status.revision ? shortSha(status.revision, 10) : "seed · local"}</code></span>
+              {manifest?.version && <span>{t("规范集 v")}{manifest.version}</span>}
+            </div>
           </div>
-          <h1>{t("团队共识，")}<span className="ob-hero__grad">{t("无声抵达")}</span>{t("。")}</h1>
-          <p className="ob-hero__lead">{t("把 GitHub 上的工程规范，变成 DSH 里自然生效的上下文。常驻护栏不多不少，场景规则命中即来，其余交给工具按需展开——开发者只需专注创造。")}</p>
-          <div className="ob-hero__actions">
-            <button type="button" className="ob-btn ob-btn--mint ob-btn--lg" onClick={() => navigate("standards")}>
-              <Icon name="library" size={16} />{t("浏览 ")}{counts.total}{t(" 条规范")}<Icon name="arrowRight" size={16} />
-            </button>
-            <button type="button" className="ob-btn ob-btn--ghostlight ob-btn--lg" onClick={() => navigate("recipes")}>
-              <Icon name="layers" size={16} />{t("场景配方")}
-            </button>
-          </div>
-          <div className="ob-hero__meta">
-            <a className="ob-hero__repo" href={repository.url} target="_blank" rel="noreferrer noopener">
-              <Icon name="github" size={15} />
-              <span>{repository.owner}/{repository.repo}</span>
-              <span className="ob-hero__branch">{refLabel(repository)}</span>
-            </a>
-            <span className="ob-hero__meta-sep" />
-            <span className="ob-hero__rev">rev {status.revision ? shortSha(status.revision, 10) : "seed · local"}</span>
-            {manifest?.version && <><span className="ob-hero__meta-sep" /><span>{t("规范集 v")}{manifest.version}</span></>}
-          </div>
-          <div className="ob-hero__status" role="status">
-            <span className={cx("ob-status-dot", `is-${info.tone}`, info.pulsing && "is-pulsing")} />
-            <span>{syncing ? t("正在从 GitHub 拉取最新规范…") : paused ? t("自动轮询已暂停，可随时手动同步") : t("上次同步 {{v0}} · 下次 {{v1}}", {
-              v0: formatRelative(status.lastSuccessAt, now),
-              v1: hasSchedule ? formatCountdown(remaining) : t("待定")
-            })}</span>
-            <button type="button" className="ob-hero__synclink" onClick={refresh} disabled={refreshing || Boolean(status.syncing)}>
-              <Icon name="refresh" size={12} className={syncing ? "ob-spin" : ""} />{syncing ? t("同步中…") : t("立即同步")}
-            </button>
-          </div>
+        </div>
+        <div className="ob-syncbar__actions">
+          <button type="button" className="ob-btn ob-btn--sm ob-btn--primary" onClick={refresh} disabled={refreshing || Boolean(status.syncing)}>
+            <Icon name="refresh" size={14} className={syncing ? "ob-spin" : ""} />{syncing ? t("同步中…") : t("立即同步")}
+          </button>
         </div>
       </section>
 
@@ -143,12 +145,12 @@ export function OverviewView({
             <span className="ob-stat__label">{t("标准总数 ")}<em>TOTAL</em></span>
             <span className="ob-stat__icon"><Icon name="library" size={17} /></span>
           </div>
-          <div className="ob-stat__value">{String(counts.total).padStart(2, "0")}<small>{t("条")}</small></div>
+          <div className="ob-stat__value">{String(counts.total).padStart(2, "0")}<small>{countUnit(counts.total, "条", " standard", " standards")}</small></div>
           <div className="ob-stat__foot">
-            <span>{counts.enabled}{t(" 条启用")}</span>
+            <span>{counts.enabled}{countUnit(counts.enabled, " 条启用", " standard enabled", " standards enabled")}</span>
             <i />
-            <span>{counts.disabled}{t(" 条停用")}</span>
-            {counts.overridden > 0 && <><i /><span className="ob-stat__accent">{counts.overridden}{t(" 项本地覆盖")}</span></>}
+            <span>{counts.disabled}{countUnit(counts.disabled, " 条停用", " standard disabled", " standards disabled")}</span>
+            {counts.overridden > 0 && <><i /><span className="ob-stat__accent">{counts.overridden}{countUnit(counts.overridden, " 项本地覆盖", " local override", " local overrides")}</span></>}
           </div>
         </article>
         <article className="ob-stat" data-tone="mint">
@@ -203,7 +205,7 @@ export function OverviewView({
               <Icon name="pause" size={13} />{t(" 上下文注入已关闭，以下预算暂不生效。")}<button type="button" className="ob-textbtn" onClick={() => navigate("injection")}>{t("去开启")}</button>
             </div>}
           <div className="ob-budget__meters">
-            <PromptMeter label={t("常驻注入")} tone="mint" value={residentChars} max={residentMax} badge={<span className="ob-meter__badge">{injection.resident?.included?.length ?? viewCounts.always}{t(" 条")}</span>} caption={t("每次会话都会带上 · 占预算 {{v0}}%", {
+            <PromptMeter label={t("常驻注入")} tone="mint" value={residentChars} max={residentMax} badge={<span className="ob-meter__badge">{injection.resident?.included?.length ?? viewCounts.always}{countUnit(injection.resident?.included?.length ?? viewCounts.always, " 条", " standard", " standards")}</span>} caption={t("每次会话都会带上 · 占预算 {{v0}}%", {
             v0: pct(residentChars, residentMax)
           })} />
             <PromptMeter label={t("场景追加")} tone="cyan" value={contextualChars} max={contextualMax} badge={<span className="ob-meter__badge">{primarySession ? basename(primarySession.cwd) : t("未命中")}</span>} caption={primarySession ? t("当前工作区命中 {{v0}} 条场景规则", {

@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.jsx";
 import { ACTIVITY_KINDS, cx, dayKey, dayLabel, formatClockTime, formatRelative, formatSeconds, syncInfo, shortSha } from "../ui.jsx";
-import { getLanguage, t } from "../i18n.js";
+import { countUnit, getLanguage, t } from "../i18n.js";
 import { activityDetailHint, activityMessage } from "../activity-i18n.js";
 const FILTERS = () => [{
   key: "all",
@@ -132,11 +132,11 @@ export function ActivityView({
       <header className="ob-pagehead">
         <div>
           <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />ACTIVITY LOG <span className="ob-eyebrow__slash">/</span>{t(" 动态")}</div>
-          <h1 className="ob-pagehead__title">{t("每一次同步与覆盖，都有迹可循。")}</h1>
+        <h1 className="ob-pagehead__title">{t("同步动态")}</h1>
           <p className="ob-pagehead__desc">{t("同步成功、远端变更、失败退避与本地覆盖都会写入这里，最近保留 ")}{activity?.length ?? 0}{t(" 条。排查问题或回顾团队规范演进时，不必再猜发生了什么。")}</p>
         </div>
         <div className="ob-pagehead__side">
-          <div className="ob-pagehead__count"><strong>{stats.total}</strong><span>{t("条记录")}</span></div>
+          <div className="ob-pagehead__count"><strong>{stats.total}</strong><span>{countUnit(stats.total, "条记录", " record", " records").trimStart()}</span></div>
           <div className="ob-pagehead__count-sub">{t("最近一次：")}{formatRelative(status.lastAttemptAt, now)}</div>
         </div>
       </header>
@@ -190,7 +190,7 @@ export function ActivityView({
                 <div className="ob-timeline-day__head">
                   <span className="ob-timeline-day__label">{group.label}</span>
                   <span className="ob-timeline-day__line" />
-                  <span className="ob-timeline-day__count">{group.items.length}{t(" 条")}</span>
+                  <span className="ob-timeline-day__count">{group.items.length}{countUnit(group.items.length, " 条", " update", " updates")}</span>
                 </div>
                 <div className="ob-timeline-day__items">
                   {group.items.map(item => {

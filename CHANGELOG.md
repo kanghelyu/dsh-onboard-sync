@@ -2,6 +2,34 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v11.1.0 — 2026-12-24 — Less Chrome, Clearer English
+
+主题：v11.0.0 发布后，用户复核反馈「感觉不够啊，没有完全翻译好，感觉还是复杂了一些，可能是页面字太多了，主次不分明哎」，并追加「最好带两次review」。v11.1.0 不新增能力、不改 Host 行为、不改提示词与工具接口；只做两件事：**把界面从口号海报压回工作面板**，以及**打磨残留英文与英文单复数**，并在真实 DSH 中完成两轮中英文 + 390px 走查。
+
+### 减负：一个安静的名词标题，一条主操作
+- 新增最后加载的纯 CSS 覆盖层 `src/client/styles-simplify.js`（204 行），不改 Host、RPC 与功能逻辑、不删功能：页头回到 23px 名词标题；口号式 eyebrow / kicker、描述长句、装饰 chip 与重复注释不再与数据争抢首屏（仍保留在 DOM 与无障碍语义中）；顶栏 54px、主区留白收紧。
+- `views/overview.jsx`：深色海报 `.ob-hero` 换成一条紧凑 `.ob-syncbar`（状态点、生效说明、仓库 / 分支 / 修订、立即同步与下次自动），下接四张统计卡、预算条与最近动态；不再有第二段主张。
+- 团队洞察：海报换成覆盖条（100px 覆盖环 + 完整六态图例 + 操作）；交付健康：结论条 + 112px 静音印章 + 四步引导；体检：82px 计数环与统计并排；场景配方：NOW 条只留状态、84px 拨盘、主操作与预设；重复说明 / 统计隐藏。
+- 390px：`@container ob` 860 / 680px 两档把覆盖条、结论条、配方条改为单列；洞察与配方图例两列完整可见；主操作触控高度 40–44px；窄屏搜索收为图标，触控目标 ≥40px。
+
+### 英文：打磨残留与单复数
+- `src/client/i18n.js` 新增 `countUnit(count, zhUnit, enSingular, enPlural)`：英文按数量选单复数、中文原样保留；`activity.jsx`、`insights.jsx`、`delivery.jsx`、`doctor.jsx` 与 `host-delivery-i18n.js` 接入。
+- `host-delivery-i18n.js`：`1 prompt injection` / `1 tool call` 等英文单数修正；交付健康与体检的结论、原因、引导、清单及 Markdown 报告保持英文。
+- `i18n-en.js`（**2,007 条**）把 `1 items` 型不可数一致的模板改为数量中立或正确单数表述（如 `Standards: 1`、`Matches: 2`、`Changes: 3`、`Drafts on hand: 1`、`Removed: 1`、`Plus 1 more`），并补充 `另有 N 条` 等文案。
+- 英文宿主下真实走查 13 个视图：可见 CJK 仅来自标准标题、规则正文与仓库数据；Overview / Activity / Authoring / Review / Doctor / Settings 为 0。中文宿主 13 个视图保持中文、无英文回退；无语言开关、无模型调用、无新增网络请求。
+
+### 验证（冻结构建 `lib/client.rev = 91924742cd2f`）
+- `node --test test/*.test.mjs`：**269 / 269 PASS**（v11.0 基线 268 项全部保留 + `i18n.test.mjs` 新增 `countUnit` 1 项；`recipes-host` 版本断言更新为 11.1.0）。
+- 构建：`lib/client.js` **1,757,885 B** / rev `91924742cd2f` / sha256 `7770dcfe6591e2fd26d5a7151d05258bc2edc914b44d67e79095fb9696dce39b`；`lib/index.js` **432,882 B** / sha256 `89dd99f7505834ac9b47ad013e048605aa873c27eaafc2d6f7bbc656ce231f63`；`package.json` 与 `PLUGIN_VERSION` 为 `11.1.0`。`node scripts/client-smoke.mjs` PASS（1,367 字面 `ob-*` class + 15 动态前缀）。
+- 真实 DSH Web GUI（独立验证 profile `onboard-v11`，`.tmp/v11-home`，真实私有标准仓库 11 条、rev `051c500`，最终实例 `.tmp/server-v28.log`）：`en-US` 与 `zh-CN` 各走遍 13 个导航项，13 视图 overflow 0 / 超宽 0；390×844 下 13 视图 `missing:false` / overflow 0 / 超宽 0。最终实拍 15 张归档 `docs/screenshots/v11.1/`。
+- 文本残留扫描（316 行实拍文本）：`1 items / 1 renders / 1 records / 1 updates / 1 prompt injections / 1 active sessions / 1 local snapshots` 等为 0；静态 `t()` 扫描 37 个客户端源文件、2,369 处调用、1,918 个字面 key 全部有英文映射（`…` 注释示例除外，缺失 0）。
+- 两轮 review：第一轮在真实 DSH 中重走中英文桌面与 390、逐页核对英文并重拍 15 张截图，修掉移动端图例裁切、深色对比度与可见英文残留（英文表 08:40 改写计数标签为 `Standards: N`、`Matches: N` 等不依赖词形的写法）；第二轮在用户追加「最好带两次review」后冷构建重走全部 13 个导航项（中英文桌面 + 390）并扫描实拍文本，修掉 `1 prompt injection / 1 tool call`、`1 records / 1 updates / 1 items` 等英文单复数残留（`countUnit` 接入视图与 `host-delivery-i18n.js`），复跑 269 项单测、smoke、文本审计与终版截图。
+- 边界：v10 及更早 E2E 选择器面向旧导航与旧文案，未重跑也不计入；v11.1 未重跑真实导出下载（由 `host-insights-i18n` / `host-delivery-i18n` 单测覆盖导出文本）。Host 行为未改，旧单测全部保留。
+
+### 发布与物料
+- 版本 `11.1.0`：`package.json`、`package-lock.json`、`PLUGIN_VERSION`、`CHANGELOG.md`、README 安装链接、`screenshots.json`、截图与交付文档统一；迭代记录见 [`docs/iterations/v11.1.0.md`](docs/iterations/v11.1.0.md)，发布哈希、Release 与市场 / npm 状态见 [`docs/MARKETPLACE.md`](docs/MARKETPLACE.md) 与 [`docs/DELIVERY.md`](docs/DELIVERY.md)。
+- v11.0.0 记录保留：`v11.0.0` tag `bc61986`、`dsh-onboard-sync-11.0.0.tgz` 610,973 B / sha256 `ca95d260d8caa853070cb66e37e1df6a9557cad272ecbac1d0ddcaf32bf77864`；v11.0 条目更新 PR [#25984](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25984) 与 DSF v0.12.0 PR [#25983](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25983) 由维护者审阅；v11.1.0 另行提交市场更新 PR。
+
 ## v11.0.0 — 2026-12-23 — Simpler Navigation · Full English · Follows DSH Language
 
 主题：把「十三个平铺视图」收敛成**常用 4 项 + 可折叠的进阶工具 8 项**，让第一次打开的人先看到此刻生效的上下文与下一步；同时交付**完整英文界面**，语言**跟随 DSH 宿主语言自动切换**（中文宿主 → 简体中文，其它语言 → 英文），不增加语言开关或语言设置。全部 12 个视图、Host 生成的动态文案（同步动态、交付报告、体检结论、团队洞察与 Markdown 导出）都走同一套语言口径；自动注入给 Agent 的英文短 `prompt` 与 Host 行为不变。

@@ -8,6 +8,7 @@ import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { EN } from "../src/client/i18n-en.js";
 import {
+  countUnit,
   getLanguage,
   languageFromLocale,
   notifyLanguageChange,
@@ -51,6 +52,18 @@ test("t: translates known keys, keeps unknown keys readable and interpolates pla
   setLanguage("zh");
   assert.equal(t("设置"), "设置");
   assert.equal(t("{{v0}}/{{v1}} 项通过", { v0: 3, v1: 4 }), "3/4 项通过");
+});
+
+test("countUnit: English units agree with singular and plural counts; Chinese units stay untouched", () => {
+  setLanguage("en");
+  assert.equal(countUnit(1, " 条", "standard", "standards"), " standard");
+  assert.equal(countUnit(0, " 条", "standard", "standards"), " standards");
+  assert.equal(countUnit(2, " 条", "standard", "standards"), " standards");
+  assert.equal(countUnit("1", " 次", "prompt injection", "prompt injections"), " prompt injection");
+  assert.equal(countUnit("2", " 次", "prompt injection", "prompt injections"), " prompt injections");
+  setLanguage("zh");
+  assert.equal(countUnit(1, " 条", "standard", "standards"), " 条");
+  assert.equal(countUnit(5, " 个本机快照", "local snapshot", "local snapshots"), " 个本机快照");
 });
 
 test("English catalogue: core navigation and page copy are present and no value is blank", () => {

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../icons.jsx";
 import { useModalFocus } from "../modal.js";
 import { CopyButton, EmptyState, Skeleton, cx, formatChars, formatRelative } from "../ui.jsx";
-import { getLanguage, t } from "../i18n.js";
+import { countUnit, getLanguage, t } from "../i18n.js";
 const TONE_FALLBACK = ["violet", "teal", "amber", "rose", "sky"];
 const TONE_LABEL = () => ({
   violet: t("星云紫"),
@@ -171,7 +171,7 @@ function RecipeDial({
       })}
       </svg>
       <div className="ob-rec-dial__center" aria-hidden="true">
-        <strong>{center}<small>{t(" 条")}</small></strong>
+        <strong>{center}<small>{countUnit(center, " 条", " standard", " standards")}</small></strong>
         <span>{label}</span>
         <em>{sub}</em>
       </div>
@@ -572,8 +572,8 @@ function RecipeEditor({
             {pv && pv.ok !== false ? <>
                 <div className="ob-rec-preview__metrics">
                   <span><b>{fmt(pv.chars)}</b> / {fmt(pv.maxChars)}{t(" 字")}</span>
-                  <span>{t("装入 ")}<b>{pv.included?.length ?? 0}</b>{t(" 条")}</span>
-                  <span className={cx((pv.omitted?.length ?? 0) > 0 && "is-warn")}>{t("挤出 ")}<b>{pv.omitted?.length ?? 0}</b>{t(" 条")}</span>
+                  <span>{t("装入 ")}<b>{pv.included?.length ?? 0}</b>{countUnit(pv.included?.length ?? 0, " 条", " standard", " standards")}</span>
+                  <span className={cx((pv.omitted?.length ?? 0) > 0 && "is-warn")}>{t("挤出 ")}<b>{pv.omitted?.length ?? 0}</b>{countUnit(pv.omitted?.length ?? 0, " 条", " standard", " standards")}</span>
                   <span>{t("总候选 ")}{pv.total ?? 0}</span>
                 </div>
                 {pv.missing?.length > 0 && <p className="ob-rec-editor__warn"><Icon name="alert" size={12} />{pv.missing.length}{t(" 条所选标准不在当前清单：")}{pv.missing.join("、")}</p>}
@@ -928,24 +928,20 @@ export function RecipesView({
           <div className="ob-rec-sk-grid"><Skeleton className="ob-rec-sk ob-rec-sk--card" /><Skeleton className="ob-rec-sk ob-rec-sk--card" /><Skeleton className="ob-rec-sk ob-rec-sk--card" /></div>
         </div> : <>
           <section className="ob-rec-hero" aria-labelledby="ob-rec-hero-title">
-            <div className="ob-rec-hero__bg" aria-hidden="true"><i /><i /><i /></div>
             <div className="ob-rec-hero__copy">
-              <span className="ob-rec-kicker"><i />SWITCH CONTEXT · NOT THE STANDARDS</span>
-              <h2 id="ob-rec-hero-title">{t("把此刻最需要的共识，")}<em>{t("交给此刻的 Agent。")}</em></h2>
-              <p>{t("新人上手、发版检查、代码审查——每个时刻需要的标准并不相同。场景配方让你在不改动团队仓库、不覆盖全局设置的前提下， 为当前任务挑选标准、改写注入层并分配预算；所有 Agent 工具仍可检索全库规范。")}</p>
-              <div className="ob-rec-hero__meta">
-                <span><Icon name={activeApplied ? "bolt" : "orbit"} size={13} />{activeApplied ? t("当前接管：{{v0}}", {
-                v0: summary.activeName || activeRecipe?.name || t("场景配方")
-              }) : t("当前接管：全局注入设置")}</span>
-                <span><Icon name="layers" size={13} />{recipes.length}{t(" 个本机配方 · 上限 ")}{limits.maxRecipes ?? 12}</span>
-                <span><Icon name="lock" size={13} />{t("只影响自动注入")}</span>
-              </div>
+              <h2 id="ob-rec-hero-title" className="ob-sr-only">{t("场景配方")}</h2>
               <div className="ob-rec-hero__actions">
                 <button type="button" className="ob-rec-act ob-rec-act--primary" onClick={openNew} data-rec-action="new"><Icon name="plus" size={15} />{t("新建场景配方")}</button>
                 <button type="button" className="ob-rec-act ob-rec-act--ghost" onClick={() => navigate && navigate("injection")}><Icon name="injection" size={15} />{t("去注入实验室")}</button>
                 {activeApplied && <button type="button" className="ob-rec-act ob-rec-act--ghost" onClick={deactivate} disabled={Boolean(busy)}>
                     <Icon name={busy === "deactivate" ? "refresh" : "reset"} size={15} className={busy === "deactivate" ? "ob-spin" : ""} />{busy === "deactivate" ? t("停用中…") : t("停用并回到全局")}
                   </button>}
+              </div>
+              <div className="ob-rec-hero__meta">
+                <span><Icon name={activeApplied ? "bolt" : "orbit"} size={13} />{activeApplied ? t("当前接管：{{v0}}", {
+                v0: summary.activeName || activeRecipe?.name || t("场景配方")
+              }) : t("当前接管：全局注入设置")}</span>
+                <span><Icon name="lock" size={13} />{t("只影响自动注入")}</span>
               </div>
             </div>
             <div className="ob-rec-hero__viz">
@@ -989,7 +985,7 @@ export function RecipesView({
             </div>
             {activeApplied && activeRecipe && <>
                 <div className="ob-rec-now__facts">
-                  <span><Icon name="layers" size={13} />{t("生效 ")}<b>{summary.validCount ?? activeStandards.length}</b>{t(" 条")}{missingCount ? t(" · 缺失 {{v0}} 条", {
+                  <span><Icon name="layers" size={13} />{t("生效 ")}<b>{summary.validCount ?? activeStandards.length}</b>{countUnit(summary.validCount ?? activeStandards.length, " 条", " standard", " standards")}{missingCount ? t(" · 缺失 {{v0}} 条", {
                 v0: missingCount
               }) : ""}</span>
                   <span><Icon name="bolt" size={13} />{t("常驻 ")}<b>{fmt(budget.maxChars)}</b>{t(" 字")}</span>
@@ -1011,13 +1007,13 @@ export function RecipesView({
                         {explicit && <em>{layer === "always" ? t("改常驻") : t("改匹配")}</em>}
                       </span>;
             })}
-                  {activeStandards.length > 10 && <span className="ob-rec-more">{t("另有 ")}{activeStandards.length - 10}{t(" 条")}</span>}
+                  {activeStandards.length > 10 && <span className="ob-rec-more">{t("另有 {{v0}} 条", { v0: activeStandards.length - 10 })}</span>}
                 </div>
                 <p className="ob-rec-now__note"><Icon name="info" size={12} />{t("未选中的标准会从自动注入中隐藏；Agent 仍可通过 onboard_list / onboard_get / onboard_search 读取全部启用规范。全局注入设置暂时不生效，停用配方即恢复。")}</p>
               </>}
             {!activeApplied && <div className="ob-rec-now__standards">
                 {(standards || []).filter(standard => standard.enabled !== false).slice(0, 10).map(standard => <span key={standard.id} className={cx("ob-rec-pick", `is-${standard.effectiveActivation || "always"}`)} title={standard.title}><i />{standard.title}</span>)}
-                {(standards || []).filter(standard => standard.enabled !== false).length > 10 && <span className="ob-rec-more">{t("另有 ")}{standards.filter(standard => standard.enabled !== false).length - 10}{t(" 条")}</span>}
+                {(standards || []).filter(standard => standard.enabled !== false).length > 10 && <span className="ob-rec-more">{t("另有 {{v0}} 条", { v0: standards.filter(standard => standard.enabled !== false).length - 10 })}</span>}
               </div>}
           </section>
 
@@ -1036,7 +1032,7 @@ export function RecipesView({
             </div>
             <div className="ob-rec-stat">
               <span className="ob-rec-stat__label"><Icon name="library" size={13} />{t("生效标准")}</span>
-              <strong>{effectiveTotal}<small> / {totalStandards}{t(" 条")}</small></strong>
+              <strong>{effectiveTotal}<small> / {totalStandards}{countUnit(totalStandards, " 条", " standard", " standards")}</small></strong>
               <small>{activeApplied ? t("所选 {{v0}} 条{{v1}}", {
               v0: summary.selectedCount ?? activeRecipe?.standardIds?.length ?? 0,
               v1: missingCount ? t(" · {{v0}} 条缺失", {
@@ -1053,7 +1049,7 @@ export function RecipesView({
             </div>
             <div className="ob-rec-stat">
               <span className="ob-rec-stat__label"><Icon name="layers" size={13} />{t("我的配方")}</span>
-              <strong>{recipes.length}<small> / {limits.maxRecipes ?? 12}{t(" 个")}</small></strong>
+              <strong>{recipes.length}<small> / {limits.maxRecipes ?? 12}{countUnit(limits.maxRecipes ?? 12, " 个", " recipe", " recipes")}</small></strong>
               <small>{activeRecipe ? t("正在使用「{{v0}}」", {
               v0: activeRecipe.name
             }) : t("仅保存在本机 recipes.json")}</small>
@@ -1078,7 +1074,7 @@ export function RecipesView({
                         <span className="ob-rec-preset__glyph"><Icon name={TONE_ICON[tone] || "sparkle"} size={18} /></span>
                         <div>
                           <h4>{preset.name}</h4>
-                          <span>{TONE_LABEL()[tone] || tone} · {preset.standardIds.length}{t(" 条标准")}</span>
+                          <span>{TONE_LABEL()[tone] || tone} · {preset.standardIds.length}{countUnit(preset.standardIds.length, " 条标准", " standard", " standards")}</span>
                         </div>
                         <Icon name="layers" size={22} className="ob-rec-preset__watermark" />
                       </div>
@@ -1129,7 +1125,7 @@ export function RecipesView({
                       </div>
                       <p className="ob-rec-card__desc">{recipe.description || t("没有填写说明；这组标准与预算只在本机保存。")}</p>
                       <div className="ob-rec-card__meta">
-                        <span><Icon name="library" size={12} />{recipe.standardIds.length}{t(" 条标准")}{missing ? t(" · {{v0}} 条缺失", {
+                        <span><Icon name="library" size={12} />{recipe.standardIds.length}{countUnit(recipe.standardIds.length, " 条标准", " standard", " standards")}{missing ? t(" · {{v0}} 条缺失", {
                     v0: missing
                   }) : ""}</span>
                         <span><Icon name="bolt" size={12} />{fmt(recipe.maxChars)} / {fmt(recipe.contextualMaxChars)}{t(" 字")}</span>

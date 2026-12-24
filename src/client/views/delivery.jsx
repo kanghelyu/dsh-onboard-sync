@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.jsx";
 import { CopyButton, EmptyState, Skeleton, cx, formatRelative } from "../ui.jsx";
-import { t } from "../i18n.js";
+import { countUnit, t } from "../i18n.js";
 import { localizeDeliveryResponse } from "../host-delivery-i18n.js";
 const VERDICT_ICON = {
   ok: "shield",
@@ -316,10 +316,8 @@ export function DeliveryView({
           <EmptyState icon="target" title={t("交付报告尚未生成")} description={t("报告完全在本机由当前状态生成，不会上传任何内容。请重试；如果仍然失败，先确认 Onboard Sync 已启用。")} action={<button type="button" className="ob-btn ob-btn--mint" onClick={() => load()}><Icon name="refresh" size={14} />{t("重新生成报告")}</button>} />
         </div> : <>
           <section className={cx("ob-del-hero", `is-${verdict.tone}`)} aria-labelledby="ob-del-hero-title">
-            <div className="ob-del-hero__bg" aria-hidden="true"><i /><i /><i /><i /></div>
             <div className="ob-del-hero__copy">
-              <span className="ob-del-kicker"><i />DELIVER WITH CONFIDENCE · LOCAL REPORT</span>
-              <h2 id="ob-del-hero-title">{t("把“我感觉没问题”，")}<br />{t("变成一份")}<em>{t("可核对的交付健康。")}</em></h2>
+              <h2 id="ob-del-hero-title">{VERDICT_HEADLINE()[verdict.tone] || t("按清单逐项确认")}</h2>
               <p>{verdict.summary || t("报告由当前状态生成，信息不足以判定交付条件。")}</p>
               <div className="ob-del-hero__meta">
                 <span><Icon name="clock" size={13} />{t("生成于 ")}{formatRelative(report.generatedAt, now)}</span>
@@ -337,14 +335,12 @@ export function DeliveryView({
                     <Icon name={busyStep ? "refresh" : "arrowRight"} size={15} className={busyStep ? "ob-spin" : ""} />{t("下一步：")}{nextTitle}
                   </button> : <button type="button" className="ob-del-btn ob-del-btn--ghost" onClick={() => navigate && navigate("recipes")} data-del-action="next-step">
                     <Icon name="sparkle" size={15} />{t("查看我的配方")}</button>}
+                <button type="button" className="ob-del-btn ob-del-btn--ghost" onClick={() => navigate && navigate("doctor")}>
+                  <Icon name="shield" size={15} />{t("查看体检详情 ")}</button>
               </div>
             </div>
             <div className="ob-del-hero__seal">
               <VerdictSeal verdict={verdict} guide={guide} />
-              <div className="ob-del-hero__sealcap">
-                <span><i className={cx("is-dot", `is-${verdict.tone}`)} />{VERDICT_HEADLINE()[verdict.tone] || t("按清单逐项确认")}</span>
-                <button type="button" className="ob-textbtn ob-textbtn--light" onClick={() => navigate && navigate("doctor")}>{t("查看体检详情 ")}<Icon name="arrowUpRight" size={12} /></button>
-              </div>
             </div>
           </section>
 
@@ -382,7 +378,7 @@ export function DeliveryView({
             </div>
             <div className="ob-del-stat">
               <span className="ob-del-stat__label"><Icon name="target" size={13} />{t("接入引导")}</span>
-              <strong>{guide.done}<small> / {guide.total}{t(" 步")}</small></strong>
+              <strong>{guide.done}<small> / {guide.total}{countUnit(guide.total, " 步", "step", "steps")}</small></strong>
               <small>{guide.complete ? t("四步接入已全部完成") : t("下一步：{{v0}}", {
               v0: nextTitle
             })}</small>
@@ -415,7 +411,7 @@ export function DeliveryView({
             v0: guide.done,
             v1: guide.total
           })}>
-                <div className="ob-del-progress__num"><strong>{guide.percent ?? 0}<small>%</small></strong><span>{guide.done} / {guide.total}{t(" 步")}</span></div>
+                <div className="ob-del-progress__num"><strong>{guide.percent ?? 0}<small>%</small></strong><span>{guide.done} / {guide.total}{countUnit(guide.total, " 步", "step", "steps")}</span></div>
                 <div className="ob-del-progress__bar"><i style={{
                 width: `${Math.max(0, Math.min(100, guide.percent || 0))}%`
               }} /></div>
@@ -434,7 +430,7 @@ export function DeliveryView({
                   <span className="ob-eyebrow ob-eyebrow--muted">{t("DELIVERY CHECKLIST / 交付清单")}</span>
                   <h3 id="ob-del-checks-title">{t("六件事，一项一项核对")}</h3>
                 </div>
-                <span className="ob-del-countchip">{checklist.filter(item => item.tone === "ok").length} / {checklist.length}{t(" 项通过")}</span>
+                <span className="ob-del-countchip">{checklist.filter(item => item.tone === "ok").length} / {checklist.length}{countUnit(checklist.length, " 项通过", "check passed", "checks passed")}</span>
               </header>
               {checklist.length ? <ul className="ob-del-checklist">
                   {checklist.map(item => <ChecklistItem key={item.key} item={item} />)}
@@ -457,7 +453,7 @@ export function DeliveryView({
                   </div>
                   <div>
                     <dt><Icon name="library" size={13} />{t("标准与注入")}</dt>
-                    <dd><strong>{standards.enabled ?? 0} / {standards.total ?? 0}{t(" 条启用")}</strong><span>{injection.enabled ? injection.bound ? t("systemPrompt 已挂载") : t("尚未挂载 systemPrompt") : t("注入开关已关闭")}{t(" · 预算 ")}{fmt(injection.budget?.maxChars)} + {fmt(injection.budget?.contextualMaxChars)}{t(" 字")}</span></dd>
+                    <dd><strong>{standards.enabled ?? 0} / {standards.total ?? 0}{countUnit(standards.total ?? 0, " 条启用", "standard enabled", "standards enabled")}</strong><span>{injection.enabled ? injection.bound ? t("systemPrompt 已挂载") : t("尚未挂载 systemPrompt") : t("注入开关已关闭")}{t(" · 预算 ")}{fmt(injection.budget?.maxChars)} + {fmt(injection.budget?.contextualMaxChars)}{t(" 字")}</span></dd>
                   </div>
                   <div>
                     <dt><Icon name="layers" size={13} />{t("场景配方")}</dt>
@@ -465,7 +461,7 @@ export function DeliveryView({
                       v0: recipes.activeName || t("未命名")
                     }) : recipes.total ? t("已有 {{v0}} 个，尚未启用", {
                       v0: recipes.total
-                    }) : t("还没有配方")}</strong><span>{injection.activeSessions ?? 0}{t(" 个活动会话正在接收注入")}</span></dd>
+                    }) : t("还没有配方")}</strong><span>{injection.activeSessions ?? 0}{countUnit(injection.activeSessions ?? 0, " 个活动会话正在接收注入", " active session receiving injection", " active sessions receiving injection")}</span></dd>
                   </div>
                   <div>
                     <dt><Icon name="shield" size={13} />{t("健康体检")}</dt>
@@ -478,7 +474,7 @@ export function DeliveryView({
                   </div>
                   <div>
                     <dt><Icon name="history" size={13} />{t("快照与洞察")}</dt>
-                    <dd><strong>{history.count ?? 0} / {history.limit ?? 24}{t(" 份快照")}</strong><span>{insights.hasActivity ? t("洞察记录自 {{v0}}；覆盖 {{v1}}%", {
+                    <dd><strong>{history.count ?? 0} / {history.limit ?? 24}{countUnit(history.limit ?? 24, " 份快照", "snapshot", "snapshots")}</strong><span>{insights.hasActivity ? t("洞察记录自 {{v0}}；覆盖 {{v1}}%", {
                       v0: insights.since ? formatRelative(insights.since, now) : "—",
                       v1: coveragePercent
                     }) : t("洞察尚无记录；仍可随时开始累积")}</span></dd>

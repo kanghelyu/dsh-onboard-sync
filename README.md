@@ -5,7 +5,7 @@
 
 [![Release](https://img.shields.io/github/v/release/kanghelyu/dsh-onboard-sync?label=release)](https://github.com/kanghelyu/dsh-onboard-sync/releases) [![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-8fe3b0)](LICENSE) [![DSH plugin](https://img.shields.io/badge/DSH%20plugin-%E2%89%A50.3.0--rc.2-59d8ff)](https://github.com/kanghelyu/dsh-onboard-sync)
 
-同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8），在**团队洞察**里查看哪些规范真的抵达了 Agent、哪些形成了盲区（v9），并用**场景配方**给不同角色 / 任务一键切换标准组合、用**交付健康**把状态收束成一份可核对、可带走的发布报告（v10）。**v11** 把导航收敛为「常用 4 项 + 可折叠的进阶工具 8 项」，并交付完整英文界面；界面语言跟随 DSH 宿主语言自动切换（中文宿主 → 简体中文，其它语言 → 英文）。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
+同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8），在**团队洞察**里查看哪些规范真的抵达了 Agent、哪些形成了盲区（v9），并用**场景配方**给不同角色 / 任务一键切换标准组合、用**交付健康**把状态收束成一份可核对、可带走的发布报告（v10）。**v11** 把导航收敛为「常用 4 项 + 可折叠的进阶工具 8 项」，并交付完整英文界面；界面语言跟随 DSH 宿主语言自动切换（中文宿主 → 简体中文，其它语言 → 英文）。**v11.1** 按用户反馈做减负复盘：每页只留一个安静的名词标题与一条主操作，把口号式大标题、重复说明与装饰性数字移出视线（仍保留在 DOM 与无障碍语义中）；并补齐残留英文与英文单复数（如 `1 prompt injection`、`1 records`），经过两轮复审与真实 DSH 走查。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
 
 | 生效方式 | 进入哪里 | 适合什么 |
 | --- | --- | --- |
@@ -16,10 +16,10 @@
 当规则修订合并后，DSH 的下一轮上下文组装会直接使用新快照，不需要重启、也不需要向对话里追加一条「规范更新了」的噪声消息。
 
 - 插件源码（公开，MITNC-1.0）：<https://github.com/kanghelyu/dsh-onboard-sync>
-- 预构建安装包：[GitHub Releases · v11.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.0.0)
+- 预构建安装包：[GitHub Releases · v11.1.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.1.0)
 - 团队标准仓库（私有；默认演示仓库，可在设置里换成你的仓库）：<https://github.com/kanghelyu/dsh-onboard-sync-standards>
 - 插件市场：已投稿 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)（投稿与收录状态见文末「插件市场与开源」）
-- 当前版本：`11.0.0`（见 `package.json`、`CHANGELOG.md` 与项目内「同步动态」页脚）。
+- 当前版本：`11.1.0`（见 `package.json`、`CHANGELOG.md` 与项目内「同步动态」页脚）。
 
 ---
 
@@ -52,19 +52,19 @@
 
 ## 界面预览
 
-![v11 总览（英文宿主）：更简单的首屏，常用 4 项 + 可折叠进阶工具](docs/screenshots/v11/01-overview-en-1440.png)
+![v11.1 总览（英文宿主）：一个安静的名词标题 + 紧凑同步条与四张统计卡，首屏回到工作本身](docs/screenshots/v11.1/01-overview-en-1440.png)
 
-![v11 流程桥（英文宿主）：把团队标准编译成可执行的 DeepSeek Flow 工作流](docs/screenshots/v11/05-bridge-en-1440.png)
+![v11.1 流程桥（英文宿主）：把团队标准编译成可执行的 DeepSeek Flow 工作流](docs/screenshots/v11.1/05-bridge-en-1440.png)
 
-![v11 团队洞察（英文宿主）：哪些标准真正抵达了 Agent，哪些形成了盲区](docs/screenshots/v11/06-insights-en-1440.png)
+![v11.1 团队洞察（英文宿主）：100px 覆盖环与完整图例，覆盖条取代海报](docs/screenshots/v11.1/06-insights-en-1440.png)
 
-![v11 交付健康（英文宿主）：结论、引导与报告统一英文](docs/screenshots/v11/07-delivery-en-1440.png)
+![v11.1 交付健康（英文宿主）：结论、引导与报告统一英文，compact 印章](docs/screenshots/v11.1/07-delivery-en-1440.png)
 
-![v11 总览（中文宿主）：完整简体中文，与英文版共用同一套布局](docs/screenshots/v11/09-overview-zh-1440.png)
+![v11.1 总览（中文宿主）：完整简体中文，与英文版共用同一套布局](docs/screenshots/v11.1/09-overview-zh-1440.png)
 
-![v11 场景配方（英文宿主）：预设、编辑器与预览](docs/screenshots/v11/02-recipes-en-1440.png)
+![v11.1 场景配方（英文宿主）：状态、拨盘、主操作与预设](docs/screenshots/v11.1/02-recipes-en-1440.png)
 
-> 以上为 v11.0.0 真实 DSH 运行实拍。更早版本的截图保留在 `docs/screenshots/v10/`、`v9/` 等目录，用于版本记录，不代表当前界面。
+> 以上为 v11.1.0 真实 DSH 运行实拍（完整 15 张含 390px 移动端见 [`docs/screenshots/README.md`](docs/screenshots/README.md)）；v11.0、v10 及更早版本的截图保留在 `docs/screenshots/v11/`、`v10/`、`v9/` 等目录，用于版本记录，不代表当前界面。
 
 <table>
 <tr>
@@ -169,7 +169,7 @@
 从 GitHub Release 装预构建包（已含 `lib/`，无需本地构建）：
 
 ```powershell
-dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v11.0.0/dsh-onboard-sync-11.0.0.tgz
+dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v11.1.0/dsh-onboard-sync-11.1.0.tgz
 ```
 
 把 `<你的profile>` 换成实际 DSH profile 名（`~/.dsh/profiles/` 下的目录名，例如 `web`、`desktop`）；装完重启对应 DSH profile。若之后在 dsh-market / DSH Discover 中看到本插件，也可以直接在市场里安装。
@@ -438,7 +438,16 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 
 ## 更简单的导航与全英文界面（v11）
 
-v10 已把「这组标准此刻该不该用、现在能不能交付」变成可操作的面板；v11 回答的是「第一次打开，先看什么、怎么找到要的东西」，以及来自用户的三条明确要求：**降低 UI 复杂度、简化使用；提供全英文版本；按 DSH 宿主语言自动切换**。这一版不新增 Host 能力、不改提示词、不新增工具，改动集中在导航信息架构、首屏与纯客户端语言层。
+v10 已把「这组标准此刻该不该用、现在能不能交付」变成可操作的面板；v11 回答的是「第一次打开，先看什么、怎么找到要的东西」，以及来自用户的三条明确要求：**降低 UI 复杂度、简化使用；提供全英文版本；按 DSH 宿主语言自动切换**。这一版不新增 Host 能力、不改提示词、不新增工具，改动集中在导航信息架构、首屏与纯客户端语言层。v11.0.0 发布后，用户复核反馈「感觉不够啊，没有完全翻译好，感觉还是复杂了一些，可能是页面字太多了，主次不分明哎」，并追加「最好带两次review」——v11.1.0 据此完成减负复盘、英文打磨与两轮真实 DSH 走查。
+
+### v11.1 · 减负复盘与英文打磨（当前版本）
+
+- **视觉减负（`src/client/styles-simplify.js`，204 行，最后加载）**：不改 Host、RPC 与功能逻辑，用 CSS 覆盖把编辑式「海报」压成工作面板。每页只留一个安静的名词标题（23px）与一条主操作；口号式 eyebrow / kicker、描述性长句、装饰 chip 与重复的页脚说明退出视线（仍在 DOM 中，无障碍标题与测试引用继续有效）。顶栏降到 54px，隐藏倒计时与 tagline；主区内边距收紧。
+- **总览**：深色口号海报换成一条紧凑 `.ob-syncbar`（状态点、此刻生效说明、仓库 / 分支 / 修订、立即同步、下次自动），下接四张统计卡、预算条与最近动态；`views/overview.jsx` 重排为这一条主线，不再出现第二段主张。
+- **洞察 / 交付 / 体检 / 配方**：团队洞察用一条覆盖条（100px 覆盖环 + 完整六态图例 + 操作）取代海报；交付健康把三态结论压成紧凑结论条 + 112px 静音印章，四步引导与清单紧随其后；体检把 82px 计数环与统计并排收进轻条；场景配方的 NOW 条只留状态、84px 拨盘、主操作与预设，重复说明与统计不再占首屏。
+- **390px 移动端**：`@container ob` 在 860 / 680px 两档重排；覆盖条、结论条与配方条单列，图例两列完整展开、不再被裁切；配方激活、交付复制 / 下载等主操作保持 40px 触控高度；搜索在窄屏收成图标。次要标签 / 文本链接仍可小于 40px（不宣称全站触控下限）。
+- **英文打磨**：新增 `countUnit()`（`src/client/i18n.js`）统一英文单复数，并把界面与 Host 生成文案在渲染 / 导出时残留的 `1 items`、`1 records`、`1 prompt injections` 等单复数问题一并扫掉。覆盖 `1 item / 1 record / 1 update / 1 render / 1 prompt injection / 1 tool call / 1 active session / 1 standard / 1 local snapshot / 1 workspace / 1 signal / 1 next move` 等单数形态，以及 `Also, 1 item` 一类拼接；英文表把计数标签改为 `Standards: N`、`Matches: N` 等不依赖词形的写法。中文宿主下仍原样返回中文。
+- **仍不翻译数据**：标准标题、规则正文、自定义配方名与工作区路径保持原文；英文层仍是纯客户端确定性映射，无模型调用、无新增网络请求。
 
 ### 导航：常用 4 项 + 可折叠的进阶工具 8 项
 
@@ -458,16 +467,17 @@ v10 已把「这组标准此刻该不该用、现在能不能交付」变成可�
   - **团队洞察**：行状态与描述、缺口与建议、页面提示、复制 / 导出的 Markdown 报告。
 - **数据不翻译**：标准标题、规则正文、自定义配方名、仓库 / 修订 / 工作区路径等是数据，按原文显示（英文界面里可能仍看到中文标准标题）；不调用模型、不把规则正文送去翻译、不新增网络请求。英文层在客户端完成，复制与下载共用同一份英文稿。
 - **给 Agent 的提示词不变**：自动注入仍是每条 ≤160 字符的英文 `prompt`（R12），Host 行为、RPC、GitHub 写路径与数据文件格式都未改。
-- 实现：`src/client/i18n.js`（语言检测 / `t()` / 订阅）、`src/client/i18n-en.js`（生成表，2,006 条）、`src/client/activity-i18n.js`、`src/client/host-delivery-i18n.js`、`src/client/host-insights-i18n.js` 与各视图接入；静态扫描 1,957 个 `t("…")` 字面 key 全部有英文映射（缺失 0）。
+- 实现：`src/client/i18n.js`（语言检测 / `t()` / `countUnit()` / 订阅）、`src/client/i18n-en.js`（生成表，**2,007 条**）、`src/client/activity-i18n.js`、`src/client/host-delivery-i18n.js`、`src/client/host-insights-i18n.js` 与各视图接入；静态扫描 37 个客户端源文件、2,369 处 `t("…")` 调用，1,918 个 `t("…")` 字面 key 全部有英文映射（另 1 个 `…` 为注释示例；缺失 0）。
 
-### v11 验证（冻结构建 `lib/client.rev = 257744a46946`）
+### v11.1 验证（冻结构建 `lib/client.rev = 91924742cd2f`）
 
-- `node --test test/*.test.mjs`：**268 / 268 PASS**（v10 基线 232 项全部保留 + 36 项新增：`i18n.test.mjs` 5、`activity-i18n.test.mjs` 7、`host-delivery-i18n.test.mjs` 6、`host-insights-i18n.test.mjs` 18；`recipes-host` 的交付版本断言更新为 11.0.0）。
-- 构建：`lib/client.js` **1,744,224 B** / rev `257744a46946` / sha256 `5cb3417405d53bf127e3b86fd0d19a939966b36bee6d8256c84d75490203a385`；`lib/index.js` **432,882 B** / sha256 `84f8378c6b4a6e991acdf8d4bee45a03ba46c4e7cd8c399dcdc430e183fa3c6b`；`package.json` 与 `PLUGIN_VERSION` 为 `11.0.0`。`node scripts/client-smoke.mjs` PASS（1,381 字面 `ob-*` class + 15 动态前缀）。
-- **真实 DSH Web GUI 验收**（独立 profile `onboard-v11`，真实私有标准仓库 11 条、rev `051c500`，1440×900）：DSH 英文（`en-US`）下走遍 13 个导航项，界面全英文；Overview / Activity / Authoring / Review / Doctor / Settings 可见 CJK = 0，其余仅剩规范标题、规则正文与仓库等工作区数据；13 个视图 overflow 0 / 超宽 0。DSH 中文（`zh-CN`）下 13 个导航项保持中文、无英文界面回退。最终构建下两种语言页脚均显示 `v11.0.0 · Onboard Sync`。
-- **真实导出**：英文宿主下 Team Insights「Export Markdown」下载 2,666 字符英文报告（CJK 仅规范标题），「Copy Markdown」内容一致（换行差异）；Delivery Health 与 Doctor 的复制 / 下载为同一英文稿（由单测与真实下载验证）。
-- **未重跑的边界**：v10 及更早的 `scripts/e2e*.mjs` 选择器和断言面向旧的 13 项平铺导航与旧文案，未作为 v11 的验收运行，也不计入通过数；v11 采用「268 项单测 + 客户端 smoke + 真实 DSH 13 个导航项 × 中英文走查 + 真实导出 / 剪贴板 / 下载」作为验收。Host 行为与提示词未改，由原有单测回归覆盖。
-- 证据、12 张截图与已知边界见 [`docs/iterations/v11.0.0.md`](docs/iterations/v11.0.0.md) 与 [`docs/screenshots/README.md`](docs/screenshots/README.md)。
+- `node --test test/*.test.mjs`：**269 / 269 PASS**（v11.0 基线 268 项全部保留 + `i18n.test.mjs` 新增 `countUnit` 1 项；`recipes-host` 的交付版本断言更新为 11.1.0）。
+- 构建：`lib/client.js` **1,757,885 B** / rev `91924742cd2f` / sha256 `7770dcfe6591e2fd26d5a7151d05258bc2edc914b44d67e79095fb9696dce39b`；`lib/index.js` **432,882 B** / sha256 `89dd99f7505834ac9b47ad013e048605aa873c27eaafc2d6f7bbc656ce231f63`；`package.json` 与 `PLUGIN_VERSION` 为 `11.1.0`。`node scripts/client-smoke.mjs` PASS（1,367 字面 `ob-*` class + 15 动态前缀）。
+- **真实 DSH Web GUI 验收**（独立验证 profile `onboard-v11`，数据目录 `.tmp/v11-home`，端口 56881，真实私有标准仓库 11 条、rev `051c500`，最终验证实例 `.tmp/server-v28.log`）：英文宿主（`en-US`）与中文宿主（`zh-CN`）各走遍全部 13 个导航项；两种语言下 13 个视图 overflow 0 / 超宽 0，桌面 1440×900 与 390×844 手机视口截图归档 [`docs/screenshots/v11.1/`](docs/screenshots/v11.1)（15 张）。
+- **英文残留复核**：英文宿主下 Overview / Activity / Authoring / Review / Doctor / Settings 可见 CJK = 0；其余视图的 CJK 仅来自标准标题、规则正文与仓库数据；最终实拍文本（316 行）扫描 `1 items / 1 renders / 1 records / 1 updates / 1 prompt injections / 1 active sessions / 1 local snapshots` 等单复数残留为 0；`i18n-en.js` 2,007 条中仅 1 条值因键本身是含中文占位符的 JSON 示例而含 CJK（`{"verify": <result>}`，值本身已英文）。中文宿主 13 个视图保持中文、无英文界面回退，两种语言页脚均显示 `v11.1.0 · Onboard Sync`。
+- **两轮 review**：第一轮在真实 DSH 中重走中英文桌面与 390 视口，逐页核对英文可见文本并重拍 15 张截图；据观察修掉移动端图例裁切、深色对比度与可见英文残留（英文表 08:40 改写计数标签，如 `Standards: N`、`Matches: N`、`Changes: N`），并把精简样式与响应式一起复核。第二轮在用户追加「最好带两次review」后重新冷构建、重走全部 13 个导航项（中英文桌面 + 390）并扫描实拍文本，修掉 `1 prompt injection / 1 tool call`、`1 records / 1 updates / 1 items` 等英文单复数残留（`countUnit` 接入视图与 `host-delivery-i18n.js`），随后复跑 269 项单测、smoke、文本审计与终版截图。详见 [`docs/iterations/v11.1.0.md`](docs/iterations/v11.1.0.md)。
+- **未重跑的边界**：v10 及更早的 `scripts/e2e*.mjs` 选择器面向旧的 13 项平铺导航与旧文案，未作为 v11 / v11.1 的验收运行，也不计入通过数；v11.1 采用「269 项单测 + 客户端 smoke + 真实 DSH 13 个导航项 × 中英文桌面 / 移动走查 + 文本残留扫描」作为验收。Host 行为与提示词未改，由原有单测回归覆盖；v11.1 未重跑真实「Export / Copy Markdown」点击下载（v11.0 的真实导出实测见 [v11.0 迭代记录](docs/iterations/v11.0.0.md)，v11.1 的导出英文与单复数由 `host-insights-i18n` / `host-delivery-i18n` 单测覆盖）。
+- v11.0.0 的历史验收（268 项、冻结构建 `257744a46946`、12 张旧截图）见 [`docs/iterations/v11.0.0.md`](docs/iterations/v11.0.0.md) 与 [`docs/screenshots/README.md`](docs/screenshots/README.md)。
 
 ---
 
@@ -595,16 +605,17 @@ release/         本地产出、不入库：预构建 tgz、SHA256SUMS、v2 介�
 
 ## 版本与迭代
 
-项目按大版本推进，每个版本都有评审记录、变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md)、[docs/iterations/v11.0.0.md](docs/iterations/v11.0.0.md) 与 [docs/iterations/](docs/iterations/)；十版结果、交付物、市场与视频状态及已知边界汇总在 [中文交付报告 docs/DELIVERY.md](docs/DELIVERY.md)，v11 为当前版本。
+项目按大版本推进，每个版本都有变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md)、[docs/iterations/v11.1.0.md](docs/iterations/v11.1.0.md)、[docs/iterations/v11.0.0.md](docs/iterations/v11.0.0.md) 与 [docs/iterations/](docs/iterations/)；十一个版本的结果、交付物、市场与 npm 状态及已知边界汇总在 [中文交付报告 docs/DELIVERY.md](docs/DELIVERY.md)，v11.1 为当前版本。
 
 ## 插件市场与开源
 
 - **源码公开**：本仓库以 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）公开；实际运行代码在 `src/`，构建产物在 `lib/`，`seed/` 是内置演示快照，便于无网络时离线启动。欢迎 Issue 与 PR。
-- **插件市场**：已向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交收录条目 —— [PR #25356 `Add kanghelyu/dsh-onboard-sync`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)，分类 `workflow`。最终收录以维护者审阅与合并为准；提交记录、本地预检与维护手册见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md)。
-- **市场物料**：卡片图标 [`assets/icon-180.png`](assets/icon-180.png)（由 [`scripts/make-market-icon.py`](scripts/make-market-icon.py) 按产品轨道标生成），商店截图由根目录 [`screenshots.json`](screenshots.json) 声明（8 张 v10 实测截图），预构建包见 [Releases · v10.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v10.0.0)（当前公开重打包 `501,623 B` / sha256 `783f873f27e9b9482cf9135c703b774dcb9756cb0273d9f4f2c0efd0a5088d57`）。
+- **插件市场**：已向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交条目并已收录 —— 收录 PR [PR #25356 `Add kanghelyu/dsh-onboard-sync`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)，分类 `workflow`。v11.0.0 的条目更新为 [PR #25984](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25984)（tarball 固定到 v11.0.0，描述更新两级导航与中英文界面）；DeepSeek Flow v0.12.0 的条目更新为 [PR #25983](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25983)；v11.1.0 的条目更新 PR 在发布后提交，编号与状态记入 [docs/MARKETPLACE.md](docs/MARKETPLACE.md)。更新 PR 的最终收录以维护者审阅与合并为准；提交记录、本地预检与维护手册见该文件。
+- **市场物料**：卡片图标 [`assets/icon-180.png`](assets/icon-180.png)（由 [`scripts/make-market-icon.py`](scripts/make-market-icon.py) 按产品轨道标生成），商店截图由根目录 [`screenshots.json`](screenshots.json) 声明（8 张 v11.1 实测截图；完整 15 张见 `docs/screenshots/v11.1/`），预构建包见 [Releases · v11.1.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.1.0)（`dsh-onboard-sync-11.1.0.tgz`；大小与 SHA-256 以 Release 附件校验和及 `docs/DELIVERY.md` 记录为准）。
+- **npm 状态**：`dsh-onboard-sync@11.1.0`、`11.0.0` 与 `deepseek-flow@0.12.0` **尚未发布到 npm**（发布需账号 2FA 确认，用户先前选择暂缓）。npm 上最新仍为 `dsh-onboard-sync@10.0.0` 与 `deepseek-flow@0.11.4`；当前请使用上面的 GitHub Release tarball 安装/更新。
 - **边界**：团队标准仓库 `kanghelyu/dsh-onboard-sync-standards` 保持私有、不在本仓库内；本仓库与安装包不含 GitHub 令牌、用户数据、会话内容或私有仓库管理凭据。安装后请把数据源换成你自己的团队仓库。
 
-> 收录状态：**已提交 PR #25356（2026-12-22 00:23 +08），等待市场 CI 与维护者审阅**。市场收录由维护者决定，本仓库不预设结果；后续状态以 PR 页面为准。
+> 收录状态（截至 v11.1.0 发布时）：**v10.0.0 收录 PR #25356 已合入；v11.0.0 更新 PR #25984 与 DeepSeek Flow v0.12.0 更新 PR #25983 已提交，等待维护者审阅；v11.1.0 的更新 PR 在发布后提交**。市场收录由维护者决定，本仓库不预设结果；后续状态以 PR 页面与 `docs/MARKETPLACE.md` 为准。
 
 ## License
 

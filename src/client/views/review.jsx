@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../icons.jsx";
 import { useModalFocus } from "../modal.js";
 import { EmptyState, Skeleton, cx, formatRelative, shortSha } from "../ui.jsx";
-import { t } from "../i18n.js";
+import { countUnit, t } from "../i18n.js";
 const AUTOREFRESH_MS = 30000;
 const STATE_META = () => ({
   open: {
@@ -858,7 +858,7 @@ export function ReviewView({
                         {itemChecks.length > 0 && <span className="ob-review-checkdots" aria-hidden="true">
                             {itemChecks.map(check => <i key={check.key} className={check.ok ? "is-ok" : "is-bad"} />)}
                           </span>}
-                        {itemStats && itemStats.standards > 0 && <span>{itemStats.standards}{t(" 条规范")}</span>}
+                        {itemStats && itemStats.standards > 0 && <span>{itemStats.standards}{countUnit(itemStats.standards, " 条规范", " standard", " standards")}</span>}
                         {itemStats && (itemStats.additions > 0 || itemStats.deletions > 0) && <span className="ob-review-card__changes">
                             <span className="is-add">+{itemStats.additions}</span>
                             <span className="is-del">−{itemStats.deletions}</span>
@@ -1190,7 +1190,7 @@ export function ReviewView({
                   }) : detail.draft ? t("草稿 PR") : t("开放")}</dd>
                   </div>
                   <div><dt>{t("规范")}</dt><dd>{stats.standards ?? changes.length}{t(" 条 · +")}{stats.additions ?? 0} −{stats.deletions ?? 0}</dd></div>
-                  <div><dt>{t("提醒")}</dt><dd>{warnings.length}{t(" 条")}</dd></div>
+                  <div><dt>{t("提醒")}</dt><dd>{warnings.length}{countUnit(warnings.length, " 条", " warning", " warnings")}</dd></div>
                 </dl>
               </div>
 

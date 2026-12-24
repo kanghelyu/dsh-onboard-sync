@@ -86,3 +86,34 @@ tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0
 3. 打新 tag、创建 GitHub Release 并上传 `.tgz` 与校验值；同步更新市场条目中的 `tarball`（带新版本文件名/标签）、`icon` 若路径变更，以及本仓库 README 的安装命令与哈希。
 4. 市场条目只改自己的 `data/plugins/kanghelyu__dsh-onboard-sync.yml`；新 PR 不要手工编辑上游 README，也不要提交凭据。
 5. `release/` 产物（安装包、验收视频）不入版本库；公开交付的哈希与路径记录在本文件、迭代记录和交付报告。
+
+---
+
+## 5. v11.0.0 发布记录（2026-12-24）
+
+> §1–§4 保留 2026-12-22 的 v10.0.0 公开化与首次投稿记录；§5 为 v11.0.0 发布时的记录；当前版本与市场状态以 §6 为准。
+
+| 项 | 状态 |
+| --- | --- |
+| 当前版本 | `dsh-onboard-sync@11.0.0`；DeepSeek Flow `deepseek-flow@0.12.0`（DSF 仓库独立发布） |
+| GitHub Release | [onboard v11.0.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.0.0)（tag `bc61986`）：`dsh-onboard-sync-11.0.0.tgz` 610,973 B / sha256 `ca95d260d8caa853070cb66e37e1df6a9557cad272ecbac1d0ddcaf32bf77864`；`SHA256SUMS.txt` 只列安装包。已重新下载核对哈希一致 |
+| 插件市场更新 PR | onboard：[PR #25984](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25984) — tarball 固定到 `v11.0.0`，描述更新两级导航与随 DSH 语言切换的中英文界面；DeepSeek Flow：[PR #25983](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25983) — tarball 固定到 `v0.12.0`，描述补充下载量、热度/最新/相关度排序与模糊搜索。两条 PR 均基于最新 `origin/main` 重建、运行 `node scripts/generate-readme.mjs` 同步 `README.md` / `README.zh.md`；CI 与维护者审阅进行中，最终收录以合并为准 |
+| npm | **未发布 v11.0.0**：发布需要账号 2FA 网页确认；两次生成的确认链接均未完成批准（第一次过期；第二次在用户明确选择「先不要发布 npm」后中止）。npm 上最新仍为 `dsh-onboard-sync@10.0.0`、`deepseek-flow@0.11.4`；当前请使用 GitHub Release tarball 安装 |
+| 截图物料 | `screenshots.json` 已切换为 8 张 v11 实拍（英文 7 张 + 中文总览 1 张），见 [docs/screenshots/README.md](screenshots/README.md) 与 [v11 迭代记录](iterations/v11.0.0.md) |
+| 条目文件 | `data/plugins/kanghelyu__dsh-onboard-sync.yml`、`data/plugins/kanghelyu__dsh-deepseek-flow.yml` |
+
+---
+
+## 6. v11.1.0 发布记录（2026-12-24）
+
+> 当前版本与市场状态以本节为准。v11.0.0 是 v11 首次发布（两级导航 + 中英文界面随 DSH 语言切换）；v11.1.0 是发布后按用户反馈做的减负复盘与英文打磨。
+
+| 项 | 状态 |
+| --- | --- |
+| 当前版本 | `dsh-onboard-sync@11.1.0`（v11.0.0 的后续修补版；DeepSeek Flow 仍为 `deepseek-flow@0.12.0`，独立仓库发布） |
+| GitHub Release | [onboard v11.1.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.1.0)：`dsh-onboard-sync-11.1.0.tgz` **617,873 B** / sha256 `b48b8746cf1ae2db4d15fd0f726213b4e9986cc10f388fa0f9647152146b48a0` / `shasum` `bdf0a278b15ca664f7baf6bea43b99fe2b6f9b6d`；`SHA256SUMS.txt` 只列安装包。解包 24 个文件 / 2,488,171 B；已解包核对包内 README / CHANGELOG 与发布提交一致 |
+| 版本验收 | `lib/client.rev = 91924742cd2f`；269/269 单测 PASS、客户端 smoke PASS（1,367 字面 `ob-*` class + 15 动态前缀）；真实 DSH `onboard-v11` profile 下中英文桌面 13 项 × 2 + 英文 390px 移动走查、文本审计与两轮复审（自审，非独立第三方）；详见 [iterations/v11.1.0.md](iterations/v11.1.0.md) 与 [ACCEPTANCE.md](ACCEPTANCE.md) |
+| 插件市场更新 PR | onboard v11.1.0 更新 PR：**待发布后提交并回填编号**（tarball 固定到 `v11.1.0`，描述更新减负复盘、英文单复数与两轮走查；基于最新 `origin/main`、运行 `node scripts/generate-readme.mjs` 并过 `check-submission`）。v11.0.0 更新 PR [#25984](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25984) 与 DeepSeek Flow v0.12.0 更新 PR [#25983](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25983) 在本次发布时仍待维护者审阅 |
+| npm | **未发布 v11.1.0**：发布需要账号 2FA 网页确认；此前的 v11.0.0 发布尝试中，用户明确选择「先不要发布 npm」，本版未再发起。npm 上最新仍为 `dsh-onboard-sync@10.0.0`、`deepseek-flow@0.11.4`；当前请使用 GitHub Release tarball 安装 |
+| 截图物料 | `screenshots.json` 为 8 张 v11.1 实拍（英文 7 张 + 中文总览 1 张）；完整 15 张（11 英文桌面 + 1 中文总览 + 3 张 390px 移动）在 [docs/screenshots/v11.1/](screenshots/v11.1/)，索引见 [docs/screenshots/README.md](screenshots/README.md) |
+| 条目文件 | `data/plugins/kanghelyu__dsh-onboard-sync.yml`（onboard）、`data/plugins/kanghelyu__dsh-deepseek-flow.yml`（DeepSeek Flow，本仓库仅留档，改动在 DSF 仓库/其 PR） |

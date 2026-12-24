@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../icons.jsx";
 import { useModalFocus } from "../modal.js";
 import { CopyButton, EmptyState, Skeleton, cx, formatRelative } from "../ui.jsx";
-import { t } from "../i18n.js";
+import { countUnit, getLanguage, t } from "../i18n.js";
 import { localizeInsightsAnalysis, renderEnglishInsightsMarkdown } from "../host-insights-i18n.js";
 const STATUS_ORDER = ["active", "read", "searched", "budget", "silent", "disabled"];
 const STATUS_META = () => ({
@@ -131,7 +131,7 @@ function CoverageDonut({
       <div className="ob-ins-donut__center" aria-hidden="true">
         <strong>{percent}<small>%</small></strong>
         <span>{t("规范被触达")}</span>
-        <em>{fmt(reached)} / {fmt(total)}{t(" 条")}</em>
+        <em>{fmt(reached)} / {fmt(total)}{countUnit(total, " 条", "standard", "standards")}</em>
       </div>
     </div>;
 }
@@ -204,7 +204,7 @@ function describeRecent(entry, titleById) {
   if (entry.kind === "tool_search") {
     if (entry.hits) return t("命中 {{v0}} 条{{v1}}", {
       v0: entry.hits,
-      v1: titles.length ? `：${titles.join("、")}${more}` : ""
+      v1: titles.length ? `${getLanguage() === "en" ? ": " : "："}${titles.join(getLanguage() === "en" ? ", " : "、")}${more}` : ""
     });
     return t("未命中{{v0}}", {
       v0: entry.miss ? t(" · 出现 1 次检索缺口") : ""
@@ -528,11 +528,8 @@ export function InsightsView({
         </div>}
 
       <section className="ob-ins-hero" aria-labelledby="ob-ins-hero-title">
-        <div className="ob-ins-hero__bg" aria-hidden="true"><i /><i /><i /></div>
+        <h2 id="ob-ins-hero-title" className="ob-sr-only">{t("团队洞察")}</h2>
         <div className="ob-ins-hero__copy">
-          <span className="ob-ins-kicker"><i />OBSERVE · LEARN · IMPROVE</span>
-          <h2 id="ob-ins-hero-title">{t("让每一条标准，")}<em>{t("都被看见。")}</em></h2>
-          <p>{t("把“写下来”变成“真的用上”。洞察只从真实发生的上下文注入与工具调用里学习， 帮你找到被低估的规范、被挤出的约束和值得补充的主题。")}</p>
           <div className="ob-ins-hero__meta">
             <span><Icon name="clock" size={13} />{t("观测起点 ")}{relativeTime(localized.since, nowValue, t("刚刚"))}</span>
             <span><Icon name="activity" size={13} />{t("最近更新 ")}{relativeTime(localized.updatedAt, nowValue, "—")}</span>
@@ -631,13 +628,13 @@ export function InsightsView({
               <span className="ob-eyebrow ob-eyebrow--muted">{t("WORKSPACES / 工作区热度")}</span>
               <h3 id="ob-ins-workspaces-title">{t("工作区热度")}</h3>
             </div>
-            <span className="ob-ins-panel__count">{workspaces.length}<small>{t(" 个")}</small></span>
+            <span className="ob-ins-panel__count">{workspaces.length}<small>{countUnit(workspaces.length, " 个", " workspace", " workspaces")}</small></span>
           </header>
           {workspaces.length ? <ul className="ob-ins-works">
               {workspaces.map(workspace => <li key={workspace.cwd || workspace.label} data-ins-workspace={workspace.label}>
                   <div className="ob-ins-works__top">
                     <span className="ob-ins-works__name"><Icon name="repo" size={13} />{workspace.label}</span>
-                    <span className="ob-ins-works__nums"><b>{fmt(workspace.renders)}</b>{t(" 次 · ")}{fmt(workspace.chars)}{t(" 字")}</span>
+                    <span className="ob-ins-works__nums"><b>{fmt(workspace.renders)}</b>{countUnit(workspace.renders, " 次 · ", " render · ", " renders · ")}{fmt(workspace.chars)}{t(" 字")}</span>
                   </div>
                   <div className="ob-ins-works__track" aria-hidden="true"><i style={{
                 width: `${Math.max(6, Math.round((Number(workspace.renders) || 0) / maxWorkspaceRenders * 100))}%`
@@ -704,7 +701,7 @@ export function InsightsView({
               <span className="ob-eyebrow ob-eyebrow--muted">{t("QUALITY SIGNALS / 质量信号")}</span>
               <h3 id="ob-ins-quality-title">{t("值得关注的地方")}</h3>
             </div>
-            <span className="ob-ins-panel__count">{gapList.length}<small>{t(" 条")}</small></span>
+            <span className="ob-ins-panel__count">{gapList.length}<small>{countUnit(gapList.length, " 条", " signal", " signals")}</small></span>
           </header>
           {gapList.length ? <>
               <ul className="ob-ins-gaps">
@@ -726,7 +723,7 @@ export function InsightsView({
               <span className="ob-eyebrow ob-eyebrow--muted">{t("NEXT MOVES / 下一步")}</span>
               <h3 id="ob-ins-suggests-title">{t("把洞察变成动作")}</h3>
             </div>
-            <span className="ob-ins-panel__count">{suggestions.length}<small>{t(" 条")}</small></span>
+            <span className="ob-ins-panel__count">{suggestions.length}<small>{countUnit(suggestions.length, " 条", " next move", " next moves")}</small></span>
           </header>
           {suggestions.length ? <ul className="ob-ins-suggest">
               {suggestions.map(item => <li key={item.id} className={cx("ob-ins-suggest__item", `is-${item.tone || "info"}`)} data-ins-suggestion={item.id}>
@@ -749,7 +746,7 @@ export function InsightsView({
             <span className="ob-eyebrow ob-eyebrow--muted">{t("RECENT / 最近观测")}</span>
             <h3 id="ob-ins-recent-title">{t("最近观测")}</h3>
           </div>
-          <span className="ob-ins-panel__count">{fmt(localized.recent?.length || 0)}<small>{t(" 条记录")}</small></span>
+          <span className="ob-ins-panel__count">{fmt(localized.recent?.length || 0)}<small>{countUnit(localized.recent?.length || 0, " 条记录", " record", " records")}</small></span>
         </header>
         {recent.length ? <ol className="ob-ins-timeline">
             {recent.map((entry, index) => <li key={`${entry.at || "event"}-${index}`} className={cx("ob-ins-event", `is-${entry.kind || "event"}`)} data-ins-event={entry.kind || "event"}>

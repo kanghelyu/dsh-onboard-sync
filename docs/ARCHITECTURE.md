@@ -414,3 +414,15 @@ v11 只改客户端：**没有新增 Host 模块、RPC、工具、提示词或 G
 - **测试**：`test/i18n.test.mjs`（locale 映射、插值、切换 / 回退）、`test/activity-i18n.test.mjs`（7 类模板 + 中文直通 + 数据保留）、`test/host-delivery-i18n.test.mjs`（6 组：结论 / 引导 / 清单 / 报告 / 中文直通 / 数据保留）、`test/host-insights-i18n.test.mjs`（18 组：行状态 / 缺口 / 建议 / 导出 / 中文直通 / 数据保留）；`recipes-host` 的版本断言更新为 11.0.0；全套 268 项。`client-smoke` 覆盖 1,381 字面 class + 15 动态前缀（rev `257744a46946`）。真实 DSH 验收与未重跑旧 E2E 的边界见 [v11 迭代记录](iterations/v11.0.0.md) 与 `ACCEPTANCE.md`。
 - **扩展点**：新增界面文案必须经 `t()` 并在 `i18n-en.js` 补英文；新增 Host 生成的动态文案需在对应的 `*-i18n.js` 增补模板 + 单测，不得在 JSX 里散落 `getLanguage()==="en" ? … : …` 三元表达式；新增视图须加入 `NAV_GROUP_DEFS`（默认归进阶工具，确属日常路径才放进常用）并保持 `ADVANCED_VIEWS` 同步；不得在数据层翻译标准正文 / 标题 / 路径。
 - **不变量的 v11 补充**：46. 语言只由 DSH locale 决定，不新增插件级语言开关 / 本地偏好；`zh*` → 中文、其它 → 英文，未知回退英文。47. 切换语言不重置业务状态：`App` 仅因 `key={lang}` 重建，重新读取同一 `status` / RPC；不写设置、不触发同步或 GitHub。48. 英文层不得改变任何数字、修订号、仓库 slug、路径、错误原文或规范数据正文；中文模式所有 `*-i18n` 必须逐字节原样返回（单测守护）。49. 英文界面下 `t("…")` 字面 key 覆盖必须为 0 缺失（静态扫描 + `i18n.test`）；导航折叠不得隐藏能力：所有旧视图键仍可通过侧栏展开 / 命令面板 / `localStorage` 打开。
+
+---
+
+## v11.1 · 界面减负复盘与英文单复数打磨
+
+v11.1 仍为纯客户端迭代（唯一 Host 改动是 `src/host/onboard.js` 的 `PLUGIN_VERSION = "11.1.0"`），无新增 RPC、工具、提示词、网络请求或 GitHub 写路径。
+
+- **CSS 减负覆盖层（`src/client/styles-simplify.js`，204 行）**：在 `styles.js` 末尾最后加载，纯样式覆盖：口号式 eyebrow / kicker、描述长句、装饰性数字与旧首屏装饰退出视线，仍留在 DOM 与无障碍语义中（视图标题 `aria-labelledby`、命令面板与测试选择器不受影响）；顶栏收紧到 54px，主区内边距收紧。`@container ob` 在 860 / 680px 重排，覆盖条 / 结论条 / 配方条单列、洞察与配方图例完整展开；主操作保持 40px 触控高度，窄屏搜索收成图标。
+- **视图结构**：`views/overview.jsx` 重排为紧凑 `.ob-syncbar`（状态点、此刻生效说明、仓库 / 分支 / 修订、立即同步、下次自动）+ 四张统计卡 + 预算条 + 最近动态；`insights.jsx` 用覆盖条 + 100px 覆盖环 + 完整图例；`delivery.jsx` 用结论条 + 112px 印章；`doctor.jsx` 82px 环并排；`recipes.jsx` NOW 条 + 84px 拨盘 + 预案；`authoring / flow / injection / review / settings / standards`（以及总览 / 配方 / 洞察 / 交付 / 体检 / 动态）页头改为名词标题，取原有 `t()` 中文源 key 的英文短标签。所有数据读取与 RPC 契约不变。
+- **英文单复数（`i18n.js` → `countUnit(count, zhUnit, enSingular, enPlural)`）**：`en` 时返回 `count === 1 ? " " + 单数 : " " + 复数`，`zh` 时原样返回 `zhUnit`。接入 12 个视图（activity / authoring / bridge / delivery / doctor / flow / insights / overview / recipes / review / standards）与 `src/client/host-delivery-i18n.js`（交付 / 体检 / 报告）；`i18n-en.js` 2,007 条，计数标签改为不依赖词形的 `Standards: N`、`Matches: N`、`Changes: N`、`Also, N more` 等；中文源与中文渲染保持原字体。`activity-i18n.js` 的模板输出本无单数后缀，`host-insights-i18n.js` 仍保计数中性。
+- **不变量延续**：46–49 仍生效；英文仍不改数字、修订、路径、错误原文与规范数据；数据层不翻译；不新增语言开关或持久化字段。v11.1 只修英文单复数与界面层级，不改变注入、同步、审阅、配方或报告生成逻辑。
+- **测试与证据**：`node --test test/*.test.mjs` 269 项（新增 `countUnit`），`client-smoke` 1,367 字面 `ob-*` class + 15 动态前缀，终版 `lib/client.rev = 91924742cd2f`；真实 DSH 13 导航项 × 中英文 + 390 走查与文本审计见 [v11.1 迭代记录](iterations/v11.1.0.md) 与 [ACCEPTANCE.md](ACCEPTANCE.md) v11.1.0 节。两轮 review 为自审（非独立第三方）；未重跑旧 E2E。

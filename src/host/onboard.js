@@ -83,7 +83,7 @@ import {
 import { buildReleaseReport, renderReleaseReportMarkdown } from "./delivery.js";
 import { DRAFT_CONFLICT_REMOTE_CODE } from "../shared/remote-errors.js";
 
-export const PLUGIN_VERSION = "11.0.0";
+export const PLUGIN_VERSION = "11.1.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
 const INSIGHTS_PERSIST_DEBOUNCE_MS = 2500;

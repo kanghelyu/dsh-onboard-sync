@@ -229,7 +229,7 @@ test("active recipe overlays only automatic injection; global settings and tools
   assert.match(info.all, /Always write a rollback plan/);
 
   const delivery = host.deliveryReport();
-  assert.equal(delivery.report.version, "11.0.0");
+  assert.equal(delivery.report.version, "11.1.0");
   assert.equal(delivery.report.recipes.activeName, "发版检查");
   assert.deepEqual(delivery.report.standards, { total: 3, enabled: 2, always: 2, matching: 0, manual: 0 });
   assert.deepEqual(delivery.report.injection.budget, { maxChars: 2000, contextualMaxChars: 300 });

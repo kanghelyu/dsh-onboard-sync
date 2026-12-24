@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.jsx";
 import { ActivationBadge, EmptyState, PRIORITIES, PriorityBadge, Toggle, cx, formatRelative, laneOf } from "../ui.jsx";
-import { getLanguage, t } from "../i18n.js";
+import { countUnit, getLanguage, t } from "../i18n.js";
 const LANE_FILTERS = () => [{
   key: "all",
   label: t("全部")
@@ -138,7 +138,7 @@ export function StandardsView({
       <header className="ob-pagehead">
         <div>
           <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />LIBRARY <span className="ob-eyebrow__slash">/</span>{t(" 规范库")}</div>
-          <h1 className="ob-pagehead__title">{t("团队共识，一目了然。")}</h1>
+        <h1 className="ob-pagehead__title">{t("规范库")}</h1>
           <p className="ob-pagehead__desc">{t("每一条规范都是同一 GitHub 仓库里的一个 Markdown 文件。按优先级与生效方式筛选，点击卡片阅读完整正文；你的启停与分层调整只保存在本机。")}</p>
         </div>
         <div className="ob-pagehead__side">
@@ -200,7 +200,7 @@ export function StandardsView({
             </button>)}
         </div>
         <div className="ob-filterbar__meta">
-          <span>{t("显示 ")}<b>{visible.length}</b> / {standards.length}{t(" 条")}</span>
+          <span>{t("显示 ")}<b>{visible.length}</b> / {standards.length}{countUnit(standards.length, " 条", " standard", " standards")}</span>
           {isFiltered && <button type="button" className="ob-textbtn" onClick={clearFilters}>
               <Icon name="close" size={12} />{t(" 清除筛选")}</button>}
         </div>

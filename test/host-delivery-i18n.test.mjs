@@ -33,7 +33,7 @@ function cjkStrings(value, path = "", out = []) {
 const FIXTURE_NOW = "2026-12-21T09:10:00.000Z";
 
 const STATUS = {
-  version: "11.0.0",
+  version: "11.1.0",
   repository: {
     owner: "acme",
     repo: "standards",

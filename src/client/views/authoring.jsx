@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../icons.jsx";
 import { useModalFocus } from "../modal.js";
 import { ActivationBadge, LANES, Markdown, PRIORITIES, PriorityBadge, Tag, cx, formatChars, formatRelative, shortSha } from "../ui.jsx";
-import { t } from "../i18n.js";
+import { countUnit, t } from "../i18n.js";
 const MAX_DRAFTS = 20;
 const FIELD_LABELS = () => ({
   id: t("规范 ID"),
@@ -1162,7 +1162,7 @@ export function AuthoringView({
       <header className="ob-pagehead ob-authoring__head">
         <div className="ob-authoring__headcopy">
           <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />AUTHORING STUDIO<span className="ob-eyebrow__slash">/</span>{t("创作工坊")}</div>
-          <h1 className="ob-pagehead__title">{t("把踩过的坑，写成团队的下一次默认。")}</h1>
+        <h1 className="ob-pagehead__title">{t("创作工坊")}</h1>
           <p className="ob-pagehead__desc">{t("在本地起草、按结构校验，再用一个 Pull Request 把经验交给同伴评审。合入主分支后，下一轮同步就会带着它抵达每个人的上下文。")}</p>
         </div>
         <div className="ob-pagehead__side ob-authoring__stats">
@@ -1739,7 +1739,7 @@ export function AuthoringView({
                       <span className="ob-inspector__budgetnum">{t("注入前 ")}<strong>{check.budget.baselineChars}</strong>{t(" 字符")}</span>
                       <span className="ob-inspector__budgetarrow" aria-hidden="true">→</span>
                       <span className="ob-inspector__budgetnum">{t("加入后 ")}<strong>{check.budget.chars}</strong> <span className="ob-inspector__budgetcap">/ {check.budget.maxChars}{t(" 字符")}</span></span>
-                      <span className="ob-inspector__budgetpill">{t("已纳入 ")}{check.budget.included.length}{t(" 条")}</span>
+                      <span className="ob-inspector__budgetpill">{t("已纳入 ")}{check.budget.included.length}{countUnit(check.budget.included.length, " 条", " standard", " standards")}</span>
                     </div>
                     {check.budget.evicted.length > 0 && <p>{t("会被挤出的已有规则：")}{check.budget.evicted.map(id => `「${id}」`).join("、")}</p>}
                   </div>}

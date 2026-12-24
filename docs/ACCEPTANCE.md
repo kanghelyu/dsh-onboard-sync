@@ -389,3 +389,21 @@ v11 是**纯客户端界面迭代**：新增两级导航、首屏减负与运行
   - 覆盖范围限制：走查只看英文 1440 桌面；中文轮只核对 13 个导航项与中文不回退，不重复跑导出；未做 390 响应式、浅色主题、对比度扫描、读屏器或像素回归（v11 未改响应式断点与主题令牌，但新导航折叠按钮与两组间距没有 390 实拍）。公开资料仅说明这一限定，不宣称 v11 已通过 v10 的全视口矩阵。
 - **数据与隐私**：英文层全部为客户端确定性映射，不调用模型、不发送内容、不新增网络请求；不读取或写入宿主设置；标准标题 / 规则正文 / 路径不翻译。Host / 存储 / token 路径未改。
 - **未验证边界**：非 `zh*` 的所有语言统一英文（未逐语言验证）；DSH 宿主若不提供 locale 服务则回退英文（代码路径，未在真实宿主构造该故障）；实时切换：`i18n.js` 的 `setLanguage` / `onLanguageChange` 由单测覆盖，`entry.jsx` 对宿主 `locale.subscribe` 的订阅与 `key={lang}` 重渲染接线经代码审阅、最终构建的双语页脚核对；完整 DSH 设置页内的实时切换动作未由自动化驱动；未做人工母语审校。
+
+---
+
+## v11.1.0 验收说明（2026-12-24）
+
+v11.1 是 v11.0.0 发布后按用户反馈做的**界面减负复盘与英文打磨**，仍为纯客户端迭代：最后加载 `src/client/styles-simplify.js`、新增 `countUnit()` 并接入视图 / Host 文案英文渲染、页头改为名词标题；唯一 Host 改动是 `PLUGIN_VERSION = "11.1.0"`，不改 RPC、工具、提示词或 GitHub 写路径。验收口径为「269 项单测 + 客户端 smoke + 真实 DSH 13 个导航项 × 中英文桌面 / 英文 390 走查 + 实拍文本审计」；旧版 E2E 未重跑、不计入通过数。
+
+- **自动化**：`node --test test/*.test.mjs` **269/269 PASS**（v11.0 的 268 项全部保留；`i18n.test.mjs` 新增 `countUnit` 1 项；`recipes-host` 交付版本断言更新为 11.1.0）。`node scripts/client-smoke.mjs` PASS（1,367 字面 `ob-*` class + 15 动态前缀；bundle rev `91924742cd2f`）。
+- **构建**：`lib/client.js` **1,757,885 B** / sha256 `7770dcfe6591e2fd26d5a7151d05258bc2edc914b44d67e79095fb9696dce39b`；`lib/index.js` **432,882 B** / sha256 `89dd99f7505834ac9b47ad013e048605aa873c27eaafc2d6f7bbc656ce231f63`；`package.json` 与 `PLUGIN_VERSION` = `11.1.0`；seed 11 条。日志 `.tmp/final-v11.1-{unit,build,smoke}.log`。
+- **真实宿主走查**（独立 profile `onboard-v11`，`DSH_HOME=.tmp/v11-home`，端口 56881，真实私有标准仓库 @ `051c500`，最终实例 `.tmp/server-v28.log`，1440×900 + 390×844）：
+  - 英文（`en-US`）13 个导航项全英文：CJK 总数与分页为 Overview 0、Standards 25、Recipes 10、Activity 0、Authoring 0、Review 0、Bridge 11、Injection 13、StandardFlow 11、Insights 12、Delivery 1、Doctor 0、Settings 0；除规范标题 / 规则正文 / 路径等工作区数据外无界面中文；13 个视图 overflow 0 / 超宽 0。
+  - 中文（`zh-CN`）13 个导航项保持中文、各页 CJK 25（共 325），无英文界面回退；两种语言页脚均显示 `v11.1.0 · Onboard Sync`。
+  - 390×844 英文移动视口 13 个视图 `missing:false`、overflow 0 / 超宽 0，覆盖条 / 结论条 / 配方条单列，图例完整展开；截取洞察 / 交付 / 配方 3 张移动实拍。
+  - 终版 15 张实拍归档 [`docs/screenshots/v11.1/`](screenshots/v11.1/)（11 张英文桌面 + 1 张中文总览 + 3 张 390 移动），`screenshots.json` 声明 8 张商店截图。
+- **英文残留与文本审计**：`.tmp/text-en11.out.txt`（316 行）；7 行含 CJK，全部为规范数据（其中 1 行非标题数据为团队洞察建议引用的中文标准标题）；`1 items / 1 renders / 1 records / 1 updates / 1 prompt injections / 1 active sessions / 1 local snapshots` 等单复数残留 0（`.tmp/audit-final.out.txt`）。`i18n-en.js` 2,007 条，其中 1 条值因键本身是含中文占位符的 JSON 示例而带 CJK，值本身已英文。
+- **两轮 review（自审，非独立第三方）**：第一轮在真实 DSH 中走查中英文桌面与 390 视口、逐页核对可见英文文本并重拍截图，据观察修掉移动端图例裁切、深色对比度与可见英文残留（`i18n-en` 于 08:40 改写计数标签，如 `Standards: N`、`Matches: N`、`Changes: N`）。用户追加「最好带两次review」后，第二轮从冷构建重走全部 13 个导航项并扫描实拍文本，发现并修掉 `1 prompt injection / 1 tool call`、`1 records / 1 updates / 1 items` 等残留（`countUnit` 接入 12 个视图与 `host-delivery-i18n.js`，08:52），随后重建、重走、复跑 269 项单测 / smoke / 文本审计并重拍终版截图。
+- **发布产物**：`release/dsh-onboard-sync-11.1.0.tgz` 617,873 B / sha256 `b48b8746cf1ae2db4d15fd0f726213b4e9986cc10f388fa0f9647152146b48a0`，24 文件；解包已核对包内 README / CHANGELOG 与发布提交一致。
+- **已知边界**：v10 及更早 `scripts/e2e*.mjs` 未重跑、不计入 v11.1；本版未真实点击 Export / Copy Markdown 下载（v11.0 已实测，v11.1 的导出英文与单复数由 `host-insights-i18n` / `host-delivery-i18n` 单测覆盖）；390px 只拍英文、未做其它宽度 / 读屏器 / 完整 WCAG 量化 / 母语审校 / 像素回归；部分次要控件（标签 chip、文本按钮、开关等）低于 40px，仅主操作（配方激活、交付复制 / 下载）保持 40px；两轮 review 均为自审；npm 未发布（2FA 确认，用户此前选择暂缓），最新仍为 onboard 10.0.0 / DeepSeek Flow 0.11.4。完整说明见 [iterations/v11.1.0.md](iterations/v11.1.0.md) §4。

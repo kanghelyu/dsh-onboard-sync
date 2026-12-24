@@ -317,7 +317,7 @@ export function InjectionView({
       <header className="ob-pagehead">
         <div>
           <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />INJECTION LAB <span className="ob-eyebrow__slash">/</span>{t(" 注入实验室")}</div>
-          <h1 className="ob-pagehead__title">{t("刚刚好，才进入上下文。")}</h1>
+        <h1 className="ob-pagehead__title">{t("注入实验室")}</h1>
           <p className="ob-pagehead__desc">{t("不是把整座仓库塞进提示词，而是让每条标准走它该走的路：关键护栏常驻、场景规则命中才来、其余留在工具层。下面的预览由 Host 按真实规则实时渲染，与 DSH 组装使用同一份实现。")}</p>
         </div>
         <div className="ob-pagehead__side">

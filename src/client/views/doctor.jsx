@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../icons.jsx";
 import { useModalFocus } from "../modal.js";
 import { CopyButton, EmptyState, Skeleton, Toggle, cx, formatFullDate, formatRelative, shortSha } from "../ui.jsx";
-import { t } from "../i18n.js";
+import { countUnit, t } from "../i18n.js";
 import { localizeDoctorResponse, localizeHistoryCompareResponse, localizeHistoryEntry } from "../host-delivery-i18n.js";
 const STATUS_META = () => ({
   pass: {
@@ -259,16 +259,12 @@ function DocHero({
   }) : t("尚未体检");
   const createTitle = canCreate ? t("把当前规范与设置保存为本机快照") : t("先完成一次 GitHub 同步，才能创建本机快照");
   return <section className={cx("ob-doc-hero", `is-${tone}`)} aria-labelledby="ob-doc-hero-title">
-      <div className="ob-doc-hero__bg" aria-hidden="true"><i /><i /><i /></div>
       <div className="ob-doc-hero__main">
-        <span className="ob-eyebrow ob-eyebrow--light">
-          <span className="ob-eyebrow__dot" />V8 · DOCTOR &amp; TIME MACHINE<span className="ob-eyebrow__slash">/</span>{t("先诊断，再出发")}</span>
-        <h2 id="ob-doc-hero-title">{t("给同步做一次全身体检，")}<em>{t("也留住每一次标准的样子。")}</em></h2>
-        <p className="ob-doc-hero__desc">{t("只读检查 GitHub 仓库、同步链路、上下文注入、创作与审阅能力；再把本机每一次标准快照变成可对比、可回退的时间线。远端仓库，始终由你手动把关。")}</p>
+        <h2 id="ob-doc-hero-title">{t("健康体检")}</h2>
         <div className="ob-doc-hero__meta">
           <span><Icon name="repo" size={13} />{repoText}{repository.ref ? ` @ ${repository.ref}` : ""}</span>
           <span><Icon name="clock" size={13} />{recency}</span>
-          <span><Icon name="history" size={13} />{historyCount}{t(" 个本机快照")}</span>
+          <span><Icon name="history" size={13} />{historyCount}{countUnit(historyCount, " 个本机快照", " local snapshot", " local snapshots")}</span>
           {restoredLabel && <span className="is-restored"><Icon name="reset" size={13} />{t("当前副本来自快照「")}{restoredLabel}{t("」")}</span>}
         </div>
         <div className="ob-doc-hero__actions">
@@ -439,7 +435,7 @@ function DoctorPanel({
                         {section.hint && <p>{section.hint}</p>}
                       </div>
                       <span className={cx("ob-doc-section__count", `is-${worst}`)}>
-                        {passed}/{checks.length}{t(" 通过")}</span>
+                        {passed}/{checks.length}{countUnit(checks.length, " 通过", " check passed", " checks passed")}</span>
                     </header>
                     <ul className="ob-doc-checks">
                       {checks.map((check, checkIndex) => {
@@ -898,9 +894,9 @@ function TimePanel({
                 <input ref={labelInputRef} id="ob-doc-snapshot-label" type="text" value={modalLabel} maxLength={60} placeholder={t("例如：升级依赖前、发布 v1.4 基线")} disabled={busy} onChange={event => setModalLabel(event.target.value)} autoComplete="off" />
               </label>
               <div className="ob-doc-dialog__info">
-                <span><Icon name="layers" size={13} />{standardsCount}{t(" 条当前规范")}</span>
+                <span><Icon name="layers" size={13} />{standardsCount}{countUnit(standardsCount, " 条当前规范", " current standard", " current standards")}</span>
                 <span><Icon name="hash" size={13} />rev <code>{shortSha(status.revision, 9) || "—"}</code></span>
-                <span><Icon name="history" size={13} />{t("已有 ")}{history.length}/{historyLimit}{t(" 条快照")}</span>
+                <span><Icon name="history" size={13} />{t("已有 ")}{history.length}/{historyLimit}{countUnit(historyLimit, " 条快照", " snapshot", " snapshots")}</span>
               </div>
             </>}
 
@@ -910,7 +906,7 @@ function TimePanel({
                 <div className="ob-doc-dialog__row"><span>{t("快照")}</span><strong>{entry.label}</strong></div>
                 <div className="ob-doc-dialog__row"><span>{t("类型")}</span><span className={cx("ob-doc-kind", `is-${kindMeta(entry).tone}`)}><Icon name={kindMeta(entry).icon} size={11} />{kindMeta(entry).label}</span></div>
                 <div className="ob-doc-dialog__row"><span>{t("创建时间")}</span><span>{formatFullDate(entry.createdAt)}</span></div>
-                <div className="ob-doc-dialog__row"><span>{t("快照版本")}</span><span><code>{shortSha(entry.revision, 9) || "—"}</code> · {snapshotCount(entry)}{t(" 条规范")}</span></div>
+                <div className="ob-doc-dialog__row"><span>{t("快照版本")}</span><span><code>{shortSha(entry.revision, 9) || "—"}</code> · {snapshotCount(entry)}{countUnit(snapshotCount(entry), " 条规范", " standard", " standards")}</span></div>
               </div>
               <div className="ob-doc-dialog__toggle">
                 <div className="ob-doc-dialog__toggletext">
@@ -1004,7 +1000,7 @@ function TimePanel({
                         <span className="ob-doc-snap__meta">
                           <span><Icon name="clock" size={11} />{formatRelative(entry.createdAt, now)}</span>
                           <span><Icon name="hash" size={11} /><code>{shortSha(entry.revision, 9) || "—"}</code></span>
-                          <span><Icon name="layers" size={11} />{snapshotCount(entry)}{t(" 条")}</span>
+                          <span><Icon name="layers" size={11} />{snapshotCount(entry)}{countUnit(snapshotCount(entry), " 条", " standard", " standards")}</span>
                           <span><Icon name="file" size={11} />{formatBytes(entry.sizeBytes)}</span>
                         </span>
                       </button>

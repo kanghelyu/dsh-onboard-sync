@@ -274,7 +274,7 @@ export function SettingsView({
       <header className="ob-pagehead">
         <div>
           <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />PREFERENCES <span className="ob-eyebrow__slash">/</span>{t(" 设置")}</div>
-          <h1 className="ob-pagehead__title">{t("节奏、预算与数据源，都交给你。")}</h1>
+        <h1 className="ob-pagehead__title">{t("设置")}</h1>
           <p className="ob-pagehead__desc">{t("所有选项仅影响本机，不需要向仓库提交任何配置。团队默认由仓库维护；这里的选择是你个人的工作方式。")}</p>
         </div>
         <div className="ob-pagehead__side">

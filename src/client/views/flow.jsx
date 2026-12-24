@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.jsx";
 import { LANES, cx, formatChars, formatCountdown, formatRelative, formatSeconds, refLabel, shortSha, syncInfo } from "../ui.jsx";
-import { t } from "../i18n.js";
+import { countUnit, t } from "../i18n.js";
 const FLOW_EDGES = [{
   from: "source",
   to: "engine",
@@ -197,7 +197,7 @@ export function FlowView({
       <header className="ob-pagehead">
         <div>
           <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />FLOW CANVAS <span className="ob-eyebrow__slash">/</span>{t(" 标准流")}</div>
-          <h1 className="ob-pagehead__title">{t("一条从仓库到上下文的隐形流水线。")}</h1>
+        <h1 className="ob-pagehead__title">{t("标准流")}</h1>
           <p className="ob-pagehead__desc">{t("受 DeepSeek Flow 画布思路启发，把「同频」的同步与分层注入画成一张实时地图：左边是团队事实源，右边是 DSH 会话抵达点。每条连线都对应一份真实生效的规范。")}</p>
         </div>
         <div className="ob-pagehead__side">
@@ -258,7 +258,7 @@ export function FlowView({
               <div className="ob-node__facts">
                 <span><Icon name="flow" size={13} /> {refLabel(repository)}</span>
                 <span><Icon name="hash" size={13} /> {status.revision ? shortSha(status.revision, 8) : "seed"}</span>
-                <span><Icon name="library" size={13} /> {counts.total}{t(" 条规范")}</span>
+                <span><Icon name="library" size={13} /> {counts.total}{countUnit(counts.total, " 条规范", " standard", " standards")}</span>
               </div>
               <a className="ob-node__link" href={repository.url} target="_blank" rel="noreferrer noopener" onClick={event => event.stopPropagation()}>
                 <Icon name="github" size={14} />{t(" 在 GitHub 打开 ")}<Icon name="arrowUpRight" size={13} />
