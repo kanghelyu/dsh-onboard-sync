@@ -158,7 +158,7 @@ export function ActivityView({
           <span className={cx("ob-activity-stat__icon", `is-${info.tone}`)}><Icon name="repo" size={16} /></span>
           <div className="ob-activity-stat__repo">
             <strong>{repository.owner}/{repository.repo}</strong>
-            <span>{settings.paused ? t("自动轮询已暂停") : t("每 ") + formatSeconds(settings.refreshIntervalSeconds) + t("自动校验")} · rev {shortSha(status.revision, 8) || "seed"}</span>
+            <span>{settings.paused ? t("自动轮询已暂停") : t("每 ") + formatSeconds(settings.refreshIntervalSeconds) + " · " + t("自动校验")} · rev {shortSha(status.revision, 8) || "seed"}</span>
           </div>
           <button type="button" className="ob-btn ob-btn--outline ob-btn--sm" onClick={refresh} disabled={refreshing || status.syncing}>
             <Icon name="refresh" size={14} className={refreshing || status.syncing ? "ob-spin" : ""} />

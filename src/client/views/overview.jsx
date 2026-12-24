@@ -68,20 +68,48 @@ export function OverviewView({
   const showWarn = data.warnings?.length > 0;
   const showError = status.state === "error" && status.error;
   const syncTone = info.tone === "rose" ? "is-err" : info.tone === "amber" ? "is-warn" : info.tone === "mint" ? "" : "is-idle";
+  // Ring segments mirror the real lane distribution used by the injection
+  // budget below. A recipe overlay changes these counts, so read viewCounts.
+  const laneValues = [Math.max(0, Number(viewCounts.always) || 0), Math.max(0, Number(viewCounts.matching) || 0), Math.max(0, Number(viewCounts.manual) || 0)];
+  const laneTotal = laneValues.reduce((sum, value) => sum + value, 0);
+  const laneColors = ["#b1f7c9", "#78e3ee", "#ffd27d"];
+  let laneCursor = 0;
+  const laneStops = laneValues.map((value, index) => {
+    const end = laneCursor + (laneTotal > 0 ? value / laneTotal * 100 : 0);
+    const stop = `${laneColors[index]} ${laneCursor.toFixed(2)}% ${end.toFixed(2)}%`;
+    laneCursor = end;
+    return stop;
+  });
+  const laneRing = laneTotal > 0 ? `conic-gradient(${laneStops.join(", ")})` : "conic-gradient(rgba(255,255,255,.12) 0% 100%)";
   return <div className="ob-page ob-overview">
-      <div className="ob-pagehead">
-        <div>
-          <h1>{t("总览")}</h1>
+      <section className="ob-ovhero" aria-labelledby="ob-ovhero-title">
+        <div className="ob-ovhero__copy">
+          <span className="ob-ovhero__kicker"><i className="ob-ovhero__live" aria-hidden="true" />{t("团队标准")}<em aria-hidden="true">·</em>{t("实时同步")}</span>
+          <h1 id="ob-ovhero-title">{t("让对的规范，刚好在场。")}</h1>
+          <p className="ob-ovhero__lead">{t("团队标准从 GitHub 同步到每一次会话：该常驻的常驻，该命中的命中，其余按需检索。")}</p>
+          <div className="ob-ovhero__actions">
+            <button type="button" className="ob-ovhero__primary" onClick={() => navigate("standards")}>
+              <Icon name="library" size={15} />{t("浏览规范")}<span className="ob-ovhero__count">{counts.total}</span><Icon name="arrowRight" size={14} />
+            </button>
+            <button type="button" className="ob-ovhero__ghost" onClick={() => navigate("recipes")}>
+              <Icon name="layers" size={15} />{t("场景配方")}
+            </button>
+          </div>
         </div>
-        <div className="ob-pagehead__side">
-          <button type="button" className="ob-btn ob-btn--sm ob-btn--mint" onClick={() => navigate("standards")}>
-            <Icon name="library" size={14} />{t("浏览 ")}{counts.total}{countUnit(counts.total, " 条规范", " standard", " standards")}<Icon name="arrowRight" size={14} />
-          </button>
-          <button type="button" className="ob-btn ob-btn--sm" onClick={() => navigate("recipes")}>
-            <Icon name="layers" size={14} />{t("场景配方")}
-          </button>
-        </div>
-      </div>
+        <aside className="ob-ovhero__side" aria-label={t("分层分布")}>
+          <div className="ob-ovhero__ring" style={{ background: laneRing }} aria-hidden="true">
+            <div className="ob-ovhero__ringcore">
+              <strong>{viewCounts.total ?? laneTotal}</strong>
+              <span>{countUnit(viewCounts.total ?? laneTotal, " 条规范", "standard", "standards").trim()}</span>
+            </div>
+          </div>
+          <ul className="ob-ovhero__legend">
+            <li className={laneValues[0] === 0 ? "is-zero" : undefined}><i className="is-a" aria-hidden="true" />{t("常驻")}<b>{laneValues[0]}</b></li>
+            <li className={laneValues[1] === 0 ? "is-zero" : undefined}><i className="is-b" aria-hidden="true" />{t("场景追加")}<b>{laneValues[1]}</b></li>
+            <li className={laneValues[2] === 0 ? "is-zero" : undefined}><i className="is-c" aria-hidden="true" />{t("按需检索")}<b>{laneValues[2]}</b></li>
+          </ul>
+        </aside>
+      </section>
 
       <section className="ob-syncbar" aria-label={t("同步")}>
         <div className="ob-syncbar__main">
@@ -195,7 +223,7 @@ export function OverviewView({
         <section className="ob-card ob-budget">
           <div className="ob-card__head">
             <div>
-              <div className="ob-card__kicker">CONTEXT BUDGET</div>
+              <div className="ob-card__kicker">{t("每一次会话")}</div>
               <h2 className="ob-card__title">{t("上下文预算")}</h2>
             </div>
             <button type="button" className="ob-linkbtn" onClick={() => navigate("injection")}>{t("注入实验室 ")}<Icon name="arrowRight" size={14} />
@@ -239,7 +267,7 @@ export function OverviewView({
         <section className="ob-card ob-recent">
           <div className="ob-card__head">
             <div>
-              <div className="ob-card__kicker">LIVE ACTIVITY</div>
+              <div className="ob-card__kicker">{t("实时动态")}</div>
               <h2 className="ob-card__title">{t("同步动态")}</h2>
             </div>
             <button type="button" className="ob-linkbtn" onClick={() => navigate("activity")}>{t("全部动态 ")}<Icon name="arrowRight" size={14} />

@@ -2,6 +2,37 @@
 
 本项目按大版本迭代。每个大版本都有独立评审、修复与可复现的验收证据；完整评审记录与截图见 [docs/iterations/](docs/iterations/)。
 
+## v11.2.0 — 2026-12-24 — Forest Studio · 视觉重塑与双语一致性
+
+主题：v11.1.0 发布后，用户指出视觉虽有改善但信息效率反而更低、中文界面仍夹杂英文、中英文结构与文案不统一、手机端观感奇怪、字号过小，并要求重做 Onboard 的 UI ——「onboard 的ui出很大问题，比原来丑太多了，做一个简洁高效又美观的出来，多做一些独立review」。v11.2.0 是纯客户端视觉与双语一致性迭代：**找回被减负削掉的视觉性格，同时保留清晰层级；让中文界面干净中文、英文界面干净英文，两边共用一套结构**。不改 Host 行为、RPC、工具、提示词、GitHub 写路径或安全边界（唯一 Host 改动为 `PLUGIN_VERSION = "11.2.0"`）。
+
+### Forest Studio 视觉系统
+- 新增最后加载的纯 CSS 覆盖层 `src/client/styles-refresh.js`（723 行 / 43,192 B），在保留 v11 两级导航与紧凑节奏的基础上：浅色主题改用浅瓷绿画布、常青墨色文字、深林色主视觉与薄荷 / 青柠点缀；圆角与胶囊控件统一；深色主题继续使用原 token。
+- **总览**：`overview.jsx` 新的深林 hero（`团队标准 · 实时同步` / 「让对的规范，刚好在场。」/ 主操作「浏览规范 / 场景配方」/ 覆盖环与图例）下接同步条、四张统计卡、预算与最近动态；1440 首屏可见 hero、同步条、四张统计卡与预算标题 / 数值。
+- **配方 / 洞察 / 交付 / 体检**：恢复各自有识别度的深林 hero（当前生效环、覆盖环、静音印章、体检结论环）；页头与 hero 去重，只留标题与状态 chip；移动端压缩 hero、隐藏装饰环、重排统计与结论；390px 下恢复交付页的「查看体检详情」入口。
+- **其余视图**：规范库、同步动态、创作工坊、审阅室、流程桥、注入实验室、标准流、设置统一到同一套纸面、墨色文字、深林主按钮与胶囊标签；正文 / 标签字号整体上调，体检统计标签由 8px 提到 10px；窄屏隐藏创作步骤的浮动徽标，长英文标题不再撑破卡片。
+- **响应式**：`@container ob` 760 / 640 / 600 / 560px 多档；390×844 下 13 个视图真实走查 overflow 0 / 超宽 0；中文移动页 13 个视图增强文本溢出 0，体检移动页高度从 v11.1 的 1446px 降到 1228px。
+
+### 双语一致性：同一套标签，两边都干净
+- **根因修复**：中文源 key 中残留英文双语前缀（`REPORT / 只读体检报告`、`DRAFTS / 草稿箱`、`RULE / 规则` 等）时，`t()` 在中文模式直接返回 key，导致中文界面出现英文前缀；英文表也有重复英文（`NOW INJECTING / Injecting now`）。`i18n.js` 新增 `stripBilingualPrefix(key)` 与 `zhText(key)`：中文模式剥离英文双语前缀，英文仍查 `EN`；45 个带前缀 key 中 41 个剥离、4 个数字索引（`01 / 渲染`）保留。新增单测守护。
+- **硬编码眉题与结构**：hero / pagehead 的英文眉题全部改走 `t()` 的成对中英文；两边共用同一组件结构，只按语言取词。清理 4 个重复英文 key（`DRAFTS`、`QUALITY SIGNALS`、`RELEASE CHECK`、`STANDARD PREVIEW`）与英文创作工坊的重复眉题；窄屏步骤徽标不再遮挡标题。
+- **英文表**：`i18n-en.js` 2,007 → **2,052 条**，补齐总览 hero、配方、洞察、交付、体检、流程、注入、标准流、设置、审阅等标题 / 徽标 / 步骤 / 状态；流程 UI 阶段、注入层状态、配方预览、交付步骤与流桥列头均走 `t()`。
+- **数据不翻译**：标准标题 / 规则正文 / 仓库与路径 / 自定义配方 / 用户草稿 / DeepSeek Flow 生成的节点标题保持原文。英文作者页实测 CJK 6 来自验证 profile 中在中文界面创建的测试草稿数据，不是未翻译 UI。
+- **已知残留（P3，不阻断）**：中文界面顶栏 `TEAM STANDARD FLOW` 品牌副标、体检 / 审阅 `BODY DIFF`、设置页 `Owner / Repository / Branch / Tag` 字段标签、致命启动错误页 `CONNECTION LOST`；`doctor.jsx:1388` 字面量 `DOCTOR & TIME MACHINE` 在隐藏的页头眉题 DOM 中。详见迭代记录 §4。
+
+### 验证（冻结构建 `lib/client.rev = 088a120a1aec`）
+- `node --test test/*.test.mjs`：**269 / 269 PASS**；`node scripts/client-smoke.mjs`：**PASS**（1,393 字面 `ob-*` class + 15 动态前缀；`ob-ovhero-title` 加入 id 白名单）。
+- 构建：`lib/client.js` **1,798,028 B** / rev `088a120a1aec` / sha256 `e8f5bab87779726a24abd31fb289fd409be73a7b1bbf1c05531649ebc5d1519a`；`lib/index.js` **432,882 B** / sha256 `c25013c055385bf22126b87d8d130683568683fc8a3cd613c60c354626250233`；`package.json` 与 `PLUGIN_VERSION` 为 `11.2.0`。
+- **真实 DSH Web GUI**（独立验证 profile `onboard-v11`，`.tmp/v11-home`，端口 56881，真实私有标准仓库 11 条、rev `051c500`，实例 `.tmp/server-v30.utf8.log`）：英文与中文各走遍 13 个导航项，桌面 13 视图 overflow 0 / 超宽 0；390×844 英文与中文各 13 视图，overflow 0 / 超宽 0、`ERRS []`（中文 footer 增强文本溢出 0）。
+- 桌面走查各出现两条 `404` console 记录；补充诊断定位为 `POST /api/dflow/allFlows`（验证 profile 未装 DeepSeek Flow），流程桥降级正常；不计为通过项，已记录。
+- 独立评审：`ux-reviewer` 首轮 6 P1 / 4 P2 / 若干 P3，修复后收尾 **PASS — no remaining P1**；`release-auditor` 审计 `088a120a1aec` 结论 **PASS — clear to ship**（无 P0 / P1 / P2，确定性重建一致，diff-check 通过）。记录见 [`docs/iterations/reviews/v11.2.0-ux.md`](docs/iterations/reviews/v11.2.0-ux.md)、[`docs/iterations/reviews/v11.2.0-release.md`](docs/iterations/reviews/v11.2.0-release.md)。
+- 边界：1280 等中间宽度、深色终版全量走查、读屏器 / 完整 WCAG、旧版 E2E 未验证；触控目标与 8.5–9.5px 装饰字仍有残留。完整范围与证据见 [`docs/iterations/v11.2.0.md`](docs/iterations/v11.2.0.md)。
+
+### 发布与物料
+- 版本 `11.2.0`：`package.json`、`package-lock.json`、`PLUGIN_VERSION`、`CHANGELOG.md`、README、`screenshots.json`、交付文档统一；迭代记录见 [`docs/iterations/v11.2.0.md`](docs/iterations/v11.2.0.md)，发布哈希、Release 与市场 / npm 状态见 [`docs/MARKETPLACE.md`](docs/MARKETPLACE.md) §7 与 [`docs/DELIVERY.md`](docs/DELIVERY.md)。
+- 15 张终版实拍归档 `docs/screenshots/v11.2/`（采自构建 `97296b0d81c2`；最终构建 `088a120a1aec` 仅多中文数字索引前缀修复，以中文团队洞察单点截图实测）；独立评审记录随仓库提交。
+- 历史版本记录保留：v11.1.0 tag 与 npm 发布状态见下文「发布后补记」；v11.2.0 的 npm 状态以仓库文档与 npm 页面为准。
+
 ## v11.1.0 — 2026-12-24 — Less Chrome, Clearer English
 
 主题：v11.0.0 发布后，用户复核反馈「感觉不够啊，没有完全翻译好，感觉还是复杂了一些，可能是页面字太多了，主次不分明哎」，并追加「最好带两次review」。v11.1.0 不新增能力、不改 Host 行为、不改提示词与工具接口；只做两件事：**把界面从口号海报压回工作面板**，以及**打磨残留英文与英文单复数**，并在真实 DSH 中完成两轮中英文 + 390px 走查。

@@ -88,7 +88,7 @@ function VerdictSeal({
       <div className="ob-del-seal__halo" aria-hidden="true" />
       <div className="ob-del-seal__ring" aria-hidden="true" />
       <div className="ob-del-seal__core">
-        <span className="ob-del-seal__kicker">DELIVERY VERDICT</span>
+        <span className="ob-del-seal__kicker">{t("本机交付报告")}</span>
         <span className="ob-del-seal__icon"><Icon name={VERDICT_ICON[tone] || "shield"} size={28} /></span>
         <strong data-del-verdict-label>{label}</strong>
         <span className="ob-del-seal__sub">{t("交付判定")}</span>
@@ -114,7 +114,7 @@ function GuideStep({
       </div>
       <div className="ob-del-step__body">
         <div className="ob-del-step__top">
-          <span className="ob-del-step__kicker">STEP {String(step.index || "").padStart(2, "0")}</span>
+          <span className="ob-del-step__kicker">{t("步骤 {{v0}}", { v0: String(step.index || "").padStart(2, "0") })}</span>
           <span className={cx("ob-del-step__state", `is-${state}`)}>{isNext ? t("下一步") : STEP_STATE_LABEL()[state]}</span>
         </div>
         <h4>{step.title}</h4>
@@ -315,9 +315,12 @@ export function DeliveryView({
         </div> : !report ? <div className="ob-card ob-del-empty">
           <EmptyState icon="target" title={t("交付报告尚未生成")} description={t("报告完全在本机由当前状态生成，不会上传任何内容。请重试；如果仍然失败，先确认 Onboard Sync 已启用。")} action={<button type="button" className="ob-btn ob-btn--mint" onClick={() => load()}><Icon name="refresh" size={14} />{t("重新生成报告")}</button>} />
         </div> : <>
-          <section className={cx("ob-del-hero", `is-${verdict.tone}`)} aria-labelledby="ob-del-hero-title">
+          <section className={cx("ob-del-hero", `is-${verdict.tone}`)} aria-labelledby="del-verdict-heading ob-del-hero-title">
+            <div className="ob-del-hero__bg" aria-hidden="true"><i /><i /><i /><i /></div>
             <div className="ob-del-hero__copy">
-              <h2 id="ob-del-hero-title">{VERDICT_HEADLINE()[verdict.tone] || t("按清单逐项确认")}</h2>
+              <span className="ob-del-kicker"><i />{t("带着把握交付 · 本机报告")}</span>
+              <span id="del-verdict-heading" className="ob-sr-only">{t("交付判定：{{v0}}", { v0: verdict.label })}</span>
+              <h2 id="ob-del-hero-title">{t("把“我感觉没问题”，")}<br />{t("变成一份")}<em>{t("可核对的交付健康。")}</em></h2>
               <p>{verdict.summary || t("报告由当前状态生成，信息不足以判定交付条件。")}</p>
               <div className="ob-del-hero__meta">
                 <span><Icon name="clock" size={13} />{t("生成于 ")}{formatRelative(report.generatedAt, now)}</span>
@@ -335,12 +338,14 @@ export function DeliveryView({
                     <Icon name={busyStep ? "refresh" : "arrowRight"} size={15} className={busyStep ? "ob-spin" : ""} />{t("下一步：")}{nextTitle}
                   </button> : <button type="button" className="ob-del-btn ob-del-btn--ghost" onClick={() => navigate && navigate("recipes")} data-del-action="next-step">
                     <Icon name="sparkle" size={15} />{t("查看我的配方")}</button>}
-                <button type="button" className="ob-del-btn ob-del-btn--ghost" onClick={() => navigate && navigate("doctor")}>
-                  <Icon name="shield" size={15} />{t("查看体检详情 ")}</button>
               </div>
             </div>
             <div className="ob-del-hero__seal">
               <VerdictSeal verdict={verdict} guide={guide} />
+              <div className="ob-del-hero__sealcap">
+                <span><i className={cx("is-dot", `is-${verdict.tone}`)} />{VERDICT_HEADLINE()[verdict.tone] || t("按清单逐项确认")}</span>
+                <button type="button" className="ob-textbtn ob-textbtn--light" onClick={() => navigate && navigate("doctor")}>{t("查看体检详情 ")}<Icon name="arrowUpRight" size={12} /></button>
+              </div>
             </div>
           </section>
 

@@ -223,7 +223,7 @@ export function StandardsView({
         })}>
                 <div className="ob-stdcard__top">
                   <div className="ob-stdcard__meta">
-                    <span className="ob-stdcard__no">STD · {String(standard.order + 1).padStart(2, "0")}</span>
+                    <span className="ob-stdcard__no">{t("标准")} · {String(standard.order + 1).padStart(2, "0")}</span>
                     <PriorityBadge priority={standard.priority} compact />
                     <span className="ob-stdcard__cat">{standard.category}</span>
                   </div>
@@ -235,7 +235,7 @@ export function StandardsView({
                 <h3 className="ob-stdcard__title"><Highlight text={standard.title} query={filter.query} /></h3>
                 <p className="ob-stdcard__summary"><Highlight text={standard.summary} query={filter.query} /></p>
                 <div className="ob-stdcard__rule">
-                  <span className="ob-stdcard__rule-tag">RULE</span>
+                  <span className="ob-stdcard__rule-tag">{t("规则")}</span>
                   <p><Highlight text={standard.rule} query={filter.query} /></p>
                 </div>
                 <div className="ob-stdcard__bottom">

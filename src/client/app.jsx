@@ -1078,7 +1078,7 @@ export function App({
         <span className="ob-nav__icon"><Icon name={item.icon} size={17} /></span>
         <span className="ob-nav__copy"><strong>{item.label}</strong></span>
         {item.id === "standards" && <span className="ob-nav__badge">{counts.total ?? standards.length}</span>}
-        {item.id === "injection" && <span className={cx("ob-nav__live", !injection.enabled && "is-off")}>{injection.enabled ? "LIVE" : "OFF"}</span>}
+        {item.id === "injection" && <span className={cx("ob-nav__live", !injection.enabled && "is-off")}>{injection.enabled ? t("在线") : t("已关")}</span>}
         {item.id === "recipes" && recipeSummary.applied && <span className="ob-nav__live" title={t("当前接管：{{v0}}", {
           v0: recipeSummary.activeName || t("场景配方")
         })}>ON</span>}

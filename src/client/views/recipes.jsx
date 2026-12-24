@@ -559,7 +559,7 @@ function RecipeEditor({
           <aside className="ob-rec-editor__preview" aria-label={t("真实注入预览")}>
             <div className="ob-rec-editor__previewhead">
               <div>
-                <span className="ob-eyebrow ob-eyebrow--light"><i className="ob-live-dot is-mint" />LIVE PREVIEW</span>
+                <span className="ob-eyebrow ob-eyebrow--light"><i className="ob-live-dot is-mint" />{t("实时预览")}</span>
                 <h4>{t("真实注入预览")}</h4>
                 <p>{t("调用与真实组装相同的渲染器，只展示不写入、不计入团队洞察。")}</p>
               </div>
@@ -905,7 +905,7 @@ export function RecipesView({
   return <div className="ob-page ob-rec" data-rec-ready={sheet && !loading ? "true" : "false"} data-rec-active={state.activeRecipeId || ""}>
       <div className="ob-pagehead">
         <div>
-          <span className="ob-eyebrow"><span className="ob-eyebrow__dot" />CONTEXT RECIPES <span className="ob-eyebrow__slash">/</span>{t(" 场景配方")}</span>
+            <span className="ob-eyebrow"><span className="ob-eyebrow__dot" />CONTEXT RECIPES <span className="ob-eyebrow__zh"><span className="ob-eyebrow__slash">/</span>{t(" 场景配方")}</span></span>
           <h1>{t("场景配方")}</h1>
           <p>{t("把“此刻最需要的共识”编译成一组标准、分层与预算。一键切换，下一次真实组装就生效。")}</p>
         </div>
@@ -928,20 +928,24 @@ export function RecipesView({
           <div className="ob-rec-sk-grid"><Skeleton className="ob-rec-sk ob-rec-sk--card" /><Skeleton className="ob-rec-sk ob-rec-sk--card" /><Skeleton className="ob-rec-sk ob-rec-sk--card" /></div>
         </div> : <>
           <section className="ob-rec-hero" aria-labelledby="ob-rec-hero-title">
+            <div className="ob-rec-hero__bg" aria-hidden="true"><i /><i /><i /></div>
             <div className="ob-rec-hero__copy">
-              <h2 id="ob-rec-hero-title" className="ob-sr-only">{t("场景配方")}</h2>
+              <span className="ob-rec-kicker"><i />{t("切换场景，不改标准")}</span>
+              <h2 id="ob-rec-hero-title">{t("把此刻最需要的共识，")}<em>{t("交给此刻的 Agent。")}</em></h2>
+              <p>{t("新人上手、发版检查、代码审查——每个时刻需要的标准并不相同。场景配方让你在不改动团队仓库、不覆盖全局设置的前提下，为当前任务挑选标准、改写注入层并分配预算；所有 Agent 工具仍可检索全库规范。")}</p>
+              <div className="ob-rec-hero__meta">
+                <span><Icon name={activeApplied ? "bolt" : "orbit"} size={13} />{activeApplied ? t("当前接管：{{v0}}", {
+                v0: summary.activeName || activeRecipe?.name || t("场景配方")
+              }) : t("当前接管：全局注入设置")}</span>
+                <span><Icon name="layers" size={13} />{recipes.length}{t(" 个本机配方 · 上限 ")}{limits.maxRecipes ?? 12}</span>
+                <span><Icon name="lock" size={13} />{t("只影响自动注入")}</span>
+              </div>
               <div className="ob-rec-hero__actions">
                 <button type="button" className="ob-rec-act ob-rec-act--primary" onClick={openNew} data-rec-action="new"><Icon name="plus" size={15} />{t("新建场景配方")}</button>
                 <button type="button" className="ob-rec-act ob-rec-act--ghost" onClick={() => navigate && navigate("injection")}><Icon name="injection" size={15} />{t("去注入实验室")}</button>
                 {activeApplied && <button type="button" className="ob-rec-act ob-rec-act--ghost" onClick={deactivate} disabled={Boolean(busy)}>
                     <Icon name={busy === "deactivate" ? "refresh" : "reset"} size={15} className={busy === "deactivate" ? "ob-spin" : ""} />{busy === "deactivate" ? t("停用中…") : t("停用并回到全局")}
                   </button>}
-              </div>
-              <div className="ob-rec-hero__meta">
-                <span><Icon name={activeApplied ? "bolt" : "orbit"} size={13} />{activeApplied ? t("当前接管：{{v0}}", {
-                v0: summary.activeName || activeRecipe?.name || t("场景配方")
-              }) : t("当前接管：全局注入设置")}</span>
-                <span><Icon name="lock" size={13} />{t("只影响自动注入")}</span>
               </div>
             </div>
             <div className="ob-rec-hero__viz">

@@ -477,7 +477,7 @@ export const authoring = String.raw`
   .ob-step__eyebrow{font-size:7.5px;letter-spacing:.11em}
   .ob-step__title{font-size:11.5px}
   .ob-step__desc{display:none}
-  .ob-step__now{top:6px;right:5px;height:15px;padding:0 4px;font-size:8px;letter-spacing:0}
+  .ob-step__now{display:none}
   .ob-authoring__flowfoot{padding-top:8px;gap:5px;font-size:9.5px}
   .ob-authoring__flowfoot code{font-size:9.5px}
   .ob-draftshelf{padding:13px 12px 11px;border-radius:17px}

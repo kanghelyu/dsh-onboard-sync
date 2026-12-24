@@ -1161,7 +1161,7 @@ export function AuthoringView({
   return <div className="ob-page ob-authoring">
       <header className="ob-pagehead ob-authoring__head">
         <div className="ob-authoring__headcopy">
-          <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />AUTHORING STUDIO<span className="ob-eyebrow__slash">/</span>{t("创作工坊")}</div>
+          <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />AUTHORING STUDIO<span className="ob-eyebrow__zh"><span className="ob-eyebrow__slash">/</span>{t("创作工坊")}</span></div>
         <h1 className="ob-pagehead__title">{t("创作工坊")}</h1>
           <p className="ob-pagehead__desc">{t("在本地起草、按结构校验，再用一个 Pull Request 把经验交给同伴评审。合入主分支后，下一轮同步就会带着它抵达每个人的上下文。")}</p>
         </div>
@@ -1177,7 +1177,7 @@ export function AuthoringView({
               <span className="ob-step__num">{String(step.n).padStart(2, "0")}</span>
               <span className="ob-step__icon"><Icon name={step.icon} size={18} /></span>
               <span className="ob-step__copy">
-                <span className="ob-step__eyebrow">{step.english}</span>
+              <span className="ob-step__eyebrow">{t("阶段")} 0{step.n}</span>
                 <strong className="ob-step__title">{step.title}</strong>
                 <span className="ob-step__desc">{step.desc}</span>
               </span>
@@ -1276,10 +1276,10 @@ export function AuthoringView({
           </div>
 
           {startTab === "templates" ? <div id="ob-panel-templates" role="tabpanel" aria-labelledby="ob-tab-templates" className="ob-templates">
-              {TEMPLATES().map(template => <button key={template.key} type="button" className={cx("ob-template", `is-${template.tone}`)} onClick={() => createFromTemplate(template)} disabled={Boolean(busy) || atMax}>
+              {TEMPLATES().map((template, index) => <button key={template.key} type="button" className={cx("ob-template", `is-${template.tone}`)} onClick={() => createFromTemplate(template)} disabled={Boolean(busy) || atMax}>
                   <span className="ob-template__icon"><Icon name={template.icon} size={20} /></span>
                   <span className="ob-template__copy">
-                    <span className="ob-template__kicker">{template.english}</span>
+                    <span className="ob-template__kicker">{t("模板")} 0{index + 1}</span>
                     <strong>{template.name}</strong>
                     <span className="ob-template__desc">{template.desc}</span>
                   </span>
@@ -1531,7 +1531,6 @@ export function AuthoringView({
                                 <strong>{lane.long}</strong>
                                 <span>{ACTIVATION_COPY()[key]}</span>
                               </span>
-                              <span className="ob-actopt__en">{lane.english}</span>
                             </button>;
                   })}
                       </div>
@@ -1552,7 +1551,7 @@ export function AuthoringView({
                       </div>
                     </div>
                     <div className="ob-field">
-                      <label className="ob-field__label" htmlFor="ob-draft-rule">{t("常驻规则 rule ")}<span>{t("会出现在每一轮上下文中")}</span></label>
+                      <label className="ob-field__label" htmlFor="ob-draft-rule">{t("常驻规则")}<span>{t("会出现在每一轮上下文中")}</span></label>
                       <textarea id="ob-draft-rule" className={cx("ob-input ob-textarea ob-ruleinput", form.rule.length > 120 && "has-warn")} rows={3} value={form.rule} maxLength={240} placeholder={t("用一句可执行的话写下最重要的约束，例如：提交前必须运行测试并附上结果。")} aria-invalid={errors.some(entry => entry.field === "rule") || undefined} onChange={event => updateForm({
                   rule: event.target.value
                 })} />
@@ -1571,7 +1570,7 @@ export function AuthoringView({
                       <FieldMessages field="rule" errors={errors} warnings={warnings} />
                     </div>
                     <div className="ob-field">
-                      <label className="ob-field__label" htmlFor="ob-draft-prompt">{t("英文提示词 prompt ")}<span>{t("agent 只会收到这一句（≤160 字符，单行英文）")}</span></label>
+                      <label className="ob-field__label" htmlFor="ob-draft-prompt">{t("英文提示词")}<span>{t("Agent 只会收到这一句（≤160 字符，单行英文）")}</span></label>
                       <textarea id="ob-draft-prompt" className={cx("ob-input ob-textarea ob-ruleinput", form.prompt.length > 120 && "has-warn")} rows={2} value={form.prompt} maxLength={160} placeholder="Run tests before claiming done; report evidence." aria-invalid={errors.some(entry => entry.field === "prompt") || undefined} onChange={event => updateForm({
                   prompt: event.target.value
                 })} />

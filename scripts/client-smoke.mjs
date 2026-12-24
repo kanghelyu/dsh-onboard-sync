@@ -283,6 +283,7 @@ const nonClassIds = new Set([
   "ob-rec-tone-label", "ob-rec-budget-resident", "ob-rec-budget-context", "ob-rec-preview-cwd",
   "ob-rec-delete", "ob-rec-delete-title", "ob-rec-delete-desc", "ob-rec-hero-title",
   "ob-rec-now-title", "ob-rec-presets-title", "ob-rec-mine-title", // recipes modal / form / heading ids
+  "ob-ovhero-title", // v11.2 overview hero heading id
   "ob-nav-group-daily", "ob-nav-advanced" // v11 sidebar nav group ids
 ]);
 for (const file of sources) {

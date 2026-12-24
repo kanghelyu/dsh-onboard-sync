@@ -1,6 +1,35 @@
-# 界面截图（v11.1.0）
+# 界面截图（v11.2.0）
 
-## v11.1.0 · 减负与英文打磨（当前版本）
+## v11.2.0 · Forest Studio 视觉重塑与双语一致性（当前版本）
+
+`v11.2/` 下 **15 张**截图来自**真实 DSH Web GUI**（独立验证 profile `onboard-v11`，数据目录 `.tmp/v11-home`，端口 56881，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，rev `051c500`；验证实例日志 `.tmp/server-v30.utf8.log`，走查 `.tmp/walk-en-r12.mjs` / `.tmp/walk-zh-r12.mjs` / `.tmp/walk-mobile-en-r11.mjs` / `.tmp/walk-mobile-zh-r11.mjs`）的最终构建实拍，不是设计稿、不是 mock。8 张英文桌面、4 张中文桌面、3 张英文 390px 手机视口；**截图采集构建** `lib/client.rev = 97296b0d81c2`（`lib/client.js` 1,797,887 B，sha256 `08c666670de7f66e3e503abe92857f7625ea0bddd9f2c280922f8461e6b089d9`；`lib/index.js` 432,882 B，sha256 `c25013c055385bf22126b87d8d130683568683fc8a3cd613c60c354626250233`），1440×900 / 390×844。截图是真实运行记录，不是像素级回归基线；v11.1、v11.0、v10 及更早的目录保留为历史存档。
+
+> **交付终版**为 `lib/client.rev = 088a120a1aec`（`lib/client.js` 1,798,028 B，sha256 `e8f5bab87779726a24abd31fb289fd409be73a7b1bbf1c05531649ebc5d1519a`；`lib/index.js` 432,882 B，sha256 `c25013c055385bf22126b87d8d130683568683fc8a3cd613c60c354626250233`）。它在截图构建之上仅增加一处中文数字索引前缀修复（`docs/iterations/v11.2.0.md` §3.3），只影响中文洞察页的编号显示，不在本目录 15 张截图的取景范围内；终版中文洞察页实拍见 `.tmp/walk-zh-r13-10-insights.png`，终版哈希与验收记录见 `docs/iterations/v11.2.0.md` 与 `CHANGELOG.md`。
+
+| 文件 | 视图 | 说明 |
+| --- | --- | --- |
+| `01-overview-en-1440.png` | 总览（英文） | Forest Studio 首屏：深林 hero（"Make the right standards the ones in the room."）、同步条、四张统计卡与预算卡标题 / 数值同屏；暖瓷画布 + 常青墨色 + 薄荷 / 青柠点缀 |
+| `02-standards-en-1440.png` | 规范库（英文） | 保留页头说明与筛选 chips；三列卡片（≥1320px）、状态徽章、规则摘要与计数；规范数据原文不翻译 |
+| `03-recipes-en-1440.png` | 场景配方（英文） | 深林 hero（"Switch context, not standards."）+ 84px 环 + 激活配方与预设；页头重复文案已收起 |
+| `04-insights-en-1440.png` | 团队洞察（英文） | 页头 + 深林 hero（"Know what your team's standards actually do."）+ 统计卡首屏可见；45% 覆盖环、六态图例、带文字的 Reset data 按钮；不再有难懂的图标按钮 |
+| `05-delivery-en-1440.png` | 交付健康（英文） | 页头 + 深林 hero（"Deliver with confidence."）+ 本机报告与印章；结论、四步引导与检查清单在首屏内延续 |
+| `06-doctor-en-1440.png` | 体检与时光机（英文） | 页头 + 深林 hero（"Check the pulse before you move."）+ 22 项只读检查；移动端折叠为紧凑结论 + 四张统计卡 |
+| `07-activity-en-1440.png` | 同步动态（英文） | 页头与时间线；活动卡不再溢出，修订 / 仓库 / 状态标签清晰；Host 文案经 `activity-i18n.js` 英文化 |
+| `08-settings-en-1440.png` | 设置（英文） | 数据源、刷新、预算与隐私卡片；保留暖瓷纸面与胶囊控件 |
+| `09-overview-zh-1440.png` | 总览（中文宿主） | 中文宿主下完整简体中文：hero 主副标题、"四张卡 / 上下文预算 / 最近动态"、统计标签与按钮全中文，无残留英文标签 |
+| `10-recipes-zh-1440.png` | 场景配方（中文宿主） | 中文 hero（"切换场景，不改标准。"）与页头只保留一套标题；"此刻注入"卡片与配方操作中文 |
+| `11-delivery-zh-1440.png` | 交付健康（中文宿主） | 中文 hero（"带着把握交付。"）、体检入口、四步引导与检查清单全中文；技术状态码仅作标识保留 |
+| `12-settings-zh-1440.png` | 设置（中文宿主） | 中文数据源、刷新、预算与隐私设置；"始终 / 按需匹配"等模式名与英文结构对齐 |
+| `13-mobile-overview-en-390.png` | 总览 390px | 单列移动布局：压缩 hero、2×2 统计卡、同步条与预算卡；无横向溢出 |
+| `14-mobile-recipes-en-390.png` | 场景配方 390px | 移动端 hero 紧凑、环隐藏、卡片与操作全宽；无横向溢出 |
+| `15-mobile-doctor-en-390.png` | 体检与时光机 390px | 移动端紧凑结论、四张统计卡、报告 tabs 与操作；高度由 1446 降至 1228px，无横向溢出 |
+
+验收口径（v11.2.0）：`node --test test/*.test.mjs` **269 / 269 PASS**；`node scripts/build.mjs` 产出终版 `lib/client.rev = 088a120a1aec`；`node scripts/client-smoke.mjs` PASS（1,393 字面 `ob-*` 类 + 15 动态前缀）。真实 DSH 中英文宿主各 13 个导航项走查：桌面 overflow 0 / 超宽 0；中英文 390px 各 13 视图缺失 0 / 溢出 0 / 超宽 0，移动走查 `ERRS []`。桌面走查的两条 `Failed to load resource: 404` 已定位为验证实例未安装 DSF 时 `POST /api/dflow/allFlows` 的单次 HTTP 响应（流程桥正常降级；不是插件错误），详见 `docs/iterations/v11.2.0.md` §3.2。英文宿主可见 CJK 仅来自规范标题 / 规则正文 / 草稿等工作区数据（英文创作页的 6 个 CJK 来自中文宿主下创建的测试草稿），界面文案不翻译数据；中文宿主 13 视图的英文残留扫描仅剩技术标识符、数据与生成产物。两篇独立评审：ux-reviewer 收尾 **PASS — no remaining P1**；release-auditor **PASS — clear to ship**（0 P0 / 0 P1 / 0 P2；2 条 P3 已处理 / 记录）。完整改动、两篇评审、边界见 [`docs/iterations/v11.2.0.md`](../iterations/v11.2.0.md)。
+
+---
+
+
+## v11.1.0 · 减负与英文打磨（历史存档）
 
 `v11.1/` 下 **15 张**截图来自**真实 DSH Web GUI**（独立验证 profile `onboard-v11`，数据目录 `.tmp/v11-home`，端口 56881，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，rev `051c500`；最终验证实例 `.tmp/server-v28.log`，Playwright 走查 `.tmp/walk-en.mjs en-US en11` / `zh-CN zh11` 与 `.tmp/walk-mobile.mjs`）的最终构建实拍，不是设计稿、不是 mock。12 张来自英文宿主（`en-US`），1 张来自中文宿主（`zh-CN`），3 张来自英文宿主 390px 手机视口；**冻结构建** `lib/client.rev = 91924742cd2f`（`lib/client.js` 1,757,885 B，sha256 `7770dcfe6591e2fd26d5a7151d05258bc2edc914b44d67e79095fb9696dce39b`；`lib/index.js` 432,882 B，sha256 `89dd99f7505834ac9b47ad013e048605aa873c27eaafc2d6f7bbc656ce231f63`），1440×900 / 390×844。截图是真实运行记录，不是像素级回归基线；v11.0、v10 及更早的目录保留为历史存档。
 

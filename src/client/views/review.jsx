@@ -339,7 +339,7 @@ function PendingLabel({
   if (!hasRepository) {
     return <div className="ob-card ob-review-void">
         <span className="ob-review-void__glyph"><Icon name="repo" size={24} /></span>
-        <div className="ob-card__kicker">CONNECT A REPOSITORY</div>
+        <div className="ob-card__kicker">{t("连接规范仓库")}</div>
         <h2>{t("还没有绑定规范仓库")}</h2>
         <p>{t("审阅室从团队 GitHub 仓库读取 Pull Request。先到设置里连接 owner/repo 并完成首次同步，再回来审阅变更。")}</p>
         <button type="button" className="ob-btn ob-btn--mint" onClick={onSettings}><Icon name="settings" size={15} />{t("去设置里连接仓库")}</button>
@@ -348,7 +348,7 @@ function PendingLabel({
   if (!hasItems) {
     return <div className="ob-card ob-review-void">
         <span className="ob-review-void__glyph"><Icon name="gitPull" size={24} /></span>
-        <div className="ob-card__kicker">NOTHING TO REVIEW YET</div>
+        <div className="ob-card__kicker">{t("暂无待审阅内容")}</div>
         <h2>{t("还没有可审阅的 Pull Request")}</h2>
         <p>{t("在创作工坊写一条规范并发起 PR，它就会出现在这里。你也可以直接在团队仓库里手工开 PR——来自受管分支的改动会被识别为审阅对象。")}</p>
         <button type="button" className="ob-btn ob-btn--mint" onClick={onAuthor}><Icon name="pen" size={15} />{t("去创作工坊写标准")}</button>
@@ -361,7 +361,7 @@ function PendingLabel({
   }
   return <div className="ob-card ob-review-void">
       <span className="ob-review-void__glyph"><Icon name="search" size={24} /></span>
-      <div className="ob-card__kicker">EMPTY QUEUE</div>
+      <div className="ob-card__kicker">{t("队列为空")}</div>
       <h2>{filter === "open" ? t("当前没有开放的 PR") : t("这个筛选下没有 PR")}</h2>
       <p>{t("换一个状态筛选，或查看全部审阅记录；已合并与已关闭的 PR 也会保留在这里，方便回溯。")}</p>
       <button type="button" className="ob-btn ob-btn--mint" onClick={onShowAll}><Icon name="list" size={15} />{t("查看全部 PR")}</button>
@@ -878,13 +878,13 @@ export function ReviewView({
         </section>
 
         <div className="ob-review-detailcol">
-          {!detail && detailLoading && <ReviewDetailSkeleton />}
+          {!detail && (detailLoading || (listLoading && !list)) && <ReviewDetailSkeleton />}
 
-          {!detail && !detailLoading && !detailError && <PendingLabel hasItems={items.length > 0} filter={filter} hasRepository={hasRepository} onShowAll={() => changeFilter("all")} onAuthor={() => navigate?.("authoring")} onSettings={() => navigate?.("settings")} />}
+          {!detail && !detailLoading && !detailError && !(listLoading && !list) && !(listError && !list) && <PendingLabel hasItems={items.length > 0} filter={filter} hasRepository={hasRepository} onShowAll={() => changeFilter("all")} onAuthor={() => navigate?.("authoring")} onSettings={() => navigate?.("settings")} />}
 
           {!detail && !detailLoading && detailError && <div className="ob-card ob-review-void ob-review-void--error">
               <span className="ob-review-void__glyph is-danger"><Icon name="alert" size={24} /></span>
-              <div className="ob-card__kicker">REVIEW UNAVAILABLE</div>
+              <div className="ob-card__kicker">{t("暂时无法审阅")}</div>
               <h2>{t("审阅详情没有加载出来")}</h2>
               <p>{detailError}</p>
               <div className="ob-review-void__actions">

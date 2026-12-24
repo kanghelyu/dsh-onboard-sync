@@ -209,7 +209,7 @@ export function FlowView({
       <section className="ob-flow-card">
         <div className="ob-flow-card__bar">
           <div className="ob-flow-card__bar-left">
-            <span className="ob-flow-card__live"><span className={cx("ob-live-dot", status.syncing && "is-pulsing")} /> LIVE FLOW</span>
+            <span className="ob-flow-card__live"><span className={cx("ob-live-dot", status.syncing && "is-pulsing")} /> {t("实时流动")}</span>
             <span className="ob-flow-card__rev">rev <code>{status.revision ? shortSha(status.revision, 9) : "seed"}</code></span>
             {manifest?.version && <span className="ob-flow-card__rev">v{manifest.version}</span>}
           </div>
@@ -249,8 +249,8 @@ export function FlowView({
             <div ref={registerNode("source")} className="ob-flow-node ob-flow-node--source">
               <div className="ob-node__top">
                 <span className="ob-node__icon is-ink"><Icon name="github" size={19} /></span>
-                <span className="ob-node__kind">TEAM REPOSITORY</span>
-                <span className="ob-node__badge"><Icon name="lock" size={10} /> PRIVATE</span>
+                <span className="ob-node__kind">{t("团队仓库")}</span>
+                <span className="ob-node__badge"><Icon name="lock" size={10} /> {t("私有")}</span>
               </div>
               <strong className="ob-node__title">{t("团队标准仓库")}</strong>
               <code className="ob-node__repo">{repository.owner}/{repository.repo}</code>
@@ -274,13 +274,13 @@ export function FlowView({
             <div ref={registerNode("engine")} className="ob-flow-node ob-flow-node--engine">
               <div className="ob-node__top">
                 <span className="ob-node__icon is-ink"><Icon name="orbit" size={19} /></span>
-                <span className="ob-node__kind">ONBOARD SYNC</span>
+                <span className="ob-node__kind">{t("同频同步")}</span>
                 <span className={cx("ob-node__pulse", `is-${info.tone}`, info.pulsing && "is-pulsing")} />
               </div>
               <strong className="ob-node__title">{t("同频同步引擎")}</strong>
               <p className="ob-node__desc">{t("按可调节奏轮询 GitHub；仅当修订变化时替换缓存，失败时保留旧版并退避重试。")}</p>
               <div className="ob-node__timer">
-                <strong>{status.syncing ? "SYNC" : hasSchedule ? formatCountdown(remaining) : paused ? "PAUSED" : "--:--"}</strong>
+                <strong>{status.syncing ? t("正在同步") : hasSchedule ? formatCountdown(remaining) : paused ? t("已暂停") : "--:--"}</strong>
                 <span>{status.syncing ? t("正在拉取最新修订") : hasSchedule ? t("距离下次校验") : paused ? t("自动轮询已暂停") : t("等待调度")}</span>
               </div>
               <div className="ob-node__facts">
@@ -305,7 +305,7 @@ export function FlowView({
             return <div key={key} ref={registerNode(key)} className={cx("ob-flow-node ob-flow-node--lane", `is-${lane.tone}`)}>
                   <div className="ob-node__top">
                     <span className={cx("ob-node__icon", `is-${lane.tone}`)}><Icon name={lane.icon} size={17} /></span>
-                    <span className="ob-node__kind">{lane.english} · {lane.label}</span>
+                    <span className="ob-node__kind">{lane.label}</span>
                     <span className={cx("ob-node__count", `is-${lane.tone}`)}>{items.length}</span>
                   </div>
                   <strong className="ob-node__title">{lane.long}</strong>
@@ -332,8 +332,8 @@ export function FlowView({
             <div ref={registerNode("context")} className="ob-flow-node ob-flow-node--context">
               <div className="ob-node__top">
                 <span className="ob-node__icon is-mint"><Icon name="sparkle" size={18} /></span>
-                <span className="ob-node__kind">DSH SYSTEM PROMPT</span>
-                <span className="ob-node__badge is-mint">LIVE SECTION</span>
+                <span className="ob-node__kind">DSH {t("系统提示词")}</span>
+                <span className="ob-node__badge is-mint">{t("实时注入段")}</span>
               </div>
               <strong className="ob-node__title">{t("会话上下文")}</strong>
               <p className="ob-node__desc">{t("Host 在每次组装时动态渲染：规范一更新，下一次组装自然采用新内容，不追加历史段落。")}</p>
@@ -355,8 +355,8 @@ export function FlowView({
             <div ref={registerNode("tools")} className="ob-flow-node ob-flow-node--tools">
               <div className="ob-node__top">
                 <span className="ob-node__icon is-amber"><Icon name="terminal" size={18} /></span>
-                <span className="ob-node__kind">NATIVE TOOL LAYER</span>
-                <span className="ob-node__badge is-amber">0 PROMPT CHARS</span>
+                <span className="ob-node__kind">{t("原生工具层")}</span>
+                <span className="ob-node__badge is-amber">0 {t("提示词字符")}</span>
               </div>
               <strong className="ob-node__title">{t("DSH 原生工具")}</strong>
               <p className="ob-node__desc">{t("完整正文按需取回，不占系统提示词。")}</p>

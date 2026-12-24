@@ -528,8 +528,11 @@ export function InsightsView({
         </div>}
 
       <section className="ob-ins-hero" aria-labelledby="ob-ins-hero-title">
-        <h2 id="ob-ins-hero-title" className="ob-sr-only">{t("团队洞察")}</h2>
+        <div className="ob-ins-hero__bg" aria-hidden="true"><i /><i /><i /></div>
         <div className="ob-ins-hero__copy">
+          <span className="ob-ins-kicker"><i />{t("观察 · 学习 · 改进")}</span>
+          <h2 id="ob-ins-hero-title">{t("让每一条标准，")}<em>{t("都被看见。")}</em></h2>
+          <p>{t("把“写下来”变成“真的用上”。洞察只从真实发生的上下文注入与工具调用里学习，帮你找到被低估的规范、被挤出的约束和值得补充的主题。")}</p>
           <div className="ob-ins-hero__meta">
             <span><Icon name="clock" size={13} />{t("观测起点 ")}{relativeTime(localized.since, nowValue, t("刚刚"))}</span>
             <span><Icon name="activity" size={13} />{t("最近更新 ")}{relativeTime(localized.updatedAt, nowValue, "—")}</span>
@@ -543,11 +546,11 @@ export function InsightsView({
               <Icon name="download" size={14} className={busy === "export" ? "ob-spin" : ""} />{busy === "export" ? t("导出中…") : t("导出 Markdown")}
             </button>
             {markdown ? <CopyButton text={markdown} label={t("复制 Markdown")} onToast={pushToast} className="ob-ins-act ob-ins-act--ghost ob-ins-copy" /> : <button type="button" className="ob-ins-act ob-ins-act--ghost" disabled><Icon name="copy" size={14} />{t("复制 Markdown")}</button>}
-            <button type="button" className="ob-ins-act ob-ins-act--icon" onClick={() => {
+            <button type="button" className="ob-ins-act ob-ins-act--ghost ob-ins-reset" onClick={() => {
             setResetError("");
             setConfirmReset(true);
-          }} disabled={Boolean(busy)} aria-label={t("重置洞察数据")} title={t("重置洞察数据")} data-ins-action="reset">
-              <Icon name="reset" size={15} />
+          }} disabled={Boolean(busy)} data-ins-action="reset">
+              <Icon name="reset" size={14} />{t("重置数据")}
             </button>
           </div>
         </div>
@@ -582,25 +585,25 @@ export function InsightsView({
 
       <div className="ob-ins-stats">
         <article className="ob-ins-stat" data-ins-stat="renders">
-          <div className="ob-ins-stat__top"><span className="ob-ins-stat__icon is-mint"><Icon name="injection" size={17} /></span><span className="ob-ins-stat__index">01 / RENDERS</span></div>
+          <div className="ob-ins-stat__top"><span className="ob-ins-stat__icon is-mint"><Icon name="injection" size={17} /></span><span className="ob-ins-stat__index">{t("01 / 渲染")}</span></div>
           <strong className="ob-ins-stat__value">{fmt(totals.promptRenders)}</strong>
           <span className="ob-ins-stat__label">{t("提示词渲染")}</span>
           <p className="ob-ins-stat__sub" data-ins-injected={injectedStandards}>{t("已注入 ")}{fmt(injectedStandards)}{t(" 条规范 · 占标准库 ")}{total ? Math.round(injectedStandards / total * 100) : 0}%</p>
         </article>
         <article className="ob-ins-stat" data-ins-stat="chars">
-          <div className="ob-ins-stat__top"><span className="ob-ins-stat__icon is-cyan"><Icon name="target" size={17} /></span><span className="ob-ins-stat__index">02 / CONTEXT</span></div>
+          <div className="ob-ins-stat__top"><span className="ob-ins-stat__icon is-cyan"><Icon name="target" size={17} /></span><span className="ob-ins-stat__index">{t("02 / 上下文")}</span></div>
           <strong className="ob-ins-stat__value">{fmt(totals.avgPromptChars)}<small>{t("字")}</small></strong>
           <span className="ob-ins-stat__label">{t("平均每次注入")}</span>
           <p className="ob-ins-stat__sub">{t("累计 ")}{fmt(totals.promptChars)}{t(" 字 · 预算截断 ")}{fmt(totals.truncatedRenders)}{t(" 次")}</p>
         </article>
         <article className="ob-ins-stat" data-ins-stat="tools">
-          <div className="ob-ins-stat__top"><span className="ob-ins-stat__icon is-violet"><Icon name="terminal" size={17} /></span><span className="ob-ins-stat__index">03 / TOOL CALLS</span></div>
+          <div className="ob-ins-stat__top"><span className="ob-ins-stat__icon is-violet"><Icon name="terminal" size={17} /></span><span className="ob-ins-stat__index">{t("03 / 工具调用")}</span></div>
           <strong className="ob-ins-stat__value">{fmt(totals.toolCalls)}</strong>
           <span className="ob-ins-stat__label">{t("工具调用")}</span>
           <p className="ob-ins-stat__sub">{t("读取 ")}{fmt(totals.toolGets)}{t(" · 检索 ")}{fmt(totals.toolSearches)}{t(" · 浏览 ")}{fmt(totals.toolLists)}</p>
         </article>
         <article className={cx("ob-ins-stat", gapList.length > 0 && "has-signal")} data-ins-stat="gaps">
-          <div className="ob-ins-stat__top"><span className="ob-ins-stat__icon is-amber"><Icon name="alert" size={17} /></span><span className="ob-ins-stat__index">04 / SIGNALS</span></div>
+          <div className="ob-ins-stat__top"><span className="ob-ins-stat__icon is-amber"><Icon name="alert" size={17} /></span><span className="ob-ins-stat__index">{t("04 / 信号")}</span></div>
           <strong className="ob-ins-stat__value">{fmt(gapList.length)}</strong>
           <span className="ob-ins-stat__label">{t("待关注信号")}</span>
           <p className="ob-ins-stat__sub">{t("被预算挤出 ")}{fmt(totals.omitted)}{t(" 次 · 检索未命中 ")}{fmt(totals.searchMisses)}{t(" 次")}</p>

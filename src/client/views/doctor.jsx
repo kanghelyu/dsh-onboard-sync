@@ -197,11 +197,7 @@ function DocDiffHunks({
       {body.fallback && <p className="ob-review-truncate"><Icon name="info" size={12} />{t("正文行数或矩阵过大，已切换为保守的整块差异并限制展示行数。")}</p>}
     </div>;
 }
-function DocRing({
-  report,
-  health,
-  checking
-}) {
+function docOverall(report, health, checking) {
   const overall = report?.overall || "idle";
   const tone = overall === "pass" ? "mint" : overall === "warn" ? "amber" : overall === "fail" ? "rose" : "cyan";
   const label = report ? report.overallLabel || {
@@ -210,6 +206,14 @@ function DocRing({
     fail: t("存在未通过项")
   }[overall] || t("已体检") : checking ? t("正在体检") : t("尚未体检");
   const pctValue = health.total > 0 ? health.pct : null;
+  return { overall, tone, label, pctValue };
+}
+function DocRing({
+  report,
+  health,
+  checking
+}) {
+  const { overall, tone, label, pctValue } = docOverall(report, health, checking);
   const radius = 52;
   const circumference = 2 * Math.PI * radius;
   const dash = pctValue == null ? 0 : pctValue / 100 * circumference;
@@ -246,8 +250,7 @@ function DocHero({
 }) {
   const repository = data?.repository || {};
   const repoText = repoLabel(repository);
-  const overall = report?.overall || "idle";
-  const tone = overall === "pass" ? "mint" : overall === "warn" ? "amber" : overall === "fail" ? "rose" : "cyan";
+  const { overall, tone, label, pctValue } = docOverall(report, health, checking);
   const summary = report?.summary || {
     pass: 0,
     warn: 0,
@@ -256,11 +259,21 @@ function DocHero({
   };
   const recency = report?.checkedAt ? t("最近体检 {{v0}}", {
     v0: formatRelative(report.checkedAt, Date.now())
-  }) : t("尚未体检");
+  }) : checking ? t("正在体检") : t("尚未体检");
   const createTitle = canCreate ? t("把当前规范与设置保存为本机快照") : t("先完成一次 GitHub 同步，才能创建本机快照");
   return <section className={cx("ob-doc-hero", `is-${tone}`)} aria-labelledby="ob-doc-hero-title">
+      <div className="ob-doc-hero__bg" aria-hidden="true"><i /><i /><i /></div>
       <div className="ob-doc-hero__main">
-        <h2 id="ob-doc-hero-title">{t("健康体检")}</h2>
+        <span className="ob-eyebrow ob-eyebrow--light">
+          <span className="ob-eyebrow__dot" />{t("V8 · 体检与时光机")}<span className="ob-eyebrow__slash">/</span>{t("先诊断，再出发")}</span>
+        <h2 id="ob-doc-hero-title">{t("给同步做一次全身体检，")}<em>{t("也留住每一次标准的样子。")}</em></h2>
+        <p className="ob-doc-hero__desc">{t("只读检查 GitHub 仓库、同步链路、上下文注入、创作与审阅能力；再把本机每一次标准快照变成可对比、可回退的时间线。远端仓库，始终由你手动把关。")}</p>
+        <div className="ob-doc-verdict" data-doc-verdict={overall} data-doc-verdict-tone={tone}>
+          <span className="ob-doc-verdict__dot" aria-hidden="true" />
+          <span className="ob-doc-verdict__label">{label}</span>
+          <strong>{pctValue == null ? "--" : `${pctValue}%`}</strong>
+          <small>{report ? t("{{v0}}/{{v1}} 项通过", { v0: health.pass, v1: health.total }) : checking ? t("探测 GitHub 中") : t("等待第一次体检")}</small>
+        </div>
         <div className="ob-doc-hero__meta">
           <span><Icon name="repo" size={13} />{repoText}{repository.ref ? ` @ ${repository.ref}` : ""}</span>
           <span><Icon name="clock" size={13} />{recency}</span>

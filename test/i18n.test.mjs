@@ -52,6 +52,9 @@ test("t: translates known keys, keeps unknown keys readable and interpolates pla
   setLanguage("zh");
   assert.equal(t("设置"), "设置");
   assert.equal(t("{{v0}}/{{v1}} 项通过", { v0: 3, v1: 4 }), "3/4 项通过");
+  assert.equal(t("01 / 渲染"), "01 / 渲染");
+  assert.equal(t("REPORT / 只读体检报告"), "只读体检报告");
+  assert.equal(t("RELEASE CHECK / 发布体检"), "发布体检");
 });
 
 test("countUnit: English units agree with singular and plural counts; Chinese units stay untouched", () => {

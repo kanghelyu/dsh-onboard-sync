@@ -316,12 +316,12 @@ export function InjectionView({
   return <div className="ob-page ob-injection">
       <header className="ob-pagehead">
         <div>
-          <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />INJECTION LAB <span className="ob-eyebrow__slash">/</span>{t(" 注入实验室")}</div>
+          <div className="ob-eyebrow"><span className="ob-eyebrow__dot" />{t("注入实验室")}<span className="ob-eyebrow__slash">/</span>{t("把规范放到对的位置")}</div>
         <h1 className="ob-pagehead__title">{t("注入实验室")}</h1>
           <p className="ob-pagehead__desc">{t("不是把整座仓库塞进提示词，而是让每条标准走它该走的路：关键护栏常驻、场景规则命中才来、其余留在工具层。下面的预览由 Host 按真实规则实时渲染，与 DSH 组装使用同一份实现。")}</p>
         </div>
         <div className="ob-pagehead__side">
-          <div className="ob-pagehead__count"><strong>{formatChars(pv?.chars ?? previewResident.chars + previewContextual.chars)}</strong><span>{t("字本次注入")}</span></div>
+          <div className="ob-pagehead__count"><strong>{formatChars(pv?.chars ?? previewResident.chars + previewContextual.chars)}</strong><span>{t("字 · 本次注入")}</span></div>
           <div className="ob-pagehead__count-sub">{t("常驻 + 场景 · 不含工具层")}</div>
         </div>
       </header>
@@ -331,7 +331,7 @@ export function InjectionView({
           <section className="ob-card ob-inj-control">
             <div className="ob-card__head">
               <div>
-                <div className="ob-card__kicker">CONTEXT INJECTION</div>
+                <div className="ob-card__kicker">{t("上下文注入")}</div>
                 <h2 className="ob-card__title">{t("注入开关与预算")}</h2>
               </div>
               <Toggle checked={injectionSettings.enabled} busy={enabledBusy} onChange={toggleEnabled} label={t("启用上下文注入")} tone="mint" />
@@ -342,7 +342,7 @@ export function InjectionView({
                 <strong>{injectionSettings.enabled ? t("上下文注入已开启") : t("上下文注入已关闭")}</strong>
                 <p>{injectionSettings.enabled ? injection.bound ? t("已绑定 DSH 动态 system prompt section") : t("等待 system prompt 就绪，绑定后自动生效") : t("规范库与工具仍可用，但不会向会话注入任何提示词")}</p>
               </div>
-              {injection.enabled && injection.bound && <span className="ob-minitag ob-minitag--mint">LIVE</span>}
+              {injection.enabled && injection.bound && <span className="ob-minitag ob-minitag--mint">{t("在线")}</span>}
             </div>
 
             {recipeTakeover && <div className="ob-inline-note ob-inline-note--mint ob-inj-recipe" data-ob-injection-recipe>
@@ -418,7 +418,7 @@ export function InjectionView({
           <section className="ob-card ob-inj-workspace">
             <div className="ob-card__head">
               <div>
-                <div className="ob-card__kicker">WORKSPACE CONTEXT</div>
+                <div className="ob-card__kicker">{t("工作区上下文")}</div>
                 <h2 className="ob-card__title">{t("预览工作区")}</h2>
               </div>
               <span className="ob-card__mini">{contextualRules.length}{t(" 条场景规则")}</span>
@@ -528,7 +528,7 @@ export function InjectionView({
               <div className="ob-layer__titlewrap">
                 <span className="ob-layer__no">01</span>
                 <div>
-                  <div className="ob-layer__kicker"><span className="ob-dot ob-dot--mint" /> RESIDENT LAYER</div>
+                  <div className="ob-layer__kicker"><span className="ob-dot ob-dot--mint" /> {t("常驻层")}</div>
                   <h2 className="ob-layer__title">{t("常驻注入层")}</h2>
                   <p className="ob-layer__sub">{t("每次会话组装时自动进入动态 system prompt section，无需任何触发条件。")}</p>
                 </div>
@@ -558,7 +558,7 @@ export function InjectionView({
               <div className="ob-layer__titlewrap">
                 <span className="ob-layer__no">02</span>
                 <div>
-                  <div className="ob-layer__kicker"><span className="ob-dot ob-dot--cyan" /> CONTEXTUAL LAYER</div>
+                  <div className="ob-layer__kicker"><span className="ob-dot ob-dot--cyan" /> {t("场景层")}</div>
                   <h2 className="ob-layer__title">{t("场景追加层")}</h2>
                   <p className="ob-layer__sub">{t("仅当会话工作区命中规范的 ")}<code>match.workspaces</code>{t(" glob 时，随本次会话追加。")}</p>
                 </div>
@@ -597,7 +597,7 @@ export function InjectionView({
               <div className="ob-layer__titlewrap">
                 <span className="ob-layer__no">03</span>
                 <div>
-                  <div className="ob-layer__kicker"><span className="ob-dot ob-dot--amber" /> ON-DEMAND LAYER</div>
+                  <div className="ob-layer__kicker"><span className="ob-dot ob-dot--amber" /> {t("按需层")}</div>
                   <h2 className="ob-layer__title">{t("工具按需层")}</h2>
                   <p className="ob-layer__sub">{t("完整正文永远不挤占系统提示词。任何启用的规范都能通过 DSH 原生工具检索与展开。")}</p>
                 </div>

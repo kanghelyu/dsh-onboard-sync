@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Icon } from "../icons.jsx";
 import { ActivationBadge, PriorityBadge, copyText, cx, formatRelative, shortSha } from "../ui.jsx";
 import { BRIDGE_LIMITS, BRIDGE_MODES } from "../../shared/bridge-contract.js";
-import { countUnit, t } from "../i18n.js";
+import { countUnit, getLanguage, t } from "../i18n.js";
+const NODE_KIND_ZH = { INPUT: "输入", AGENT: "Agent", "IF/ELSE": "条件门", OUTPUT: "输出" };
 const PRIORITY_RANK = {
   core: 0,
   recommended: 1,
@@ -136,14 +137,14 @@ function BridgeGraph({
     return <g key={entry.id} className={cx("ob-bridge-node", `is-${tone}`)}>
         <rect x={entry.x} y={entry.y} width={NODE_W} height={NODE_H} rx="13" className="ob-bridge-node__box" />
         <circle cx={entry.x + 14} cy={entry.y + 17} r="2.6" className="ob-bridge-node__dot" />
-        <text x={entry.x + 22} y={entry.y + 20.5} className="ob-bridge-node__code">{entry.index} · {entry.kind}</text>
+        <text x={entry.x + 22} y={entry.y + 20.5} className="ob-bridge-node__code">{entry.index} · {getLanguage() === "zh" ? NODE_KIND_ZH[entry.kind] || entry.kind : entry.kind}</text>
         <text x={entry.x + 12} y={entry.y + 42} className="ob-bridge-node__title">{labels[entry.id] || entry.title}</text>
       </g>;
   };
   return <div className="ob-bridge-graph">
       <div className="ob-bridge-graph__head">
-        <span><span className="ob-bridge-graph__pulse" aria-hidden="true" />FLOW TOPOLOGY</span>
-        <span>{isLoop ? "IF / ELSE + FEEDBACK LOOP" : "LINEAR · NO GATE"}</span>
+        <span><span className="ob-bridge-graph__pulse" aria-hidden="true" />{t("流程拓扑")}</span>
+        <span>{isLoop ? t("门禁闭环 + 反馈回路") : t("直通 · 无门禁")}</span>
       </div>
       <svg className="ob-bridge-graph__svg" viewBox={`0 0 ${layout.width} ${layout.height}`} role="img" aria-label={isLoop ? t("门禁闭环流程图：输入、执行、独立复核、条件门；通过后交付，未通过进入修正并沿反馈边回到复核，最多 {{v0}} 轮。", {
       v0: maxIterations
@@ -559,7 +560,7 @@ export function BridgeView({
         <section className="ob-card ob-bridge-config" aria-labelledby="ob-bridge-config-title">
           <div className="ob-bridge-sechead">
             <div>
-              <span className="ob-eyebrow ob-eyebrow--muted">01 · COMPILE SETTINGS</span>
+              <span className="ob-eyebrow ob-eyebrow--muted">{t("01 · 编译设置")}</span>
               <h2 id="ob-bridge-config-title">{t("编译参数")}</h2>
             </div>
             <span className={cx("ob-bridge-count", atLimit && "is-full")} aria-live="polite">
@@ -661,7 +662,7 @@ export function BridgeView({
         <section className="ob-card ob-bridge-preview" aria-labelledby="ob-bridge-preview-title" aria-busy={previewLoading || undefined}>
           <div className="ob-bridge-previewhead">
             <div>
-              <span className="ob-eyebrow ob-eyebrow--muted">02 · COMPILE &amp; PREVIEW</span>
+              <span className="ob-eyebrow ob-eyebrow--muted">{t("02 · 编译与预览")}</span>
               <h2 id="ob-bridge-preview-title">{t("编译预览")}</h2>
             </div>
             <div className="ob-bridge-previewhead__status">
@@ -712,7 +713,7 @@ export function BridgeView({
             </div> : <div className={cx("ob-bridge-result", previewLoading && "is-refreshing")} aria-busy={previewLoading || undefined}>
               <div className="ob-bridge-flowhead">
                 <div className="ob-bridge-flowhead__text">
-                  <span className="ob-bridge-flowhead__kicker"><Icon name="bridge" size={14} />COMPILED WORKFLOW</span>
+                  <span className="ob-bridge-flowhead__kicker"><Icon name="bridge" size={14} />{t("已编译工作流")}</span>
                   <h3>{preview.summary.flowName}</h3>
                   <p>{t(modeMeta.description)}</p>
                 </div>
