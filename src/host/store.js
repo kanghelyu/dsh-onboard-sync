@@ -1,6 +1,8 @@
 // Local persistence for Onboard Sync: one atomic state file plus a read-only
 // bundled seed snapshot that makes first launch (and offline demos) useful.
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rename, writeFile, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { closeSync, openSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSnapshotFromFiles, MANIFEST_PATH, normalizeSettings, nowIso } from "./core.js";
@@ -15,11 +17,55 @@ export class OnboardStore {
     this.historyPath = join(this.root, "history.json");
     this.insightsPath = join(this.root, "insights.json");
     this.recipesPath = join(this.root, "recipes.json");
+    this.documentsPath = join(this.root, "documents.json");
     this.seedDir = resolve(seedDir);
   }
 
   async ensure() {
     await mkdir(this.root, { recursive: true });
+  }
+
+  documentStamp() {
+    const stat = statSync(this.documentsPath, { bigint: true, throwIfNoEntry: false });
+    return stat ? `${stat.dev}:${stat.ino}:${stat.mtimeNs}:${stat.size}` : 'absent';
+  }
+
+  async readDocuments() {
+    try {
+      const data = JSON.parse(await readFile(this.documentsPath, 'utf8'));
+      if (!data) throw new Error('storage');
+      return data;
+    } catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    }
+  }
+
+  async writeDocuments(data, expectedStamp) {
+    await this.ensure();
+    const tmp = `${this.documentsPath}.${randomUUID()}.tmp`;
+    const lock = `${this.documentsPath}.lock`;
+    let created = false;
+    try {
+      const handle = await open(tmp, 'wx', 0o600);
+      created = true;
+      try { await handle.writeFile(JSON.stringify(data)); }
+      finally { await handle.close(); }
+      // A second DSH host may share this directory. Only serialize the
+      // compare-and-swap, never network I/O or the large temporary write.
+      const fd = openSync(lock, 'wx', 0o600);
+      try {
+        if (this.documentStamp() !== expectedStamp) throw new Error('storage');
+        renameSync(tmp, this.documentsPath);
+        created = false;
+        return this.documentStamp();
+      } finally {
+        closeSync(fd);
+        unlinkSync(lock);
+      }
+    } finally {
+      if (created) await unlink(tmp).catch(() => {});
+    }
   }
 
   async readState() {

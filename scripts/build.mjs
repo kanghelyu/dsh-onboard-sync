@@ -72,21 +72,4 @@ await writeFile(new URL("client.rev", libDir), `${revision}\n`, "utf8");
 console.log(`built lib/index.js (${Buffer.byteLength(hostCode)} bytes)`);
 console.log(`built lib/client.js (${Buffer.byteLength(clientBundle)} bytes, rev ${revision})`);
 
-// Keep seed/ in sync with the canonical standards repository when it exists
-// next to this checkout. `seed/` is committed so published bundles never
-// depend on a sibling folder.
-const seedSource = new URL("../../onboard-sync-standards-repo/", import.meta.url);
-try {
-  const manifest = await readFile(new URL(".onboard-sync.json", seedSource), "utf8");
-  const seedDir = new URL("../seed/", import.meta.url);
-  await mkdir(new URL("standards/", seedDir), { recursive: true });
-  await writeFile(new URL(".onboard-sync.json", seedDir), manifest, "utf8");
-  const names = (await readdir(new URL("standards/", seedSource))).filter((name) => name.endsWith(".md"));
-  for (const name of names) {
-    await writeFile(new URL(`standards/${name}`, seedDir), await readFile(new URL(`standards/${name}`, seedSource), "utf8"), "utf8");
-  }
-  console.log(`synced seed (${names.length} standards)`);
-} catch (error) {
-  if (error?.code !== "ENOENT") throw error;
-  console.log("seed source not found; keeping committed seed/");
-}
+// Keep the reviewed seed. Never copy private sibling repositories into a package.

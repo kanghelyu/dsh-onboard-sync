@@ -3,6 +3,7 @@ import { Icon } from "../icons.jsx";
 import { EmptyState, LaneLegend, PromptMeter, cx, errorHint, formatChars, formatCountdown, formatDateTime, formatRelative, pct, refLabel, shortSha, syncInfo } from "../ui.jsx";
 import { countUnit, t } from "../i18n.js";
 import { activityDetailHint, activityMessage } from "../activity-i18n.js";
+import { DocumentSummary } from "./documents.jsx";
 function basename(path) {
   const parts = String(path || "").split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] || t("工作区");
@@ -111,11 +112,12 @@ export function OverviewView({
         </aside>
       </section>
 
-      <section className="ob-syncbar" aria-label={t("同步")}>
+      <section className="ob-syncbar" aria-label={t("主规范仓库")}>
         <div className="ob-syncbar__main">
           <span className={cx("ob-syncbar__dot", syncTone)} aria-hidden="true" />
           <div className="ob-syncbar__text">
             <div className="ob-syncbar__line">
+              <strong>{t("主规范仓库")}</strong>
               <span role="status">{syncing ? t("正在从 GitHub 拉取最新规范…") : info.label}</span>
               {!syncing && <small>{t("上次同步 {{v0}} · 下次 {{v1}}", {
                 v0: formatRelative(status.lastSuccessAt, now),
@@ -124,9 +126,10 @@ export function OverviewView({
             </div>
             <div className="ob-syncbar__meta">
               <a className="ob-syncbar__repo" href={repository.url} target="_blank" rel="noreferrer noopener">
-                <Icon name="github" size={13} />{repository.owner}/{repository.repo}<span>· {refLabel(repository)}</span>
+                <Icon name="github" size={13} /><bdi>{repository.owner}/{repository.repo}</bdi><span>· {refLabel(repository)}</span>
               </a>
               <span>rev <code>{status.revision ? shortSha(status.revision, 10) : "seed · local"}</code></span>
+              <span>{counts.total}{countUnit(counts.total, " 条规范", "standard", "standards")}</span>
               {manifest?.version && <span>{t("规范集 v")}{manifest.version}</span>}
             </div>
           </div>
@@ -166,6 +169,8 @@ export function OverviewView({
           {recipe.warning ? <span>{t("自动注入由场景配方「")}{recipe.activeName}{t("」接管，但当前有提醒：")}{recipe.warning}{t(" 全局注入预算暂不生效，其余标准仍可被工具检索。")}</span> : <span>{t("自动注入正由场景配方「")}{recipe.activeName}{t("」接管：")}{recipe.validCount}{t(" 条标准按配方分层与预算生效，全局注入预算暂不生效；其余 ")}{Math.max(0, counts.total - recipe.validCount)}{t(" 条不进入自动注入，仍可被工具检索。")}</span>}
           <button type="button" className="ob-textbtn" onClick={() => navigate("recipes")}>{t("查看配方")}</button>
         </div>}
+
+      <DocumentSummary sources={data.documentSources} storageError={data.documentStorageError} navigate={navigate} />
 
       <section className="ob-stats" aria-label={t("核心指标")}>
         <article className="ob-stat" data-tone="neutral">

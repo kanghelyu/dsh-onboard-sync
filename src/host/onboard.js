@@ -83,7 +83,8 @@ import {
 import { buildReleaseReport, renderReleaseReportMarkdown } from "./delivery.js";
 import { DRAFT_CONFLICT_REMOTE_CODE } from "../shared/remote-errors.js";
 
-export const PLUGIN_VERSION = "11.2.0";
+import { DocumentLibrary } from './documents.js';
+export const PLUGIN_VERSION = "11.3.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
 const INSIGHTS_PERSIST_DEBOUNCE_MS = 2500;
@@ -193,6 +194,11 @@ export class OnboardHost {
     this.root = root;
     this.store = store;
     this.client = client;
+    this.documents = new DocumentLibrary(store, client);
+    this.documents.isStandards = slug => {
+      const { owner, repo } = this.settings.repository;
+      return `${owner}/${repo}`.toLowerCase() === slug;
+    };
     this.logger = logger;
     this.autoRefresh = autoRefresh;
     this.configured = normalizeSettings({
@@ -257,6 +263,7 @@ export class OnboardHost {
 
   async init() {
     await this.store.ensure();
+    await this.documents.init();
     const raw = await this.store.readState();
     if (raw?.__corrupt) {
       this.addActivity("error", `本地状态文件损坏，已备份并恢复默认配置（${raw.__backup ?? "未知路径"}）。`);
@@ -362,12 +369,21 @@ export class OnboardHost {
 
   async start() {
     if (this.timer) return;
+    let lastDocumentsCheck = Date.now();
     this.timer = setInterval(() => {
-      if (!this.autoRefresh || this.settings.paused || this.syncing) return;
+      if (!this.autoRefresh || this.settings.paused) return;
+      if (Date.now() - lastDocumentsCheck >= Math.max(120, this.settings.refreshIntervalSeconds) * 1000) {
+        lastDocumentsCheck = Date.now();
+        void this.documents.refreshAll();
+      }
+      if (this.syncing) return;
       if (this.nextSyncAt != null && Date.now() >= this.nextSyncAt) void this.refresh("auto");
     }, 1000);
     if (typeof this.timer.unref === "function") this.timer.unref();
-    if (!this.settings.paused) void this.refresh("startup");
+    if (!this.settings.paused) {
+      void this.refresh("startup");
+      void this.documents.refreshAll();
+    }
   }
 
   async stop() {
@@ -375,6 +391,7 @@ export class OnboardHost {
       clearInterval(this.timer);
       this.timer = null;
     }
+    const closingDocuments = this.documents.stop();
     const active = this.activeRun;
     if (active) {
       this.abortActiveRun("stop");
@@ -384,6 +401,7 @@ export class OnboardHost {
         // aborted runs settle as skipped results
       }
     }
+    await closingDocuments;
     if (this.status.state === "syncing") this.status.state = this.cache ? "ok" : "idle";
     this.status.syncing = false;
     this.detachPrompt?.();
@@ -777,6 +795,14 @@ export class OnboardHost {
     const prevKey = repositoryKey(prev.repository);
     const nextKey = repositoryKey(candidate.repository);
     const repoChanged = prevKey !== nextKey;
+    if (repoChanged) {
+      const slug = `${nextRepo.owner}/${nextRepo.repo}`.toLowerCase();
+      const overlaps = source => source.repository.toLowerCase() === slug;
+      if (!this.documents.current() || this.documents.rows.some(overlaps) ||
+          [...this.documents.runs.values()].some(run => overlaps(run.source))) {
+        throw new Error('Check document storage and remove the read-only document source before using it for standards.');
+      }
+    }
     const wasPaused = prev.paused;
     if (repoChanged || candidate.paused) this.abortActiveRun(candidate.paused ? "paused" : "settings");
     this.settings = candidate;
@@ -1013,6 +1039,8 @@ export class OnboardHost {
       ok: true,
       generatedAt: nowIso(),
       version: PLUGIN_VERSION,
+      documentSources: this.documents.list(),
+      documentStorageError: this.documents.loadError,
       settings: this.settings,
       repository: {
         ...this.settings.repository,
@@ -1250,8 +1278,36 @@ export class OnboardHost {
     return result;
   }
 
+  async refreshSources() {
+    const [result] = await Promise.all([this.refresh('manual'), this.documents.refreshAll()]);
+    return result;
+  }
+
+  async toolDocuments(args = {}) {
+    try {
+      if (!this.documents.current()) return { ok: false, error: 'storage' };
+      const { action = 'list', repository, branch = 'main' } = args;
+      if (action === 'read') {
+        const doc = this.documents.read(args);
+        const offset = args.offset ?? 0;
+        if (!Number.isSafeInteger(offset) || offset < 0 || offset > doc.text.length) return { ok: false, error: 'invalid_offset' };
+        let end = Math.min(offset + 12000, doc.text.length);
+        if (end < doc.text.length && /[\uD800-\uDBFF]/.test(doc.text[end - 1])) end--;
+        return { ok: true, ...doc, offset, text: doc.text.slice(offset, end), nextOffset: end < doc.text.length ? end : null };
+      }
+      if (action === 'refresh') await this.documents.change({ action, repository, branch });
+      else if (action !== 'list') return { ok: false, error: 'invalid_action' };
+      const rows = this.documents.list().filter(r => r.enabled);
+      if (!repository) return { ok: rows.every(row => !row.error && row.revision), sources: rows.map(({ files, ...row }) => ({ ...row, count: files.length })) };
+      const requested = this.documents.find({ repository, branch });
+      if (!requested.enabled) return { ok: false, error: 'disabled' };
+      const row = rows.find(r => r.repository === requested.repository && r.branch === branch);
+      return { ok: !row.error && !!row.revision, ...row, files: row.files.map(f => f.path) };
+    } catch (e) { return { ok: false, error: e.message }; }
+  }
+
   async toolSync() {
-    const result = await this.refresh("manual");
+    const result = await this.refreshSources();
     const cache = this.cache;
     const origin = cache?.repository;
     const currentKey = repositoryKey(this.settings.repository);
@@ -1270,6 +1326,10 @@ export class OnboardHost {
     if (result.error) {
       summary.error = { message: result.error.message, hint: result.error.hint || "Check GitHub access, then retry onboard_sync." };
       summary.keptCache = Boolean(result.keptCache);
+    }
+    if (this.documents.rows.length || this.documents.loadError) {
+      summary.documents = await this.toolDocuments();
+      summary.allSourcesOk = summary.ok && summary.documents.ok;
     }
     return summary;
   }

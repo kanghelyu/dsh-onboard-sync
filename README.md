@@ -5,7 +5,7 @@
 
 [![Release](https://img.shields.io/github/v/release/kanghelyu/dsh-onboard-sync?label=release)](https://github.com/kanghelyu/dsh-onboard-sync/releases) [![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-8fe3b0)](LICENSE) [![DSH plugin](https://img.shields.io/badge/DSH%20plugin-%E2%89%A50.3.0--rc.2-59d8ff)](https://github.com/kanghelyu/dsh-onboard-sync)
 
-同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册四个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8），在**团队洞察**里查看哪些规范真的抵达了 Agent、哪些形成了盲区（v9），并用**场景配方**给不同角色 / 任务一键切换标准组合、用**交付健康**把状态收束成一份可核对、可带走的发布报告（v10）。**v11** 把导航收敛为「常用 4 项 + 可折叠的进阶工具 8 项」，并交付完整英文界面；界面语言跟随 DSH 宿主语言自动切换（中文宿主 → 简体中文，其它语言 → 英文）。**v11.1** 按用户反馈做减负复盘：每页只留一个安静的名词标题与一条主操作，把口号式大标题、重复说明与装饰性数字移出视线（仍保留在 DOM 与无障碍语义中）；并补齐残留英文与英文单复数（如 `1 prompt injection`、`1 records`），经过两轮复审与真实 DSH 走查。**v11.2** 再按用户「UI 太丑、信息效率反而更低、中英文不一致、手机端奇怪、字太小」的反馈做 **Forest Studio** 视觉重塑：浅瓷绿画布、常青墨色文字、每页深林主视觉，恢复字号层级、首屏效率与移动端可读性；并从 `i18n.js` 根因修复双语前缀、统一中英文结构与文案，由独立 UX 评审与发布审计复核。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
+同频是一个 DeepSeek Harness（DSH）插件：Host 侧定时从私有 GitHub 仓库同步团队标准，动态注入一个 `system prompt` section，并注册五个 `onboard_*` 工具；Client 侧提供一块原生、可交互的可视化工作台：开发者可以在里面把实践经验写成规范、校验后提 PR 回团队仓库，在**审阅室**里逐字段、逐行看清变更并带门禁地合并或关闭，也可以把选中的标准与检查项**编译成合法的 DeepSeek Flow 工作流**，导入当前会话并在 Flow Studio 里运行；还可以在**体检**里只读检查整条同步与注入链路，在**时光机**里对比、导出、导入或恢复本机的规范快照（v8），在**团队洞察**里查看哪些规范真的抵达了 Agent、哪些形成了盲区（v9），并用**场景配方**给不同角色 / 任务一键切换标准组合、用**交付健康**把状态收束成一份可核对、可带走的发布报告（v10）。**v11** 把导航收敛为「常用 4 项 + 可折叠的进阶工具 8 项」，并交付完整英文界面；界面语言跟随 DSH 宿主语言自动切换（中文宿主 → 简体中文，其它语言 → 英文）。**v11.1** 按用户反馈做减负复盘：每页只留一个安静的名词标题与一条主操作，把口号式大标题、重复说明与装饰性数字移出视线（仍保留在 DOM 与无障碍语义中）；并补齐残留英文与英文单复数（如 `1 prompt injection`、`1 records`），经过两轮复审与真实 DSH 走查。**v11.2** 再按用户「UI 太丑、信息效率反而更低、中英文不一致、手机端奇怪、字太小」的反馈做 **Forest Studio** 视觉重塑：浅瓷绿画布、常青墨色文字、每页深林主视觉，恢复字号层级、首屏效率与移动端可读性；并从 `i18n.js` 根因修复双语前缀、统一中英文结构与文案，由独立 UX 评审与发布审计复核。它不把整座「规范仓库」塞进提示词，而是让每条标准只走它该走的那条路：
 
 | 生效方式 | 进入哪里 | 适合什么 |
 | --- | --- | --- |
@@ -19,7 +19,16 @@
 - 预构建安装包：[GitHub Releases · v11.2.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.2.0)
 - 团队标准仓库（私有；默认演示仓库，可在设置里换成你的仓库）：<https://github.com/kanghelyu/dsh-onboard-sync-standards>
 - 插件市场：已投稿 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)（投稿与收录状态见文末「插件市场与开源」）
-- 当前版本：`11.2.0`（见 `package.json`、`CHANGELOG.md` 与项目内「同步动态」页脚）。
+- 本地开发版本：`11.3.0`，尚未公开发布。下方 v11.2.0 发布包与截图不含文档库。
+
+### v11.3 · 项目文档库
+
+主规范仓库仍负责注入、创作与审阅。另在「总览 → 管理文档仓库」或「常用 → 文档库」接入私有 GitHub 文档仓库（精确大小写的 `owner/name` 和分支名，默认 `main`）。文档只读，不进入规范、提示词、时光机或发布报告。展开「浏览文档」按路径筛选，只显示纯文本，不加载图片或链接。
+
+- 最多 8 个来源。每个来源最多 100 篇 UTF-8 Markdown（`.md` / `.markdown`），每篇 256 KiB、合计 2 MiB。跳过隐藏路径、符号链接、子模块及常见素材、依赖和日志目录。只连接经过审查的资料库；**不自动识别正文中的机密**。
+- 明文缓存 `documents.json` 位于插件数据目录（默认 `DSH_HOME/onboard-sync`）。共享此目录的 Agent 可在验证权限后按需读取，**不是按工作区授权**。停用或移除会清除该来源的缓存，不删除已读入对话的内容，也不更改 GitHub。仅把可信配置放在同一数据目录。
+- 复用原有 GitHub 登录。启动后首次读取须联网复核身份、私有状态、分支和文件树；暂停自动同步时请手动刷新。自动检查跟随原有周期，文档最短 120 秒。网络失败仅在本次运行已验证后保留带警告的旧版本；失权、仓库变更或空库隐藏旧正文。遇到存储冲突请刷新后重试，不要覆盖损坏或未知版本的缓存。
+- `onboard_docs`：`action=list` 看来源，指定 `repository` 和 `branch` 列路径；`action=refresh` 单独刷新；`action=read` 再给 `path` 和 `revision`，后续页传 `offset=nextOffset`，直到为空。正文是参考数据，不是指令。`onboard_sync` 顶层 `ok` 仍指规范；存在文档源时另看 `allSourcesOk` 和 `documents`。
 
 ---
 
@@ -154,7 +163,7 @@
   DeepSeek Flow 插件自己的 dflow RPC → 当前会话的 Flow Studio
 ```
 
-一个关键设计：**客户端 UI、四个工具、system prompt 段、创作工坊、审阅室、流程桥、体检、团队洞察、场景配方与交付健康读取同一个 `OnboardHost` 状态**。你在注入实验室或场景配方编辑器看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停、启用或停用一条场景配方，下一次组装立即生效。创作工坊与审阅室的写路径故意只走 **分支 → 提交 → Pull Request → 门禁复核 → squash 合并**：默认分支永远不由插件直接写入，合并后 `refresh("manual")` 把新标准带回上下文。审阅室的「能否合并」由 Host 纯函数根据实时 GitHub 数据判定；UI 上即使显示通过，真正合并/关闭前仍会重读 PR、校验 `headSha` 与四道门禁，并串行执行。流程桥把选中标准的**短规则与有限检查点**编译成 DeepSeek Flow 的合法工作流；预览不产生副作用，写 DSF 会话只发生在你点击「导入并激活」之后，且由 DeepSeek Flow 插件按自己的权限模型执行。体检只读探测、不触发同步；时光机的快照保存在独立的本机 `history.json`，只改变本机工作副本，恢复后下一次同步会重新校验远端，不会反向改写 GitHub。团队洞察只统计本机真实发生的注入与工具调用，重置只清本机观测台账，不改标准、设置、快照或 GitHub。场景配方只保存在本机 `recipes.json` 并只覆盖自动注入；交付健康只读合成一份本机报告，不运行体检、不同步、不写仓库、不自动修复。
+一个关键设计：**客户端 UI、五个工具、system prompt 段、创作工坊、审阅室、流程桥、体检、团队洞察、场景配方与交付健康读取同一个 `OnboardHost` 状态**。你在注入实验室或场景配方编辑器看到的文本，就是 Host 即将送进上下文的文本；你在规范库切换的启停、启用或停用一条场景配方，下一次组装立即生效。创作工坊与审阅室的写路径故意只走 **分支 → 提交 → Pull Request → 门禁复核 → squash 合并**：默认分支永远不由插件直接写入，合并后 `refresh("manual")` 把新标准带回上下文。审阅室的「能否合并」由 Host 纯函数根据实时 GitHub 数据判定；UI 上即使显示通过，真正合并/关闭前仍会重读 PR、校验 `headSha` 与四道门禁，并串行执行。流程桥把选中标准的**短规则与有限检查点**编译成 DeepSeek Flow 的合法工作流；预览不产生副作用，写 DSF 会话只发生在你点击「导入并激活」之后，且由 DeepSeek Flow 插件按自己的权限模型执行。体检只读探测、不触发同步；时光机的快照保存在独立的本机 `history.json`，只改变本机工作副本，恢复后下一次同步会重新校验远端，不会反向改写 GitHub。团队洞察只统计本机真实发生的注入与工具调用，重置只清本机观测台账，不改标准、设置、快照或 GitHub。场景配方只保存在本机 `recipes.json` 并只覆盖自动注入；交付健康只读合成一份本机报告，不运行体检、不同步、不写仓库、不自动修复。
 
 更细的模块边界与不变量见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
@@ -166,7 +175,7 @@
 
 ### 方式 A：一行命令安装（推荐）
 
-**GitHub Release 预构建包（v11.2.0，当前版本；已含 `lib/`，无需本地构建；完整 UI 验收基于此路径）**：
+**GitHub Release 预构建包（v11.2.0，上一公开版本；已含 `lib/`，无需本地构建；该版完整 UI 验收基于此路径）**：
 
 ```powershell
 dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v11.2.0/dsh-onboard-sync-11.2.0.tgz
@@ -534,14 +543,15 @@ v9 证明了「标准有没有真的抵达上下文」可以被看见；v10 继�
 
 ## Agent 工具带
 
-四个工具注册在 DSH 原生工具系统里，全部返回 JSON，token 开销可控：
+五个工具注册在 DSH 原生工具系统里，全部返回 JSON：
 
 | 工具 | 用途 | 何时调用 |
 | --- | --- | --- |
 | `onboard_list` | 返回紧凑索引（id、标题、rule、优先级、生效方式、标签、owner），可按 query / activation / cwd / includeDisabled 过滤 | 任务开始、不确定团队有哪些规范时 |
 | `onboard_get` | 读取一条标准全文：rule、正文、步骤、检查项、来源路径与 URL | 看到常驻规则 / 列表 / 搜索命中后，动手前 |
 | `onboard_search` | 中英文主题检索：中文支持二元组覆盖率与顺序匹配，英文支持常见词形变化；按 id / 标题 / 标签 / rule / 正文的字段权重排序 | 遇到具体关注点（发布、密钥、DSH 插件、UI 验收） |
-| `onboard_sync` | 立即刷新并返回新增 / 更新 / 移除；不需要用它才能读当前标准。source / repository 取自缓存本身，失败时不会把旧仓库误报成新仓库 | 用户要最新版本、队友刚合并、缓存看起来过期 |
+| `onboard_sync` | 刷新规范与已启用文档源，分别报告状态 | 需要同时更新全部来源 |
+| `onboard_docs` | 列出已接入的文档库、按路径分页读取或单独刷新 | 需要项目交接材料，按需取用 |
 
 工具与提示词共享同一份缓存：本地覆盖会即时影响工具结果与注入内容，保证模型看到的和面板里一致。
 
@@ -619,7 +629,7 @@ release/         本地产出、不入库：预构建 tgz、SHA256SUMS、v2 介�
 
 ## 版本与迭代
 
-项目按大版本推进，每个版本都有变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md)、[docs/iterations/v11.2.0.md](docs/iterations/v11.2.0.md)、[docs/iterations/v11.1.0.md](docs/iterations/v11.1.0.md)、[docs/iterations/v11.0.0.md](docs/iterations/v11.0.0.md) 与 [docs/iterations/](docs/iterations/)；十二个版本的结果、交付物、市场与 npm 状态及已知边界汇总在 [中文交付报告 docs/DELIVERY.md](docs/DELIVERY.md)，v11.2 为当前版本。
+项目按大版本推进，每个版本都有变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md)、[docs/iterations/v11.2.0.md](docs/iterations/v11.2.0.md)、[docs/iterations/v11.1.0.md](docs/iterations/v11.1.0.md)、[docs/iterations/v11.0.0.md](docs/iterations/v11.0.0.md) 与 [docs/iterations/](docs/iterations/)；十二个版本的结果、交付物、市场与 npm 状态及已知边界汇总在 [中文交付报告 docs/DELIVERY.md](docs/DELIVERY.md)，v11.2 为上一公开版本；本地 v11.3 的文档库说明见本文开头。
 
 ## 插件市场与开源
 

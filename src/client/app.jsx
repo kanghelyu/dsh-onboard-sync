@@ -3,6 +3,7 @@ import { BrandMark, Icon } from "./icons.jsx";
 import { ActivationBadge, CopyButton, CountdownRing, Kbd, Markdown, PriorityBadge, Toggle, cx, formatCountdown, formatRelative, formatSeconds, laneOf, refLabel, shortSha } from "./ui.jsx";
 import { OverviewView } from "./views/overview.jsx";
 import { StandardsView } from "./views/standards.jsx";
+import { DocumentsView } from "./views/documents.jsx";
 import { AuthoringView } from "./views/authoring.jsx";
 import { ReviewView } from "./views/review.jsx";
 import { DoctorView } from "./views/doctor.jsx";
@@ -34,6 +35,11 @@ const NAV_ITEMS = () => [{
   label: t("规范库"),
   icon: "library",
   hint: t("Standards · 每一条团队共识")
+}, {
+  id: "documents",
+  label: t("文档库"),
+  icon: "file",
+  hint: t("文档库 · 管理和浏览私有 GitHub 仓库")
 }, {
   id: "authoring",
   label: t("创作工坊"),
@@ -95,7 +101,7 @@ const NAV_GROUP_DEFS = () => [{
   id: "daily",
   label: t("常用"),
   latin: "DAILY",
-  items: ["overview", "standards", "recipes", "activity"]
+  items: ["overview", "standards", "documents", "recipes", "activity"]
 }, {
   id: "advanced",
   label: t("进阶工具"),
@@ -385,7 +391,7 @@ function CommandPalette({
       group: t("操作"),
       icon: "refresh",
       title: t("立即同步"),
-      desc: t("从 GitHub 拉取最新团队规范并刷新上下文"),
+      desc: t("同步团队规范和已启用的文档仓库"),
       keywords: t("sync refresh github 拉取 刷新 同步"),
       run: () => {
         onRefresh();
@@ -833,12 +839,17 @@ export function App({
       const snapshot = await mutate(() => callRef.current("refresh", {}));
       if (snapshot && mountedRef.current) {
         const status = snapshot.status || {};
+        const failedDocuments = snapshot.documentSources?.filter(source => source.enabled && source.error).length || 0;
+        const documentWarning = snapshot.documentStorageError ? t("无法读取文档缓存，请查看文档库。") : failedDocuments ?
+          t("文档仓库同步失败：{{v0}}。请到文档库查看详情。", { v0: failedDocuments }) : "";
         if (status.state === "error" && status.error) {
           pushToast({
             kind: "error",
             title: t("同步未完成"),
-            message: `${status.error.message || t("无法连接远端")}${status.error.hint ? ` · ${status.error.hint}` : ""}`
+            message: [status.error.message || t("无法连接远端"), status.error.hint, documentWarning].filter(Boolean).join(" · ")
           });
+        } else if (documentWarning) {
+          pushToast({ kind: "error", title: t("规范已同步，文档同步未完成"), message: documentWarning });
         } else if (status.changed) {
           const summary = diffSummary(status.lastChange);
           pushToast({
@@ -1044,6 +1055,8 @@ export function App({
   let viewNode = null;
   if (view === "standards") {
     viewNode = <StandardsView data={data} now={now} filter={filter} setFilter={setFilter} openStandard={openStandard} setStandard={setStandard} pushToast={pushToast} />;
+  } else if (view === "documents") {
+    viewNode = <DocumentsView sources={data.documentSources} storageError={data.documentStorageError} call={call} mutate={mutate} pushToast={pushToast} />;
   } else if (view === "injection") {
     viewNode = <InjectionView data={data} now={now} saveSettings={saveSettings} preview={preview} pushToast={pushToast} navigate={navigate} />;
   } else if (view === "authoring") {
@@ -1120,7 +1133,7 @@ export function App({
             </div>
           </div>
 
-          <button type="button" className={cx("ob-btn ob-btn--sm ob-btn--mint", "ob-topbar__syncbtn")} onClick={refresh} disabled={refreshing || Boolean(status.syncing)} title={t("立即从 GitHub 同步（旧缓存始终可用）")} aria-label={syncing ? t("正在同步") : t("立即同步")}>
+          <button type="button" className={cx("ob-btn ob-btn--sm ob-btn--mint", "ob-topbar__syncbtn")} onClick={refresh} disabled={refreshing || Boolean(status.syncing)} title={t("同步团队规范和已启用的文档仓库")} aria-label={syncing ? t("正在同步") : t("立即同步")}>
             <Icon name="refresh" size={15} className={syncing ? "ob-spin" : ""} />
             <span>{syncing ? t("同步中") : t("立即同步")}</span>
           </button>
