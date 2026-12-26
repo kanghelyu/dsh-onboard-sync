@@ -44,7 +44,7 @@ import {
   normalizeReviewItem,
   summarizeReview
 } from "./review.js";
-import { normalizeStoredState } from "./store.js";
+import { normalizeStoredState, withRoleLock } from "./store.js";
 import {
   HISTORY_LIMITS,
   addHistoryEntry,
@@ -213,6 +213,8 @@ export class OnboardHost {
     });
     this.settings = this.configured;
     this.cache = null;
+    this.roleStale = null;
+    this.authorityEstablished = false;
     this.activity = [];
     this.drafts = [];
     this.history = [];
@@ -264,12 +266,45 @@ export class OnboardHost {
   async init() {
     await this.store.ensure();
     await this.documents.init();
+    this.roleStale = null;
     const raw = await this.store.readState();
+    // Once a state file existed, losing it is not a fresh installation. The
+    // distinction is what prevents an ordinary save from minting a new default
+    // authority after the durable one disappears.
+    this.authorityEstablished = raw !== null && raw !== undefined;
     if (raw?.__corrupt) {
-      this.addActivity("error", `本地状态文件损坏，已备份并恢复默认配置（${raw.__backup ?? "未知路径"}）。`);
+      this.addActivity("error", `本地状态文件损坏，已保留原文件并暂停使用标准（备份：${raw.__backup ?? "未能创建"}）。`);
+      // Corruption is an unavailable authority, not a fresh installation.
+      // Never synthesize a default role/cache and overwrite the evidence.
+      this.invalidateStaleRole();
+      return this;
     }
+    // Normalize the loaded role before comparing it with the file. Comparing
+    // against configured defaults here would falsely reject every persisted
+    // non-default repository after a reload.
     const stored = normalizeStoredState(raw && !raw.__corrupt ? raw : {}, this.configured);
     this.settings = stored.settings;
+    if (raw && this.persistedRoleMismatch(raw)) {
+      this.addActivity("error", "本地状态文件缺少可用的标准仓库信息，已暂停使用标准并保留原文件。");
+      this.invalidateStaleRole();
+      return this;
+    }
+    if (raw !== null && raw !== undefined) {
+      let overlapsDocuments = true;
+      try {
+        const slug = `${this.settings.repository.owner}/${this.settings.repository.repo}`;
+        overlapsDocuments = await withRoleLock(this.store, () => this.documents.conflictsWithDocuments(slug));
+      } catch {
+        // An unreadable or changing document library cannot prove the old
+        // persisted role is separate from its sources. Keep the evidence but
+        // do not continue with standards authority in that ambiguous state.
+      }
+      if (overlapsDocuments) {
+        this.addActivity("error", "本地标准仓库同时被登记为文档来源，已暂停使用标准；请保留其中一种用途后重新选择仓库。");
+        this.invalidateStaleRole();
+        return this;
+      }
+    }
     this.cache = stored.cache;
     this.activity = stored.activity;
     this.drafts = stored.drafts ?? [];
@@ -345,6 +380,28 @@ export class OnboardHost {
         if (!this.activity.some((a) => a.kind === "seed")) {
           this.addActivity("seed", `首次启动：载入内置种子快照（${this.cache.standards.length} 条），等待连接 GitHub 获取最新版本。`);
         }
+      }
+    }
+    // A brand-new host establishes its configured standards repository before
+    // any refresh or outbound GitHub action can use it. The same role lock and
+    // document-source conflict check as an explicit Save make this first
+    // publication atomic. Re-check absence INSIDE the lock: a host that loses
+    // the race must not overwrite the winner's already established settings,
+    // drafts or cache with the defaults loaded earlier in init().
+    if ((raw === null || raw === undefined) && !this.roleStale) {
+      try {
+        await withRoleLock(this.store, async () => {
+          const observed = await this.store.readState();
+          if (observed !== null && observed !== undefined) {
+            throw new Error("another host established standards authority concurrently");
+          }
+          await this.store.writeState(this.buildPersistedState(), { roleLocked: true });
+        });
+        this.authorityEstablished = true;
+      } catch (error) {
+        this.addActivity("error", `首次建立标准仓库失败，已暂停使用标准：${error?.message ?? error}`);
+        this.invalidateStaleRole();
+        return this;
       }
     }
     if (this.adoptMergedDraftSources()) await this.persist();
@@ -462,6 +519,10 @@ export class OnboardHost {
   }
 
   renderPromptForContext(context) {
+    // Another Onboard host may have atomically switched the repository role.
+    // Do not inject standards fetched for the role we used to own even if this
+    // host was asleep and never received a mutation event.
+    if (!this.checkRoleAuthoritySync()) return "";
     const cwd = normalizeCwd(context?.session?.header?.cwd);
     const combined = renderCombinedPrompt(this.cache, this.effectivePromptSettings(), cwd);
     // Only real system-prompt renders are counted here. preview(), previews in
@@ -482,7 +543,10 @@ export class OnboardHost {
   }
 
   renderCombined(cwd) {
-    const combined = renderCombinedPrompt(this.cache, this.effectivePromptSettings(), cwd);
+    // Use the normal empty-layer shape when ownership is stale instead of
+    // inventing a partial preview structure.
+    const snapshot = this.checkRoleAuthoritySync() ? this.cache : null;
+    const combined = renderCombinedPrompt(snapshot, this.effectivePromptSettings(), cwd);
     return { text: combined.text, chars: combined.chars, resident: combined.resident, contextual: combined.contextual };
   }
 
@@ -538,8 +602,134 @@ export class OnboardHost {
     );
   }
 
+  persistedRoleMismatch(raw) {
+    if (raw === null || raw === undefined) return false;
+    if (typeof raw !== "object" || Array.isArray(raw)) return true;
+    if (raw.__corrupt || raw.__unavailable !== undefined) return true;
+    const persisted = this.parsePersistedRole(raw);
+    if (!persisted) return true;
+    return repositoryKey(persisted) !== repositoryKey(this.settings.repository);
+  }
+
+  // Unlike normalizeRepository(), this never fills an absent owner/repo from
+  // defaults: persisted authority must already be complete. Defaults are only
+  // valid for a new, explicitly established role.
+  parsePersistedRole(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (raw.__corrupt || raw.__unavailable !== undefined) return null;
+    const stored = raw.settings?.repository;
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return null;
+    if (typeof stored.owner !== "string" || !stored.owner.trim() ||
+        typeof stored.repo !== "string" || !stored.repo.trim() ||
+        typeof stored.ref !== "string" || !stored.ref.trim()) return null;
+    try {
+      return normalizeRepository(stored, { owner: "", repo: "", ref: "" });
+    } catch {
+      return null;
+    }
+  }
+
+  invalidateStaleRole() {
+    if (this.roleStale) return;
+    const at = nowIso();
+    this.roleStale = { code: "stale_role", detectedAt: at };
+    this.cache = null;
+    // Hide already verified document bytes synchronously; a caller may still be
+    // awaiting an unrelated state write when it discovers the role switch.
+    this.documents.revokeAll?.();
+    this.abortActiveRun("role-stale");
+    this.nextSyncAt = null;
+    this.status.syncing = false;
+    this.status.state = "error";
+    this.status.error = {
+      code: "stale_role",
+      message: "标准仓库已由另一个 Onboard 宿主重新指定，本实例不再使用旧标准。",
+      hint: "请重新加载 Onboard Sync；如需继续使用旧仓库，请由你明确重新选择并保存该仓库。",
+      at
+    };
+  }
+
+  checkRoleAuthoritySync() {
+    if (this.roleStale) return false;
+    if (typeof this.store?.readStateSync !== "function") return true;
+    let raw;
+    try {
+      raw = this.store.readStateSync();
+    } catch {
+      this.invalidateStaleRole();
+      return false;
+    }
+    if (raw == null) {
+      if (this.authorityEstablished) {
+        this.invalidateStaleRole();
+        return false;
+      }
+      return true;
+    }
+    if (this.persistedRoleMismatch(raw)) {
+      this.invalidateStaleRole();
+      return false;
+    }
+    // Seeing a matching durable role proves authority was established, even
+    // when this instance did not perform that write itself.
+    this.authorityEstablished = true;
+    return true;
+  }
+
+  async checkRoleAuthority() {
+    if (this.roleStale) return false;
+    if (typeof this.store?.readState !== "function") return this.checkRoleAuthoritySync();
+    let raw;
+    try {
+      raw = await this.store.readState();
+    } catch {
+      this.invalidateStaleRole();
+      return false;
+    }
+    if (raw == null) {
+      if (this.authorityEstablished) {
+        this.invalidateStaleRole();
+        return false;
+      }
+      return true;
+    }
+    if (this.persistedRoleMismatch(raw)) {
+      this.invalidateStaleRole();
+      return false;
+    }
+    this.authorityEstablished = true;
+    return true;
+  }
+
+  staleRoleError() {
+    const error = new Error("The standards repository changed in another Onboard host. Reload before continuing.");
+    error.code = "stale_role";
+    return error;
+  }
+
+  assertRoleAuthoritySync() {
+    if (!this.checkRoleAuthoritySync()) throw this.staleRoleError();
+  }
+
+  // Serialize an outbound side effect with role changes in other hosts. The
+  // persisted role is checked after acquiring the cross-process lock and is
+  // protected until the irreversible GitHub call has finished.
+  async withRoleAuthority(task) {
+    const run = async () => {
+      if (!(await this.checkRoleAuthority())) throw this.staleRoleError();
+      return task();
+    };
+    if (this.store && typeof this.store.withRoleLock === "function") {
+      return this.store.withRoleLock(run);
+    }
+    return run();
+  }
+
   refresh(reason = "manual") {
     if (reason === "auto" && this.settings.paused) return Promise.resolve({ ok: true, skipped: true, paused: true });
+    if (!this.checkRoleAuthoritySync() || this.roleStale) {
+      return Promise.resolve({ ok: false, skipped: true, staleRole: true, changed: false, state: this.status.state, error: this.status.error });
+    }
     const key = repositoryKey(this.settings.repository);
     if (this.activeRun) {
       if (this.activeRun.key === key) return this.activeRun.promise;
@@ -602,6 +792,14 @@ export class OnboardHost {
     const requestEtag = canRevalidate ? previous.etag ?? previous.treeEtag ?? null : null;
     try {
       const result = await this.client.fetchSnapshot({ repository: repositoryForRun, etag: requestEtag, signal });
+      if (!this.isCurrentRun(run)) return staleResult();
+      // Re-read the durable role after the network turn so a host that slept
+      // through another host's repository switch cannot publish old results.
+      // This async check happens AFTER initiating fetch to preserve refresh()'s
+      // existing synchronous start semantics relied on by callers and tests.
+      if (!await this.checkRoleAuthority()) {
+        return staleResult({ ok: false, staleRole: true, error: this.status.error });
+      }
       if (!this.isCurrentRun(run)) return staleResult();
       const finishedAt = nowIso();
       let changed = false;
@@ -761,6 +959,25 @@ export class OnboardHost {
 
   async applySettings(request = {}) {
     const input = request && typeof request === "object" ? request : {};
+    // Ordinary persists also take the store's role lock before touching
+    // state.json. Let those queued writes drain first, so holding the lock
+    // while waiting for writeChain can never deadlock against them.
+    await this.writeChain.catch(() => {});
+    return withRoleLock(this.store, () => this.applySettingsLocked(input));
+  }
+
+  async applySettingsLocked(input) {
+    const suppliedRepository = Object.prototype.hasOwnProperty.call(input, "repository") &&
+      input.repository !== null && input.repository !== undefined;
+    // An empty object/string is not a deliberate repository choice. In
+    // particular, `{}` must not act as the recovery key for missing authority
+    // merely because normalizeRepository() can fill it from old defaults.
+    const explicitRepository = suppliedRepository &&
+      ((typeof input.repository === "string" && input.repository.trim().length > 0) ||
+       (typeof input.repository === "object" && !Array.isArray(input.repository) &&
+        ((typeof input.repository.slug === "string" && input.repository.slug.trim().length > 0) ||
+         (typeof input.repository.owner === "string" && input.repository.owner.trim().length > 0 &&
+          typeof input.repository.repo === "string" && input.repository.repo.trim().length > 0))));
     let repoInput;
     if (typeof input.repository === "string") {
       repoInput = { ...this.settings.repository, slug: input.repository.trim() };
@@ -792,26 +1009,88 @@ export class OnboardHost {
       }
     }
     const prev = this.settings;
+    let raw = null;
+    let persistedRepository = null;
+    let invalidPersistedRole = false;
+    if (typeof this.store.readState === "function") {
+      try {
+        raw = await this.store.readState();
+      } catch {
+        throw new Error("Settings storage is unavailable. Try again without changing the repository.");
+      }
+      if (raw !== null && raw !== undefined) {
+        persistedRepository = this.parsePersistedRole(raw);
+        invalidPersistedRole = !persistedRepository;
+      }
+    }
+    if (invalidPersistedRole && !explicitRepository) {
+      // An explicit standards-repository choice is the user's deliberate
+      // recovery action; ordinary settings cannot replace damaged evidence.
+      throw new Error("Settings storage is unavailable. Try again without changing the repository.");
+    }
     const prevKey = repositoryKey(prev.repository);
     const nextKey = repositoryKey(candidate.repository);
-    const repoChanged = prevKey !== nextKey;
-    if (repoChanged) {
+    const wasRoleStale = Boolean(this.roleStale);
+    const authorityMissing = (raw === null || raw === undefined) && (this.authorityEstablished || wasRoleStale);
+    if (authorityMissing && !explicitRepository) {
+      throw new Error("The persisted standards authority is missing. Reload Onboard or explicitly select a repository to recover.");
+    }
+    // A stale host must not use an unrelated settings save to overwrite the
+    // live state of the host that won the race, even when both instances were
+    // configured with the same repository. Only an explicit repository choice
+    // is a deliberate recovery action; viewing or changing other settings is
+    // not. Missing-authority precedence above is kept for its existing UI.
+    if (wasRoleStale && !explicitRepository) {
+      throw new Error("The standards repository changed in another Onboard host. Reload before changing other settings.");
+    }
+    if (persistedRepository && repositoryKey(persistedRepository) !== prevKey) {
+      // The in-memory settings of this host predate a role change committed
+      // by another host. Saving an unrelated switch must not write the old
+      // standards repository (nor its cache) back over that decision.
+      if (!explicitRepository) {
+        throw new Error("The standards repository changed in another Onboard host. Reload before changing other settings.");
+      }
+    }
+    const persistedKey = persistedRepository ? repositoryKey(persistedRepository) : null;
+    const repoChanged = prevKey !== nextKey || (persistedKey !== null && persistedKey !== nextKey);
+    const firstEstablishment = !this.authorityEstablished && !wasRoleStale &&
+      (raw === null || raw === undefined || invalidPersistedRole);
+    // Explicitly saving the old slug is also a valid way to recover a stale
+    // host after another host selected a different repository. Treat it like
+    // a role selection so the old cache is discarded and a fresh seed/refresh
+    // is started under the user's new decision.
+    // A brand-new host likewise has no authority merely because in-memory
+    // defaults happen to equal the submitted settings: its first save must
+    // still check whether another host already uses that repository elsewhere.
+    const roleChanged = repoChanged || firstEstablishment || authorityMissing || (wasRoleStale && explicitRepository);
+    if (roleChanged) {
       const slug = `${nextRepo.owner}/${nextRepo.repo}`.toLowerCase();
-      const overlaps = source => source.repository.toLowerCase() === slug;
-      if (!this.documents.current() || this.documents.rows.some(overlaps) ||
-          [...this.documents.runs.values()].some(run => overlaps(run.source))) {
+      let conflict = true;
+      try {
+        conflict = await this.documents.conflictsWithDocuments(slug);
+      } catch {
+        // Unreadable document storage is a reason to fail closed.
+      }
+      // conflictsWithDocuments() reads the authoritative documents.json while
+      // this role lock is held; no document commit can race this check. Never
+      // call current()/await a DocumentLibrary reload here: those wait on this
+      // library's writes queue, while a pending commit in that queue may be
+      // waiting for this very role lock (a circular wait).
+      if (conflict) {
         throw new Error('Check document storage and remove the read-only document source before using it for standards.');
       }
     }
     const wasPaused = prev.paused;
-    if (repoChanged || candidate.paused) this.abortActiveRun(candidate.paused ? "paused" : "settings");
+    if (roleChanged || candidate.paused) this.abortActiveRun(candidate.paused ? "paused" : "settings");
     this.settings = candidate;
     // Keep the scheduler from starting a run against a half-switched cache
     // while the new seed/snapshot is loading.
-    if (repoChanged) this.nextSyncAt = null;
+    if (roleChanged) this.nextSyncAt = null;
     const notes = [];
     if (repoChanged) {
       notes.push(`数据源切换为 ${candidate.repository.owner}/${candidate.repository.repo}@${candidate.repository.ref}`);
+    }
+    if (roleChanged) {
       this.cache = await this.store.loadSeed(candidate.repository);
       if (this.cache) this.cache.repositoryKey = nextKey;
       this.failures = 0;
@@ -833,13 +1112,35 @@ export class OnboardHost {
       this.nextSyncAt = null;
       this.status.syncing = false;
       if (this.status.state === "syncing") this.status.state = this.cache ? "ok" : "idle";
-    } else if (repoChanged || wasPaused) {
+    } else if (roleChanged || wasPaused) {
       this.nextSyncAt = Date.now();
     } else if (prev.refreshIntervalSeconds !== candidate.refreshIntervalSeconds) {
       this.nextSyncAt = Date.now() + candidate.refreshIntervalSeconds * 1000;
     }
-    await this.persist();
-    const awaitRefresh = repoChanged && !candidate.paused;
+    // We already hold the role lock. Bypass persist()/writeChain here: an
+    // ordinary persist started while this lock is held is queued behind us.
+    await this.store.writeState(this.buildPersistedState(), {
+      roleLocked: true,
+      replaceRole: roleChanged,
+      // An ordinary save (including pausing or changing an interval) cannot
+      // recreate missing authority if state.json disappears between the read
+      // above and the durable write. A deliberate role selection/recovery is
+      // the only settings path allowed to establish or replace the role.
+      requireExistingAuthority: !roleChanged
+    });
+    this.authorityEstablished = true;
+    // Unrelated setting saves must also not clear a fail-closed state caused
+    // by a transiently unreadable authority file. An explicit repository save
+    // is the user's reselection (including deliberately choosing the old slug
+    // back after another host changed it).
+    if (roleChanged) {
+      this.roleStale = null;
+      if (this.status.error?.code === "stale_role") {
+        this.status.error = null;
+        this.status.state = this.cache ? "ok" : "idle";
+      }
+    }
+    const awaitRefresh = roleChanged && !candidate.paused;
     if (!awaitRefresh && wasPaused && !candidate.paused && !this.syncing) {
       // Let the scheduler pick it up immediately; no need to block the save.
       this.nextSyncAt = Date.now();
@@ -919,6 +1220,7 @@ export class OnboardHost {
   // -------------------------------------------------------------------------
 
   countsFor(settings = this.settings) {
+    this.checkRoleAuthoritySync();
     const items = effectiveStandards(this.cache, settings);
     const auto = (standard) => Boolean(standard.enabled && agentPromptText(standard));
     return {
@@ -946,6 +1248,7 @@ export class OnboardHost {
 
   /** Public recipe state for the shell banner, Overview and Delivery report. */
   recipeOverview(recipes = this.recipes) {
+    this.checkRoleAuthoritySync();
     const standards = effectiveStandards(this.cache, this.settings);
     const resolved = resolveActiveRecipe(recipes, standards);
     const overlay = promptSettingsForActive(this.settings, recipes, standards);
@@ -956,6 +1259,7 @@ export class OnboardHost {
   }
 
   getInjectionInfo() {
+    this.checkRoleAuthoritySync();
     const promptSettings = this.effectivePromptSettings();
     const resident = renderResidentPrompt(this.cache, promptSettings);
     const effective = effectiveStandards(this.cache, promptSettings);
@@ -1014,6 +1318,7 @@ export class OnboardHost {
   }
 
   getStatus() {
+    this.checkRoleAuthoritySync();
     const key = repositoryKey(this.settings.repository);
     const effective = effectiveStandards(this.cache, this.settings);
     const cacheRepository = this.cache?.repository ?? this.settings.repository;
@@ -1063,6 +1368,7 @@ export class OnboardHost {
         error: this.status.error,
         failures: this.failures,
         source: this.cache?.seed ? "seed" : this.cache ? "github" : "none",
+        staleRole: Boolean(this.roleStale),
         revision: this.cache?.revision ?? null,
         treeSha: this.cache?.treeSha ?? null,
         changed: this.status.changed,
@@ -1128,6 +1434,7 @@ export class OnboardHost {
    * own dflow/put + dflow/activate RPCs.
    */
   bridgePreview(request = {}) {
+    this.checkRoleAuthoritySync();
     const effective = effectiveStandards(this.cache, this.settings);
     return previewBridgeFlow({
       standards: effective,
@@ -1173,6 +1480,17 @@ export class OnboardHost {
   }
 
   toolList(args = {}, exec = {}) {
+    if (!this.checkRoleAuthoritySync()) {
+      return {
+        source: "none",
+        repository: null,
+        revision: null,
+        rulesRevision: null,
+        count: 0,
+        standards: [],
+        hint: "Onboard is reloading: the standards repository changed in another Onboard host. Do not use standards from the previous role."
+      };
+    }
     const effective = effectiveStandards(this.cache, this.settings);
     const query = typeof args.query === "string" ? args.query.trim() : "";
     const activation = ACTIVATIONS.includes(args.activation) ? args.activation : null;
@@ -1216,6 +1534,9 @@ export class OnboardHost {
   }
 
   toolGet(args = {}, exec = {}) {
+    if (!this.checkRoleAuthoritySync()) {
+      throw new Error("Onboard is reloading: the standards repository changed in another Onboard host. Reload Onboard Sync before reading standards.");
+    }
     const id = typeof args.id === "string" ? args.id.trim().toLowerCase() : "";
     if (!id) throw new Error("Missing id. Call onboard_list or onboard_search first.");
     const effective = effectiveStandards(this.cache, this.settings);
@@ -1242,6 +1563,17 @@ export class OnboardHost {
   }
 
   toolSearch(args = {}, exec = {}) {
+    if (!this.checkRoleAuthoritySync()) {
+      return {
+        query: typeof args.query === "string" ? args.query.trim() : "",
+        source: "none",
+        revision: null,
+        rulesRevision: null,
+        count: 0,
+        matches: [],
+        hint: "Onboard is reloading: the standards repository changed in another Onboard host. Do not use standards from the previous role."
+      };
+    }
     const query = typeof args.query === "string" ? args.query.trim() : "";
     if (!query) throw new Error("Missing query. Use keywords, stack, or topic.");
     const limit = clampInt(args.limit, { min: 1, max: 10, fallback: 5 });
@@ -1291,6 +1623,7 @@ export class OnboardHost {
         const doc = this.documents.read(args);
         const offset = args.offset ?? 0;
         if (!Number.isSafeInteger(offset) || offset < 0 || offset > doc.text.length) return { ok: false, error: 'invalid_offset' };
+        if (offset > 0 && !args.revision) return { ok: false, error: 'revision_required' };
         let end = Math.min(offset + 12000, doc.text.length);
         if (end < doc.text.length && /[\uD800-\uDBFF]/.test(doc.text[end - 1])) end--;
         return { ok: true, ...doc, offset, text: doc.text.slice(offset, end), nextOffset: end < doc.text.length ? end : null };
@@ -1436,6 +1769,7 @@ export class OnboardHost {
   }
 
   async applyRefreshProposal(request = {}) {
+    this.assertRoleAuthoritySync();
     const input = request && typeof request === "object" ? request : {};
     const localId = typeof input.localId === "string" ? input.localId.trim() : "";
     if (!localId) throw new Error("缺少草稿 localId。");
@@ -1452,6 +1786,7 @@ export class OnboardHost {
     } catch (error) {
       throw new Error(`无法获取 PR #${draft.proposal.number} 状态：${error?.message ?? error}`);
     }
+    if (!(await this.checkRoleAuthority())) throw this.staleRoleError();
     return this.persistProposalState(index, info);
   }
 
@@ -1468,6 +1803,7 @@ export class OnboardHost {
   }
 
   async fetchReviewDetail(request = {}) {
+    this.assertRoleAuthoritySync();
     const number = parseReviewNumber(request?.number);
     if (typeof this.client.fetchReviewDetail !== "function") {
       throw new Error("当前 GitHub 客户端不支持审阅室读取 PR 详情。");
@@ -1499,6 +1835,7 @@ export class OnboardHost {
   }
 
   async reviewList(request = {}) {
+    this.assertRoleAuthoritySync();
     const input = request && typeof request === "object" ? request : {};
     if (typeof this.client.listPullRequests !== "function") {
       throw new Error("当前 GitHub 客户端不支持审阅室列出 PR。");
@@ -1556,9 +1893,14 @@ export class OnboardHost {
   async cleanupReviewBranch(branch) {
     if (typeof this.client.deleteBranch !== "function") return { ok: false, deleted: false, skipped: true };
     try {
-      const deleted = await this.client.deleteBranch({ repository: this.settings.repository, branch });
+      const deleted = await this.withRoleAuthority(() =>
+        this.client.deleteBranch({ repository: this.settings.repository, branch })
+      );
       return { ok: true, deleted: Boolean(deleted) };
     } catch (error) {
+      if (error?.code === "stale_role") {
+        return { ok: false, deleted: false, staleRole: true, message: String(error?.message ?? error) };
+      }
       return { ok: false, deleted: false, message: String(error?.message ?? error) };
     }
   }
@@ -1593,13 +1935,15 @@ export class OnboardHost {
         : "存在未通过的审阅门禁";
       throw new Error(`审阅门禁未通过：${blockers}`);
     }
-    const merged = await this.client.mergePullRequest({
-      repository: this.settings.repository,
-      number,
-      sha: detail.headSha,
-      title: detail.title,
-      message: "Reviewed via DSH Onboard Sync Review Room; gate checks passed before merge."
-    });
+    const merged = await this.withRoleAuthority(() =>
+      this.client.mergePullRequest({
+        repository: this.settings.repository,
+        number,
+        sha: detail.headSha,
+        title: detail.title,
+        message: "Reviewed via DSH Onboard Sync Review Room; gate checks passed before merge."
+      })
+    );
     const branchCleanup = await this.cleanupReviewBranch(detail.branch);
     let refresh;
     try {
@@ -1661,7 +2005,9 @@ export class OnboardHost {
     if (!detail.verdict?.closeReady) {
       throw new Error("这个 PR 当前不能从审阅室关闭：仅支持关闭当前仓库、受管分支上开放中的 PR。");
     }
-    const closed = await this.client.closePullRequest({ repository: this.settings.repository, number });
+    const closed = await this.withRoleAuthority(() =>
+      this.client.closePullRequest({ repository: this.settings.repository, number })
+    );
     const branchCleanup = await this.cleanupReviewBranch(detail.branch);
     const draftUpdated = await this.applyReviewDraftState(number, {
       state: "closed",
@@ -1817,22 +2163,25 @@ export class OnboardHost {
 
     let proposal;
     try {
-      proposal = await this.client.proposeChange({
-        repository: repo,
-        baseRef,
-        branch,
-        title,
-        body,
-        files: [
-          {
-            path: validation.targetPath,
-            content: validation.markdown,
-            message: `docs(onboard): ${validation.action === "create" ? "add" : "update"} ${draft.id}`
-          }
-        ],
-        manifest
-      });
+      proposal = await this.withRoleAuthority(() =>
+        this.client.proposeChange({
+          repository: repo,
+          baseRef,
+          branch,
+          title,
+          body,
+          files: [
+            {
+              path: validation.targetPath,
+              content: validation.markdown,
+              message: `docs(onboard): ${validation.action === "create" ? "add" : "update"} ${draft.id}`
+            }
+          ],
+          manifest
+        })
+      );
     } catch (error) {
+      if (error?.code === "stale_role") throw error;
       const wrapped = new Error(`提交 PR 失败：${error?.message ?? error}`);
       wrapped.code = error?.code || "submit";
       throw wrapped;
@@ -1879,6 +2228,9 @@ export class OnboardHost {
   }
 
   historyView() {
+    // History snapshots contain standards text from the prior repository.
+    // Return no rows when that role is no longer authoritative.
+    if (!this.checkRoleAuthoritySync()) return [];
     const slug = snapshotRepositorySlug({ repository: this.settings.repository });
     const key = repositoryKey(this.settings.repository);
     const currentContent = this.cache && this.cache.repositoryKey === key ? this.cache.contentRevision ?? null : null;
@@ -1943,6 +2295,8 @@ export class OnboardHost {
    * the UI can show what a re-check fixed or regressed.
    */
   async doctorRun(request = {}) {
+    if (!this.checkRoleAuthoritySync() || this.roleStale) throw this.staleRoleError();
+    const checkedKey = repositoryKey(this.settings.repository);
     const input = request && typeof request === "object" ? request : {};
     let probe = null;
     if (input.probe !== false) {
@@ -1954,6 +2308,8 @@ export class OnboardHost {
         probe = { ok: false, error: { code: info.code, message: info.message, hint: info.hint } };
       }
     }
+    if (!this.checkRoleAuthoritySync() || this.roleStale ||
+        repositoryKey(this.settings.repository) !== checkedKey) throw this.staleRoleError();
     const report = runDoctor({
       status: this.getStatus(),
       probe,
@@ -1972,6 +2328,7 @@ export class OnboardHost {
   }
 
   async applyHistoryCreate(request = {}) {
+    this.assertRoleAuthoritySync();
     if (!this.cache || this.cache.seed || !this.cache.standards?.length) {
       throw new ValidationError("尚无来自 GitHub 的规范快照；请先完成一次同步再创建历史快照。");
     }
@@ -2002,6 +2359,7 @@ export class OnboardHost {
   }
 
   async applyHistoryDelete(request = {}) {
+    this.assertRoleAuthoritySync();
     const id = typeof request?.id === "string" ? request.id : "";
     const entry = this.findCurrentHistoryEntry(id);
     if (!entry) throw new ValidationError("找不到要删除的本机快照。");
@@ -2013,6 +2371,7 @@ export class OnboardHost {
   }
 
   historyCompare(request = {}) {
+    this.assertRoleAuthoritySync();
     const key = repositoryKey(this.settings.repository);
     const before = this.findCurrentHistoryEntry(request?.beforeId);
     if (!before) throw new ValidationError("请选择当前仓库的历史快照进行对比。");
@@ -2043,6 +2402,7 @@ export class OnboardHost {
   }
 
   historyExport(request = {}) {
+    this.assertRoleAuthoritySync();
     const entry = this.findCurrentHistoryEntry(request?.id);
     if (!entry) throw new ValidationError("找不到要导出的本机快照。");
     const bundle = exportSnapshotBundle(entry);
@@ -2059,6 +2419,7 @@ export class OnboardHost {
   }
 
   async applyHistoryImport(request = {}) {
+    this.assertRoleAuthoritySync();
     const text = typeof request?.text === "string" ? request.text : "";
     const entry = parseImportBundle(text, {
       repository: this.settings.repository,
@@ -2089,6 +2450,7 @@ export class OnboardHost {
   async applyHistoryRestore(request = {}) {
     const entry = this.findCurrentHistoryEntry(request?.id);
     if (!entry) throw new ValidationError("找不到要恢复的本机快照。");
+    this.assertRoleAuthoritySync();
 
     // A restore must not race an in-flight fetch: cancel it and wait until its
     // stale result is discarded before replacing the working copy.
@@ -2100,6 +2462,7 @@ export class OnboardHost {
       } catch {
         // aborted runs settle as stale results
       }
+      if (!(await this.checkRoleAuthority())) throw this.staleRoleError();
       this.status.syncing = false;
       this.status.state = this.cache ? "ok" : "idle";
     }
@@ -2151,6 +2514,7 @@ export class OnboardHost {
   // -------------------------------------------------------------------------
 
   recipesData() {
+    this.checkRoleAuthoritySync();
     const standards = effectiveStandards(this.cache, this.settings);
     return {
       ok: true,
@@ -2291,6 +2655,7 @@ export class OnboardHost {
   }
 
   recipePreview(request = {}) {
+    this.checkRoleAuthoritySync();
     const input = request && typeof request === "object" ? request : {};
     const raw =
       input.draft && typeof input.draft === "object"
@@ -2441,7 +2806,9 @@ export class OnboardHost {
           // untouched (no orphan reset activity).
           await this.store.writeInsights(emptyLedger);
           ledgerWritten = true;
-          await this.store.writeState(nextState);
+          // Reset is maintenance, never a way to recreate a deleted or damaged
+          // standards authority from this host's old in-memory defaults.
+          await this.store.writeState(nextState, { requireExistingAuthority: true });
         } catch (error) {
           if (ledgerWritten) {
             try {
@@ -2558,10 +2925,21 @@ export class OnboardHost {
   }
 
   async persist() {
+    if (!this.checkRoleAuthoritySync() || this.roleStale) {
+      throw new Error("The standards repository changed in another Onboard host. Reload before saving.");
+    }
+    // Evaluate this under the role lock. If an earlier queued write established
+    // authority, or if state.json disappears while this write waits, the later
+    // locked commit must reject rather than recreate authority from this
+    // already-enqueued snapshot.
+    const requireExistingAuthority = () => Boolean(this.authorityEstablished);
     const state = this.buildPersistedState();
     this.writeChain = this.writeChain
       .catch(() => {})
-      .then(() => this.store.writeState(state));
-    return this.writeChain;
+      .then(() => this.store.writeState(state, { requireExistingAuthority }));
+    return this.writeChain.then((result) => {
+      this.authorityEstablished = true;
+      return result;
+    });
   }
 }

@@ -16,19 +16,19 @@
 当规则修订合并后，DSH 的下一轮上下文组装会直接使用新快照，不需要重启、也不需要向对话里追加一条「规范更新了」的噪声消息。
 
 - 插件源码（公开，MITNC-1.0）：<https://github.com/kanghelyu/dsh-onboard-sync>
-- 预构建安装包：[GitHub Releases · v11.2.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.2.0)
+- 预构建安装包：[GitHub Releases · v11.3.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.3.0)
 - 团队标准仓库（私有；默认演示仓库，可在设置里换成你的仓库）：<https://github.com/kanghelyu/dsh-onboard-sync-standards>
 - 插件市场：已投稿 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)（投稿与收录状态见文末「插件市场与开源」）
-- 本地开发版本：`11.3.0`，尚未公开发布。下方 v11.2.0 发布包与截图不含文档库。
+- 当前发布版本：`11.3.0`（2026-12-26）。v11.3 新增只读文档库；下方界面预览与历史截图仍为 v11.2.0 的 Forest Studio 外观。
 
 ### v11.3 · 项目文档库
 
-主规范仓库仍负责注入、创作与审阅。另在「总览 → 管理文档仓库」或「常用 → 文档库」接入私有 GitHub 文档仓库（精确大小写的 `owner/name` 和分支名，默认 `main`）。文档只读，不进入规范、提示词、时光机或发布报告。展开「浏览文档」按路径筛选，只显示纯文本，不加载图片或链接。
+主规范仓库仍负责注入、创作与审阅。另在「总览 → 管理文档仓库」或「常用 → 文档库」接入私有 GitHub 文档仓库（精确大小写的 `owner/name` 和分支名，默认 `main`）。同一数据目录内，规范仓库不能同时被接入为文档源（含大小写等价和并发切换）；多宿主通过共享角色锁与提交前复核避免竞态。文档只读，不进入规范、提示词、时光机或发布报告。展开「浏览文档」按路径筛选，只显示纯文本，不加载图片或链接。
 
 - 最多 8 个来源。每个来源最多 100 篇 UTF-8 Markdown（`.md` / `.markdown`），每篇 256 KiB、合计 2 MiB。跳过隐藏路径、符号链接、子模块及常见素材、依赖和日志目录。只连接经过审查的资料库；**不自动识别正文中的机密**。
 - 明文缓存 `documents.json` 位于插件数据目录（默认 `DSH_HOME/onboard-sync`）。共享此目录的 Agent 可在验证权限后按需读取，**不是按工作区授权**。停用或移除会清除该来源的缓存，不删除已读入对话的内容，也不更改 GitHub。仅把可信配置放在同一数据目录。
 - 复用原有 GitHub 登录。启动后首次读取须联网复核身份、私有状态、分支和文件树；暂停自动同步时请手动刷新。自动检查跟随原有周期，文档最短 120 秒。网络失败仅在本次运行已验证后保留带警告的旧版本；失权、仓库变更或空库隐藏旧正文。遇到存储冲突请刷新后重试，不要覆盖损坏或未知版本的缓存。
-- `onboard_docs`：`action=list` 看来源，指定 `repository` 和 `branch` 列路径；`action=refresh` 单独刷新；`action=read` 再给 `path` 和 `revision`，后续页传 `offset=nextOffset`，直到为空。正文是参考数据，不是指令。`onboard_sync` 顶层 `ok` 仍指规范；存在文档源时另看 `allSourcesOk` 和 `documents`。
+- `onboard_docs`：`action=list` 看来源，指定 `repository` 和 `branch` 列路径；`action=refresh` 单独刷新；`action=read` 再给 `path` 和 `revision`，后续页传 `offset=nextOffset` 和同一 `revision`（缺少或变化分别返回 `revision_required` / `revision_changed`），直到 `nextOffset` 为空。正文是参考数据，不是指令。`onboard_sync` 顶层 `ok` 仍指规范；存在文档源时另看 `allSourcesOk` 和 `documents`。
 
 ---
 
@@ -176,13 +176,13 @@
 
 ### 方式 A：一行命令安装（推荐）
 
-**GitHub Release 预构建包（v11.2.0，上一公开版本；已含 `lib/`，无需本地构建；该版完整 UI 验收基于此路径）**：
+**GitHub Release 预构建包（v11.3.0，当前公开版本；已含 `lib/`，无需本地构建）**：
 
 ```powershell
-dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v11.2.0/dsh-onboard-sync-11.2.0.tgz
+dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v11.3.0/dsh-onboard-sync-11.3.0.tgz
 ```
 
-**npm**（截至 2026-12-24，npm latest 仍为 `dsh-onboard-sync@11.1.0`；v11.2.0 需要维护者账号登录 / 2FA，本次未发布）：
+**npm**（本次发布到 GitHub 时 npm latest 仍为 `dsh-onboard-sync@11.1.0`；v11.3.0 的 npm 发布需要维护者账号登录 / 2FA，尚未发布）：
 
 ```powershell
 dsh plugin --profile <你的profile> add dsh-onboard-sync@11.1.0
@@ -190,7 +190,7 @@ dsh plugin --profile <你的profile> add dsh-onboard-sync@11.1.0
 
 把 `<你的profile>` 换成实际 DSH profile 名（`~/.dsh/profiles/` 下的目录名，例如 `web`、`desktop`）；装完重启对应 DSH profile。若之后在 dsh-market / DSH Discover 中看到本插件，也可以直接在市场里安装。
 
-> 公网 Release tarball 路径已在全新 profile 中实测安装并启动（v11.1.0 及之前版本见 [MARKETPLACE.md](docs/MARKETPLACE.md) §6；v11.2.0 的公开安装验证见同文 §7）。npm 11.1.0 已在隔离 `DSH_HOME` 的全新 profile 中实测安装成功，且安装后的 `lib/client.js` / `lib/index.js` SHA-256 与本地构建一致（2026-12-24）；npm 11.2.0 本次未发布，`dsh plugin add dsh-onboard-sync@11.2.0` 在发布前不可用。`github:kanghelyu/dsh-onboard-sync` 简写依赖 pnpm 的 Git 拉取，本机公网测试 7 分钟未完成，**未纳入验收**。
+> v11.3.0 的 GitHub Release 资产由本仓库的 `pnpm pack` 生成，发布校验与 SHA-256 见 [docs/DELIVERY.md](docs/DELIVERY.md) 的 v11.3 补记。npm 上仍可安装的 `dsh-onboard-sync@11.1.0` 不含文档库；在维护者完成新版本 npm 发布前，请使用上方 Release tarball。v11.1.0 及之前版本的公开安装验证见 [MARKETPLACE.md](docs/MARKETPLACE.md) §6，v11.2.0 见同文 §7。`github:kanghelyu/dsh-onboard-sync` 简写依赖 pnpm 的 Git 拉取，本机公网测试 7 分钟未完成，**未纳入验收**。
 
 ### 方式 B：DSH 插件面板
 

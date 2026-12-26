@@ -155,10 +155,12 @@ export class GitHubClient {
         let payload = null;
         try {
           payload = await readJson(response);
-        } catch (error) {
+        } catch {
           if (signal?.aborted) throw abortedError();
-          if (timedOut || error?.name === "TimeoutError" || error?.name === "AbortError") throw timeoutError();
-          // A malformed error body should not hide the HTTP status mapping.
+          // A malformed or stalled error body must not hide the HTTP status
+          // mapping: a definitive denial (401/403/404) must still revoke a
+          // cached private copy, while explicit rate-limit responses remain
+          // retryable. Only a caller abort is allowed to replace the status.
           payload = null;
         }
         if (signal?.aborted) throw abortedError();

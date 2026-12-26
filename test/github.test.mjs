@@ -257,6 +257,53 @@ test("an external abort during a stalled body read rejects promptly as aborted",
   });
 });
 
+test("a stalled error body does not turn definitive access denials into network errors", async () => {
+  for (const [status, code] of [[401, "auth"], [403, "auth"], [404, "not_found"]]) {
+    const client = new GitHubClient({
+      fetchImpl: async () => ({
+        ok: false,
+        status,
+        headers: { get: () => null },
+        json: () => new Promise(() => {})
+      }),
+      tokenProvider: async () => "test-token",
+      timeoutMs: 30
+    });
+    const started = Date.now();
+    await assert.rejects(
+      () => client.fetchSnapshot({ repository: { owner: "acme", repo: "private", ref: "main" } }),
+      (error) => {
+        assert.equal(error.code, code, `HTTP ${status}`);
+        assert.equal(error.status, status);
+        return true;
+      }
+    );
+    assert.ok(Date.now() - started < 1_000, "the stalled body must be bounded");
+  }
+});
+
+test("rate-limit headers survive a stalled error body", async () => {
+  const client = new GitHubClient({
+    fetchImpl: async () => ({
+      ok: false,
+      status: 403,
+      headers: { get: (name) => (name.toLowerCase() === "retry-after" ? "30" : null) },
+      json: () => new Promise(() => {})
+    }),
+    tokenProvider: async () => "test-token",
+    timeoutMs: 30
+  });
+  await assert.rejects(
+    () => client.fetchSnapshot({ repository: { owner: "acme", repo: "limited", ref: "main" } }),
+    (error) => {
+      assert.equal(error.code, "rate_limit");
+      assert.equal(error.status, 403);
+      assert.equal(error.retryAfterSeconds, 30);
+      return true;
+    }
+  );
+});
+
 test("a 401 evicts the cached gh CLI token so the next sync re-resolves credentials", async () => {
   clearTokenCache();
   let tokenLookups = 0;

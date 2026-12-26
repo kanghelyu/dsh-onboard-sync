@@ -1,6 +1,7 @@
 // Read-only project libraries. Never mix their files with standards, prompts,
 // draft PRs, exports, or settings restored from a Time Machine snapshot.
 import { fetchDocuments, validDocumentSnapshot } from './document-fetch.js';
+import { storedStandardsRepository, withRoleLock } from './store.js';
 
 const MAX_SOURCES = 8;
 const errors = new Set(['auth', 'not_found', 'rate_limit', 'network', 'aborted', 'not_private',
@@ -76,6 +77,14 @@ export class DocumentLibrary {
     return false;
   }
 
+  // Called the instant a host loses standards authority, before any pending
+  // state/history write settles. Cached document text must not remain readable
+  // through a stale host while a role switch is still being persisted.
+  revokeAll() {
+    this.verified = new WeakSet();
+    for (const run of this.runs.values()) run.controller.abort();
+  }
+
   list() {
     if (!this.current()) return [];
     return this.rows.map(row => {
@@ -92,12 +101,52 @@ export class DocumentLibrary {
     return this.rows.find(row => key(row) === id) ?? fail('not_found');
   }
 
+  // The host that owns the current settings is not necessarily the host
+  // committing a change. Re-read documents.json before switching standards to
+  // it, so a source added by another host cannot be mirrored as standards.
+  async conflictsWithDocuments(repository) {
+    const slug = repository.toLowerCase();
+    let rows = this.rows;
+    if (typeof this.store.readDocuments === 'function') {
+      const stamp = typeof this.store.documentStamp === 'function' ? this.store.documentStamp() : null;
+      const data = await this.store.readDocuments();
+      if (typeof this.store.documentStamp === 'function' && this.store.documentStamp() !== stamp) fail('storage');
+      if (data === null || data === undefined) rows = [];
+      else if (!data || typeof data !== 'object' || !Array.isArray(data.sources)) fail('storage');
+      else rows = data.sources;
+    }
+    const overlaps = source => typeof source?.repository === 'string' &&
+      source.repository.toLowerCase() === slug;
+    return rows.some(overlaps) || [...this.runs.values()].some(run => overlaps(run.source));
+  }
+
+  // A second host may have saved new standards since this DocumentLibrary
+  // loaded. Check both this host's current settings and the persisted state,
+  // and call this again while holding the role lock before an add commits.
+  async isReservedForStandards(repository) {
+    const slug = repository.toLowerCase();
+    if (this.isStandards?.(slug)) return true;
+    if (typeof this.store.readState !== 'function') return false;
+    let raw;
+    try {
+      raw = await this.store.readState();
+    } catch {
+      fail('storage');
+    }
+    if (raw?.__corrupt) fail('storage');
+    return storedStandardsRepository(raw) === slug;
+  }
+
   read(request) {
     const row = this.find(request);
     if (!row.enabled) fail('disabled');
     if (!this.verified.has(row) || !row.revision) fail(row.error || 'not_verified');
+    const offset = request.offset ?? 0;
+    if (!Number.isSafeInteger(offset) || offset < 0) fail('invalid_offset');
+    if (offset > 0 && !request.revision) fail('revision_required');
     if (request.revision && request.revision !== row.revision) fail('revision_changed');
     const file = row.files.find(f => f.path === request.path) ?? fail('not_found');
+    if (offset > file.text.length) fail('invalid_offset');
     return { repository: row.repository, branch: row.branch, path: file.path, revision: row.revision,
       checkedAt: row.checkedAt, error: row.error, text: file.text };
   }
@@ -109,9 +158,23 @@ export class DocumentLibrary {
       if (this.stopped) fail('aborted');
       const rows = change(this.rows);
       if (!rows) return;
-      try { this.stamp = await this.store.writeDocuments({ version: 1, sources: rows }, this.stamp); }
-      catch { fail('storage'); }
-      this.rows = rows;
+      try {
+        await withRoleLock(this.store, async () => {
+          const known = new Set(this.rows.map(key));
+          for (const row of rows) {
+            if (!known.has(key(row)) && await this.isReservedForStandards(row.repository)) fail('invalid_source');
+          }
+          const stamp = await this.store.writeDocuments({ version: 1, sources: rows }, this.stamp);
+          // Publish both halves of the committed view together, inside the
+          // role lock. If lock cleanup later fails, the next current() must
+          // not see the new disk stamp paired with the old in-memory rows.
+          this.stamp = stamp;
+          this.rows = rows;
+        });
+      } catch (error) {
+        if (error?.message === 'invalid_source') throw error;
+        fail('storage');
+      }
     });
     this.writes = write.catch(() => {});
     return write;
@@ -123,7 +186,7 @@ export class DocumentLibrary {
     if (!this.current()) fail('storage');
     if (this.stopped) fail('aborted');
     if (request.action === 'add') {
-      if (this.isStandards?.(source.repository.toLowerCase())) fail('invalid_source');
+      if (await this.isReservedForStandards(source.repository)) fail('invalid_source');
       if (this.rows.some(r => key(r) === id) || this.runs.has(id)) fail('duplicate');
       if (this.rows.length >= MAX_SOURCES) fail('source_limit');
       return this.refresh(source, 'add');
