@@ -2,13 +2,17 @@
 // bundled seed snapshot that makes first launch (and offline demos) useful.
 import { mkdir, open, readFile, readdir, rename, writeFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { closeSync, existsSync, openSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSnapshotFromFiles, MANIFEST_PATH, normalizeSettings, nowIso } from "./core.js";
 import { normalizeDrafts } from "./authoring.js";
 
-export const SEED_DIR = fileURLToPath(new URL("../../seed", import.meta.url));
+const SEED_DIRS = [
+  fileURLToPath(new URL("../seed", import.meta.url)),
+  fileURLToPath(new URL("../../seed", import.meta.url))
+];
+export const SEED_DIR = SEED_DIRS.find((dir) => existsSync(join(dir, ".onboard-sync.json"))) ?? SEED_DIRS[0];
 
 export class OnboardStore {
   constructor(root, { seedDir = SEED_DIR } = {}) {
