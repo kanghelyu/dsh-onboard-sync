@@ -1,6 +1,6 @@
 # 界面截图（v11.2.0）
 
-## v11.2.0 · Forest Studio 视觉重塑与双语一致性（当前版本）
+## v11.2.0 · Forest Studio 视觉重塑与双语一致性（已发布版本；不含 v11.3 文档库）
 
 `v11.2/` 下 **15 张**截图来自**真实 DSH Web GUI**（独立验证 profile `onboard-v11`，数据目录 `.tmp/v11-home`，端口 56881，真实私有标准仓库 `kanghelyu/dsh-onboard-sync-standards`，11 条标准，rev `051c500`；验证实例日志 `.tmp/server-v30.utf8.log`，走查 `.tmp/walk-en-r12.mjs` / `.tmp/walk-zh-r12.mjs` / `.tmp/walk-mobile-en-r11.mjs` / `.tmp/walk-mobile-zh-r11.mjs`）的最终构建实拍，不是设计稿、不是 mock。8 张英文桌面、4 张中文桌面、3 张英文 390px 手机视口；**截图采集构建** `lib/client.rev = 97296b0d81c2`（`lib/client.js` 1,797,887 B，sha256 `08c666670de7f66e3e503abe92857f7625ea0bddd9f2c280922f8461e6b089d9`；`lib/index.js` 432,882 B，sha256 `c25013c055385bf22126b87d8d130683568683fc8a3cd613c60c354626250233`），1440×900 / 390×844。截图是真实运行记录，不是像素级回归基线；v11.1、v11.0、v10 及更早的目录保留为历史存档。
 
