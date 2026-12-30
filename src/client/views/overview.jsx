@@ -3,7 +3,6 @@ import { Icon } from "../icons.jsx";
 import { EmptyState, LaneLegend, PromptMeter, cx, errorHint, formatChars, formatCountdown, formatDateTime, formatRelative, pct, refLabel, shortSha, syncInfo } from "../ui.jsx";
 import { countUnit, t } from "../i18n.js";
 import { activityDetailHint, activityMessage } from "../activity-i18n.js";
-import { DocumentSummary } from "./documents.jsx";
 function basename(path) {
   const parts = String(path || "").split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] || t("工作区");
@@ -169,8 +168,6 @@ export function OverviewView({
           {recipe.warning ? <span>{t("自动注入由场景配方「")}{recipe.activeName}{t("」接管，但当前有提醒：")}{recipe.warning}{t(" 全局注入预算暂不生效，其余标准仍可被工具检索。")}</span> : <span>{t("自动注入正由场景配方「")}{recipe.activeName}{t("」接管：")}{recipe.validCount}{t(" 条标准按配方分层与预算生效，全局注入预算暂不生效；其余 ")}{Math.max(0, counts.total - recipe.validCount)}{t(" 条不进入自动注入，仍可被工具检索。")}</span>}
           <button type="button" className="ob-textbtn" onClick={() => navigate("recipes")}>{t("查看配方")}</button>
         </div>}
-
-      <DocumentSummary sources={data.documentSources} storageError={data.documentStorageError} navigate={navigate} />
 
       <section className="ob-stats" aria-label={t("核心指标")}>
         <article className="ob-stat" data-tone="neutral">

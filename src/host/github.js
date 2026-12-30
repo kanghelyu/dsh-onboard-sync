@@ -20,6 +20,19 @@ const TOKEN_ENV_NAMES = ["ONBOARD_SYNC_GITHUB_TOKEN", "ONBOARD_SYNC_TOKEN", "GIT
 const TOKEN_TTL_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 
+// These files are instructions addressed to coding agents. They are not
+// project documentation to be summarized: including them in a generation
+// prompt would give repository-controlled text apparent authority over the
+// Subagent. Keep the filter path-wide so nested copies are excluded too.
+function isAgentInstructionPath(path) {
+  const normalized = String(path || "").replace(/\\/g, "/").toLowerCase();
+  return (
+    /(^|\/)(agents|claude)\.md$/.test(normalized) ||
+    /(^|\/)copilot-instructions\.md$/.test(normalized) ||
+    /^\.github\/instructions\//.test(normalized)
+  );
+}
+
 export class GitHubSourceError extends Error {
   constructor(code, message, { hint = "", status = 0, retryAfterSeconds = 0 } = {}) {
     super(message);
@@ -199,6 +212,180 @@ export class GitHubClient {
       return branch;
     }
     return null;
+  }
+
+  async currentUser({ signal = null } = {}) {
+    const token = await this.tokenProvider();
+    if (!token) {
+      throw new GitHubSourceError("auth", "浏览个人仓库需要 GitHub 登录。", {
+        hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN（需要 repo 权限）。"
+      });
+    }
+    const result = await this.request(`${this.apiBase}/user`, { token, signal, action: "读取 GitHub 账号" });
+    const login = typeof result.payload?.login === "string" ? result.payload.login.trim() : "";
+    if (!login) throw new GitHubSourceError("invalid_response", "GitHub 没有返回当前登录账号。");
+    return login;
+  }
+
+  /**
+   * Every repository the signed-in user can access, including private repos
+   * and organisation repositories they collaborate on. Read-only: this never
+   * creates branches or modifies any repository.
+   */
+  async listAccessibleRepositories({ signal = null } = {}) {
+    const token = await this.tokenProvider();
+    if (!token) {
+      throw new GitHubSourceError("auth", "浏览个人仓库需要 GitHub 登录。", {
+        hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN（需要 repo 权限）。"
+      });
+    }
+    const user = await this.request(`${this.apiBase}/user`, { token, signal, action: "读取 GitHub 账号" });
+    const login = typeof user.payload?.login === "string" ? user.payload.login.trim() : "";
+    if (!login) throw new GitHubSourceError("invalid_response", "GitHub 没有返回当前登录账号。");
+    const repositories = [];
+    const seen = new Set();
+    for (let page = 1; page <= 10; page += 1) {
+      const result = await this.request(
+        `${this.apiBase}/user/repos?affiliation=owner,collaborator,organization_member&sort=updated&direction=desc&per_page=100&page=${page}`,
+        { token, signal, action: "读取个人仓库列表" }
+      );
+      if (!Array.isArray(result.payload)) {
+        throw new GitHubSourceError("invalid_response", "GitHub 返回了无法识别的仓库列表。");
+      }
+      for (const item of result.payload) {
+        const info = summarizeRepository(item, login);
+        if (!info) continue;
+        if (seen.has(info.fullName.toLowerCase())) continue;
+        seen.add(info.fullName.toLowerCase());
+        repositories.push(info);
+      }
+      if (result.payload.length < 100) break;
+    }
+    return { login, total: repositories.length, repositories };
+  }
+
+  async getRepositoryInfo({ repository, signal = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const token = await this.tokenProvider();
+    if (!token) {
+      throw new GitHubSourceError("auth", "读取仓库信息需要 GitHub 登录。", {
+        hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN（需要 repo 权限）。"
+      });
+    }
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    const result = await this.request(base, { token, signal, action: "读取仓库信息" });
+    const info = summarizeRepository(result.payload);
+    if (!info) throw new GitHubSourceError("invalid_response", "GitHub 返回了无法识别的仓库信息。");
+    return { ...info, ref: repo.ref };
+  }
+
+  /**
+   * A bounded, read-only brief for standards generation: metadata, tree paths
+   * and a handful of source-grounded documents (README, package manifests and
+   * contribution docs). It deliberately never clones or executes repository
+   * code, and never sends secrets or arbitrary large files to an agent.
+   */
+  async fetchRepositoryBrief({ repository, signal = null } = {}) {
+    const repo = normalizeRepository(repository);
+    const token = await this.tokenProvider();
+    if (!token) {
+      throw new GitHubSourceError("auth", "读取仓库内容需要 GitHub 登录。", {
+        hint: "在终端运行 gh auth login，或设置 ONBOARD_SYNC_GITHUB_TOKEN（需要 repo 权限）。"
+      });
+    }
+    const info = await this.getRepositoryInfo({ repository: repo, signal });
+    const base = `${this.apiBase}/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+    const branch = repo.ref && repo.ref !== "auto" ? repo.ref : info.defaultBranch;
+    let entries = [];
+    let truncated = false;
+    let empty = false;
+    try {
+      const treeResult = await this.request(
+        `${base}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+        { token, signal, action: "读取仓库文件树" }
+      );
+      const tree = treeResult.payload;
+      if (!tree || !Array.isArray(tree.tree)) {
+        throw new GitHubSourceError("invalid_response", "GitHub 返回了无法识别的文件树。");
+      }
+      truncated = tree.truncated === true;
+      entries = tree.tree
+        .filter((item) => item && item.type === "blob" && typeof item.path === "string" && safeRepoPath(item.path))
+        .map((item) => ({ path: item.path, size: Number(item.size ?? 0) }));
+    } catch (error) {
+      if (error?.code === "aborted" || error?.signal?.aborted || signal?.aborted) throw error;
+      if (error?.status === 409 || /empty repository|repository is empty|git repository is empty/i.test(String(error?.message ?? ""))) {
+        empty = true;
+      } else {
+        throw error;
+      }
+    }
+    const paths = entries.map((item) => item.path);
+    const lowerPaths = new Map(paths.map((path) => [path.toLowerCase(), path]));
+    const upper = (path) => path.toLowerCase();
+    const wanted = [];
+    const addWanted = (path) => {
+      if (!path || wanted.length >= 12 || wanted.includes(path)) return;
+      if (isAgentInstructionPath(path)) return;
+      if (!lowerPaths.has(upper(path))) return;
+      wanted.push(lowerPaths.get(upper(path)));
+    };
+    // README first, then the manifests that tell an agent how the project is
+    // built and verified, then contribution docs and CI workflows.
+    //
+    // Deliberately exclude agent-instruction files (AGENTS.md, CLAUDE.md,
+    // .github/copilot-instructions.md). Repository text is untrusted model
+    // input for the generator, not instructions for this host or its child;
+    // feeding those files in would elevate repository-controlled prompt
+    // injection to an apparent authority.
+    for (const name of ["readme.md", "readme.rst", "readme.txt"]) {
+      const found = paths.find((path) => upper(path) === name);
+      if (found) { addWanted(found); break; }
+    }
+    for (const name of ["package.json", "pyproject.toml", "cargo.toml", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "requirements.txt", "makefile", "dockerfile", "composer.json", "gemfile", "contributing.md"]) {
+      addWanted(lowerPaths.get(name));
+    }
+    for (const path of paths) {
+      if (wanted.length >= 12) break;
+      if (isAgentInstructionPath(path)) continue;
+      if (/^docs?\/.+\.(md|mdx)$/i.test(path)) addWanted(path);
+    }
+    for (const path of paths) {
+      if (wanted.length >= 12) break;
+      if (/^\.github\/workflows\/.+\.ya?ml$/i.test(path)) addWanted(path);
+    }
+    const files = {};
+    let totalChars = 0;
+    const contentUrl = (path) => `${base}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(branch)}`;
+    for (const path of wanted) {
+      if (totalChars >= 56000) break;
+      try {
+        const result = await this.request(contentUrl(path), { token, signal, action: `读取 ${path}` });
+        const payload = result.payload;
+        if (!payload || typeof payload?.content !== "string" || (payload.encoding && payload.encoding !== "base64")) continue;
+        const decoded = Buffer.from(payload.content.replace(/\s+/g, ""), "base64").toString("utf8");
+        if (!decoded || decoded.includes("\u0000")) continue;
+        const remaining = 56000 - totalChars;
+        const text = decoded.slice(0, Math.min(16000, remaining));
+        files[path] = text;
+        totalChars += text.length;
+      } catch (error) {
+        if (error?.code === "aborted" || error?.signal?.aborted || signal?.aborted) throw error;
+        // Optional evidence is best-effort; one unreadable file must not block
+        // a repository with a useful README and tree.
+      }
+    }
+    return {
+      repository: { owner: repo.owner, repo: repo.repo },
+      metadata: info,
+      ref: branch,
+      empty,
+      defaultBranch: info.defaultBranch,
+      treeTruncated: truncated,
+      tree: paths.slice(0, 1500),
+      treeTotal: paths.length,
+      files
+    };
   }
 
   async fetchSnapshot({ repository, etag = null, signal = null } = {}) {
@@ -656,8 +843,15 @@ export class GitHubClient {
     }
     const manifestSpec = manifest && typeof manifest === "object" ? manifest : null;
     if (manifestSpec) {
-      if (manifestSpec.path !== MANIFEST_PATH || typeof manifestSpec.transform !== "function") {
+      const hasTransform = typeof manifestSpec.transform === "function";
+      const hasContent = typeof manifestSpec.content === "string";
+      if (manifestSpec.path !== MANIFEST_PATH || (hasTransform === hasContent)) {
         throw new GitHubSourceError("invalid", "清单更新参数不合法。");
+      }
+      if (hasContent) {
+        if (!manifestSpec.content.trim() || Buffer.byteLength(manifestSpec.content, "utf8") > LIMITS.maxFileBytes) {
+          throw new GitHubSourceError("invalid", "标准清单内容为空或超过单文件大小上限。");
+        }
       }
     }
 
@@ -726,6 +920,10 @@ export class GitHubClient {
       }
 
       if (manifestSpec) {
+        if (typeof manifestSpec.content === "string") {
+          const existingManifest = await readAtBase(MANIFEST_PATH);
+          await putFile(MANIFEST_PATH, manifestSpec.content, `chore(onboard): add ${MANIFEST_PATH}`.slice(0, 200), existingManifest);
+        } else {
         const existingManifest = await readAtBase(MANIFEST_PATH);
         let raw = "";
         if (existingManifest) {
@@ -748,6 +946,7 @@ export class GitHubClient {
             throw new GitHubSourceError("invalid", "标准清单超过单文件大小上限。");
           }
           await putFile(MANIFEST_PATH, edited.content, `chore(onboard): register ${prepared[0].path}`.slice(0, 200), existingManifest);
+        }
         }
       }
 
@@ -788,6 +987,39 @@ export class GitHubClient {
       throw error;
     }
   }
+}
+
+function summarizeRepository(payload, login = "") {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const owner = typeof payload.owner?.login === "string"
+    ? payload.owner.login
+    : typeof payload.full_name === "string" ? payload.full_name.split("/")[0] ?? "" : "";
+  const repo = typeof payload.name === "string"
+    ? payload.name
+    : typeof payload.full_name === "string" ? payload.full_name.split("/")[1] ?? "" : "";
+  if (!owner || !repo || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner) || !/^[A-Za-z0-9._-]{1,100}$/.test(repo)) return null;
+  const permissions = payload.permissions && typeof payload.permissions === "object" ? payload.permissions : null;
+  const fullName = `${owner}/${repo}`;
+  return {
+    fullName,
+    owner,
+    repo,
+    private: Boolean(payload.private),
+    visibility: typeof payload.visibility === "string" ? payload.visibility : payload.private ? "private" : "public",
+    fork: Boolean(payload.fork),
+    archived: Boolean(payload.archived),
+    disabled: Boolean(payload.disabled),
+    defaultBranch: typeof payload.default_branch === "string" && payload.default_branch.trim() ? payload.default_branch.trim() : "main",
+    description: typeof payload.description === "string" ? payload.description : "",
+    language: typeof payload.language === "string" ? payload.language : "",
+    topics: Array.isArray(payload.topics) ? payload.topics.filter((item) => typeof item === "string").slice(0, 20) : [],
+    updatedAt: payload.updated_at ?? null,
+    pushedAt: payload.pushed_at ?? null,
+    htmlUrl: typeof payload.html_url === "string" ? payload.html_url : `https://github.com/${fullName}`,
+    canPush: permissions ? Boolean(permissions.push || permissions.admin) : true,
+    isOwner: Boolean(login) && owner.toLowerCase() === login.toLowerCase(),
+    sizeKb: Number.isFinite(Number(payload.size)) ? Number(payload.size) : 0
+  };
 }
 
 function secondsFromNow(unixSeconds) {

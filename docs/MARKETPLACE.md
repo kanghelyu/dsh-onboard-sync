@@ -1,6 +1,8 @@
 # 开源发布与插件市场
 
-2026-12-22，项目从私有仓库切换为公开仓库，并向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交收录。功能代码、构建产物与冻结构建 **没有变化**：`lib/client.rev = c1ba50df1a16`，五轮独立复审 PASS 与全部验收数据保持有效。
+> **2026-12-30 更新（当前版本 v11.6.0）**：当前公开版本为 **`dsh-onboard-sync@11.6.0`**，已发布 [GitHub Release v11.6.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.6.0)（tag `v11.6.0`）。资产：`dsh-onboard-sync-11.6.0.tgz`（**746,326 B** / SHA-256 `64b4e7b0826f96a801f96839dd8859c7d8556ca3416b49e4b17737273f50e84c`）与 `SHA256SUMS.txt`。v11.6.0 汇合 v11.4–v11.6 全部改动，**360/360 单测通过**、`client-smoke` PASS、客户端构建 `082a24ee104a`。npm latest 仍为 `11.1.0`（本机未登录，`ENEEDAUTH`，未发布到 npm）。插件市场：v11.3.0 + DeepSeek Flow v0.12.1 的条目更新 [PR #26743](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26743) 已合入（2026-12-26）；v11.6.0 / DSF v0.12.2 的更新状态见 §9。**以下 §1–§7 为 v10.0.0–v11.2.0 的历史记录；当前状态以本段与 §8–§9 为准。** 新验收归档 `docs/iterations/evidence/v11.4/`–`v11.6.0/` 含私有 fixture 名与本机路径，保留制作机本地，未随公开仓库分发。视频交付仍在本地 `release/video/`，未上传 Release。
+
+2026-12-22，项目从私有仓库切换为公开仓库，并向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交收录。以下 §1–§7 保留 v10.0.0–v11.2.0 历史记录；当前 v11.6.0 状态见文首与 §8–§9。功能代码、构建产物与冻结构建 **没有变化**：`lib/client.rev = c1ba50df1a16`，五轮独立复审 PASS 与全部验收数据保持有效。
 
 ## 1. 仓库公开状态
 
@@ -25,7 +27,7 @@ Release 附件从冻结 v10 代码上重新打包，除构建产物外只多了�
 | 大小 | 406,478 B | **501,623 B** |
 | SHA-256 | `2e7c10ef9b9909472201515463c7ce44d9908a0f6a4ca03acb47fd7219bb17d9` | **`783f873f27e9b9482cf9135c703b774dcb9756cb0273d9f4f2c0efd0a5088d57`** |
 
-- 当前附件：`dsh-onboard-sync-10.0.0.tgz`（501,623 B）与 `SHA256SUMS.txt`（95 B，只列安装包；本地完整清单 `release/SHA256SUMS.txt` 还含 v2 介绍视频的 7 个关键文件，未整份上传）。视频成片、封面与工程包只在本机 `release/video/`，说明与哈希见 [docs/VIDEO.md](VIDEO.md)。
+- 当前附件（v11.6.0）：`dsh-onboard-sync-11.6.0.tgz`（**746,326 B** / SHA-256 `64b4e7b0826f96a801f96839dd8859c7d8556ca3416b49e4b17737273f50e84c`）与 `SHA256SUMS.txt`。本地完整清单 `release/SHA256SUMS.txt` 另外记录当前 v11.6.0 **03:51 术语修订版**介绍视频、封面、字幕、故事板、QC、CUA 证据等全部发布文件的校验值，未整份上传。视频成片、封面与工程包只在本机 `release/video/`，说明与哈希见 [docs/VIDEO.md](docs/VIDEO.md)；旧 v2、03:58 目的优先版与 04:14 CUA 补拍版已归档，不再属于当前交付。历史 v10.0.0 附件为 501,623 B / `783f873f…`（见上表）。
 - 实测从 Release URL GET 下载成功、sha256 与上表一致；GitHub 自动生成的 HEAD 重定向对 `Invoke-WebRequest -Method Head` 返回 404，GET 正常。
 - 旧哈希仅作为历史保留在迭代记录中；当前安装命令、README、`SHA256SUMS.txt` 与 Release 附件以 `783f…` 为准。
 - Release notes 用 `.tmp/release-notes-v10.md` 生成；本地记录稿不入库。
@@ -91,7 +93,7 @@ tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0
 
 ## 5. v11.0.0 发布记录（2026-12-24）
 
-> §1–§4 保留 2026-12-22 的 v10.0.0 公开化与首次投稿记录；§5 为 v11.0.0 发布时的记录；§6 为 v11.1.0 发布时的记录；当前版本与市场状态以 §7 为准。
+> §1–§4 保留 2026-12-22 的 v10.0.0 公开化与首次投稿记录；§5 为 v11.0.0 发布时的记录；§6 为 v11.1.0 发布时的记录；§7 为 v11.2.0 发布时的记录；§8 为 v11.3.0 发布时的记录；**当前 v11.6.0 记录见 §9**。
 
 | 项 | 状态 |
 | --- | --- |
@@ -106,7 +108,7 @@ tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0
 
 ## 6. v11.1.0 发布记录（2026-12-24）
 
-> v11.1.0 发布时记录；当前版本与市场状态以 §7 为准。v11.0.0 是 v11 首次发布（两级导航 + 中英文界面随 DSH 语言切换）；v11.1.0 是发布后按用户反馈做的减负复盘与英文打磨。
+> v11.1.0 发布时记录（历史）。v11.0.0 是 v11 首次发布（两级导航 + 中英文界面随 DSH 语言切换）；v11.1.0 是发布后按用户反馈做的减负复盘与英文打磨。
 
 | 项 | 状态 |
 | --- | --- |
@@ -122,7 +124,7 @@ tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0
 
 ## 7. v11.2.0 发布记录（2026-12-24）
 
-> 当前版本与市场状态以本节为准。v11.2.0（Forest Studio）是按用户复核反馈完成的简洁高效 + 视觉重塑 + 中英文一致性版本，经过两轮独立评审：UX 收尾 PASS（无剩余 P1）、发布审计在最终构建 `088a120a1aec` 上 PASS（无 P0 / P1 / P2）。
+> 本节为 v11.2.0 发布时记录（历史）。v11.2.0（Forest Studio）是按用户复核反馈完成的简洁高效 + 视觉重塑 + 中英文一致性版本，经过两轮独立评审：UX 收尾 PASS（无剩余 P1）、发布审计在最终构建 `088a120a1aec` 上 PASS（无 P0 / P1 / P2）。
 
 | 项 | 状态 |
 | --- | --- |
@@ -142,3 +144,29 @@ tarball: https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v10.0.0
 - **市场 PR**：CI 通过且 CLEAN/MERGEABLE，但尚未合入；收录以维护者审阅为准。
 - **中文界面残留英文**：品牌式英文副标（如顶栏 `TEAM STANDARD FLOW`、部分眉题）、`BODY DIFF`、高级设置字段标签、启动错误页 `CONNECTION LOST`、技术标识 / 用户数据（草稿正文、DSF 工作流节点标题等）保留；详细清单见 [iterations/v11.2.0.md](iterations/v11.2.0.md) §4。
 - **其他**：触控目标部分 28–30px / 徽章 34px；装饰性小字 8.5–9.5px；移动洞察 hero 约 520px；390 与 1440 已实测，中间宽度（1280 等）未验证；深色主题最终未全量重走 / 未归档；未重跑旧 E2E；以上均不阻断发布，详见 [iterations/v11.2.0.md](iterations/v11.2.0.md) §4。
+
+---
+
+## 8. v11.3.0 发布记录（2026-12-26，历史）
+
+> v11.3.0 新增私有项目文档库。v11.4–v11.5.1 为其后的本地迭代，已于 2026-12-30 随 v11.6.0 合并发布。
+
+| 项 | 状态 |
+| --- | --- |
+| 版本 | `dsh-onboard-sync@11.3.0`；DeepSeek Flow v0.12.1 独立发布 |
+| GitHub Release | [v11.3.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.3.0)（2026-12-26 04:57:43 UTC 发布）；tag `v11.3.0` 指向 `3b26f8c`；`dsh-onboard-sync-11.3.0.tgz` **659,070 B** / sha256 `457032bfbd30d938a3fa258145397f3cfc994b7f899477037552a654c45e77a5`；`SHA256SUMS.txt` 95 B / sha256 `fdc589d9c9e0e5d02bf218f2e3c9f336a7f59361fdc2ef3cc44193d52c3625cf` |
+| 插件市场 | [PR #26743](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26743)「Update kanghelyu Flow to 0.12.1 and Onboard Sync to 11.3.0」，2026-12-26 16:27:10 UTC 由维护者合并（merge commit `729595a6591150cd1223e56799963ec18d6b8631`）。维护者说明后续仅更新 `data/plugins/*.yml`，避免修改自动生成的 README 造成冲突 |
+| npm | 未发布到 npm（截至 v11.6.0 发布前 npm latest 仍为 `11.1.0`）；请使用 GitHub Release tarball |
+
+## 9. v11.6.0 发布记录（2026-12-30，当前）
+
+> 当前版本与市场状态以本节为准。v11.6.0 合并 v11.4（多仓库工作区与 GitHub 仓库接入）、v11.5（生成前明确确认与安全加固）、v11.5.1（滑块轨道与滑块同步）、v11.6（可自选模型的上下文提示词自动更新）。
+
+| 项 | 状态 |
+| --- | --- |
+| 当前版本 | `dsh-onboard-sync@11.6.0`；DeepSeek Flow v0.12.2 独立发布 |
+| GitHub Release | [v11.6.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.6.0)（2026-12-30）；tag `v11.6.0`；`dsh-onboard-sync-11.6.0.tgz` **746,326 B** / sha256 `64b4e7b0826f96a801f96839dd8859c7d8556ca3416b49e4b17737273f50e84c`；`SHA256SUMS.txt`（`SHA256 34B8666586DBA91FEAB5ACCE612A61F0497DAA7476DDA94F363816CCE39F3A0F  dsh-onboard-sync-11.6.0.tgz`，文件 SHA-256 `34B8666586DBA91FEAB5ACCE612A61F0497DAA7476DDA94F363816CCE39F3A0F`）只列安装包 |
+| 版本验收 | `node --test test/*.test.mjs` **360/360 通过**；`node scripts/build.mjs` 构建客户端 `rev 082a24ee104a`（`lib/index.js` 630,545 B、`lib/client.js` 2,120,490 B）；`node scripts/client-smoke.mjs` PASS。真实 live 与浏览器验收记录保存在制作机本地 `docs/iterations/evidence/`（v11.4 含真实私有 fixture 仓库、验收 PR 已清理；v11.6.0 含手动 5/5 刷新等），未随公开仓库分发 |
+| npm | **未发布 v11.6.0**：`npm whoami` 为 `ENEEDAUTH`，npm latest 仍为 `11.1.0`。请使用 GitHub Release tarball；发布需要维护者登录 / 2FA |
+| 视频 | v11.6.0 03:51 术语修订版（230.533 s / 6916 帧 / 1920×1080 / 30fps）与完整发布包在本地 `release/video/`，**未上传 GitHub Release**；见 [VIDEO.md](VIDEO.md) |
+| 插件市场 | v11.6.0 与 DeepSeek Flow v0.12.2 的条目更新见后续 PR 记录；v11.3.0 的 #26743 已合并（§8） |

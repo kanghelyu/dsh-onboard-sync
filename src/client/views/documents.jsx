@@ -1,18 +1,25 @@
-import React, { memo, useEffect, useId, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import { Icon } from "../icons.jsx";
 import { countUnit, getLanguage, t } from "../i18n.js";
 import { shortSha } from "../ui.jsx";
 
-const MAX_SOURCES = 8;
-const sourceKey = ({ repository, branch }) => `${repository}@${branch}`;
+const DOCUMENT_ERROR_CODES = new Set([
+  "invalid_source", "duplicate", "source_limit", "disabled", "revision_changed",
+  "auth", "not_found", "rate_limit", "network", "aborted", "not_private",
+  "repository_mismatch", "invalid_response", "truncated", "too_large", "empty", "storage"
+]);
+
+export function isDocumentErrorCode(code) {
+  return typeof code === "string" && DOCUMENT_ERROR_CODES.has(code);
+}
 
 // Never echo a transport error, remote URL or repository response into the UI.
-function problem(error) {
+export function documentProblem(error) {
   const code = typeof error === "string" ? error : error?.message || error?.code;
   switch (code) {
     case "invalid_source": return t("请检查仓库名和分支名。仓库格式为 owner/name，不要填写网址。");
-    case "duplicate": return t("这个文档仓库已添加。请在下方管理。");
-    case "source_limit": return t("已达到文档仓库上限。请先移除一个仓库。");
+    case "duplicate": return t("这个文档仓库已添加。请直接在仓库菜单切换。");
+    case "source_limit": return t("已达到文档仓库上限。");
     case "disabled": return t("此仓库已停用，请先启用。");
     case "revision_changed": return t("文档版本已变化，请从列表重新打开。");
     case "auth": return t("无法访问仓库。请检查 GitHub 登录状态和读取权限。");
@@ -29,6 +36,10 @@ function problem(error) {
     case "storage": return t("无法访问本地文档缓存，请检查磁盘空间和权限。");
     default: return t("文档操作失败。请检查连接后再试。");
   }
+}
+
+function sourceKey({ repository, branch }) {
+  return `${repository}@${branch}`;
 }
 
 function sourceStatus(source) {
@@ -62,21 +73,6 @@ function Unsupported() {
   return <p className="ob-docs__note" role="status">{t("当前宿主不支持文档库。请升级同频插件并重新加载页面。")}</p>;
 }
 
-export const DocumentSummary = memo(function DocumentSummary({ sources, storageError, navigate }) {
-  return <section className="ob-card ob-docs__summary" aria-label={t("只读文档仓库")}>
-    <div className="ob-docs__row">
-      <h2 className="ob-card__title"><Icon name="lock" size={14} />{t("只读文档仓库")}</h2>
-      <button className="ob-linkbtn" type="button" onClick={() => navigate("documents")}>
-        {t("管理文档仓库")}<Icon name="arrowRight" size={14} />
-      </button>
-    </div>
-    {storageError ? <p className="ob-docs__notice" role="alert">{problem(storageError)}</p> :
-      !Array.isArray(sources) ? <Unsupported /> : !sources.length ?
-      <p className="ob-docs__note">{t("尚未添加文档仓库。文档不会作为团队规范自动注入。")}</p> :
-      <ul>{sources.map(source => <li key={sourceKey(source)}><SourceInfo source={source} /></li>)}</ul>}
-  </section>;
-});
-
 function Progress({ label }) {
   return <div className="ob-docs__progress" role="status">
     {label}<progress aria-label={label} />
@@ -95,12 +91,12 @@ function Reader({ call, repository, branch, revision, path, onClose }) {
     call("documentRead", { request: { repository, branch, revision, path } }).then(response => {
       if (!current) return;
       if (response?.revision !== revision || response?.path !== path || typeof response?.text !== "string") {
-        setResult({ error: problem("revision_changed") });
+        setResult({ error: documentProblem("revision_changed") });
       } else {
         setResult({ text: response.text });
       }
     }, error => {
-      if (current) setResult({ error: problem(error) });
+      if (current) setResult({ error: documentProblem(error) });
     });
     return () => { current = false; };
   }, [call, repository, branch, revision, path, attempt]);
@@ -153,33 +149,21 @@ function Browser({ source, call }) {
     </div>
     {current ? <Reader key={`${revision}:${selection.path}:${selection.sha}`} call={call} repository={repository} branch={branch}
       revision={revision} path={selection.path} onClose={close} /> :
-      <p className="ob-docs__placeholder" role="status">{selection ? problem("revision_changed") : t("选择文档以查看纯文本。链接和图片不会加载。")}</p>}
+      <p className="ob-docs__placeholder" role="status">{selection ? documentProblem("revision_changed") : t("选择文档以查看纯文本。链接和图片不会加载。")}</p>}
   </div>;
 }
 
-function SourceCard({ source, call, busy, pending, change, noticeId, failure }) {
-  const questionId = useId();
-  const [expanded, setExpanded] = useState(false);
-  const [confirm, setConfirm] = useState("");
-  const cancel = useRef(null);
-  const trigger = useRef(null);
+// A documents workspace contains exactly one repository lens. Opening it shows
+// that repository's markdown browser immediately: adding or switching sources
+// belongs to the top repository menu, not to a management console inside the
+// document lens. There are deliberately no standard, draft, history or recipe
+// controls here.
+function SourceCard({ source, call, busy, pending, refresh, failure }) {
+  const [expanded, setExpanded] = useState(true);
   const name = sourceKey(source);
   const working = pending || source.syncing;
-  // The host cancels a background refresh when access is withdrawn. Do not
-  // make users wait for that fetch to finish before disabling or removing it.
   const refreshing = busy || source.syncing;
   const readable = source.enabled && source.revision && source.files.length > 0;
-  useEffect(() => {
-    if (confirm) cancel.current?.focus();
-  }, [confirm]);
-  function ask(event, action) {
-    trigger.current = event.currentTarget;
-    setConfirm(action);
-  }
-  function dismiss() {
-    setConfirm("");
-    trigger.current?.focus();
-  }
   return <article className="ob-card ob-docs__source" aria-label={name}>
     <div className="ob-docs__row">
       <SourceInfo source={source} detailed />
@@ -187,106 +171,69 @@ function SourceCard({ source, call, busy, pending, change, noticeId, failure }) 
         {readable && <button type="button" className="ob-btn ob-btn--sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           <Icon name="file" size={14} />{expanded ? t("收起文档") : t("浏览文档")}
         </button>}
-        {source.enabled && <button type="button" className="ob-btn ob-btn--sm ob-btn--outline" disabled={refreshing || !!confirm} onClick={() => change("refresh", source)}>
-          <Icon name="refresh" size={13} />{t("刷新")}
-        </button>}
-        <button type="button" className="ob-btn ob-btn--sm ob-btn--outline" disabled={source.enabled ? busy : refreshing} aria-describedby={noticeId}
-          onClick={event => source.enabled ? ask(event, "disable") : change("enable", source)}>{source.enabled ? t("停用") : t("启用")}</button>
-        <button type="button" className="ob-btn ob-btn--sm ob-btn--ghost" disabled={busy} onClick={event => ask(event, "remove")}>
-          <Icon name="trash" size={13} />{t("移除仓库")}
+        <button type="button" className="ob-btn ob-btn--sm ob-btn--outline" disabled={refreshing} onClick={() => refresh(source)}>
+          <Icon name="refresh" size={13} className={working ? "ob-spin" : ""} />{t("刷新")}
         </button>
       </div>
     </div>
-    {confirm && <div className="ob-docs__notice" role="group" aria-labelledby={questionId} onKeyDown={event => { if (event.key === "Escape") dismiss(); }}>
-      <span id={questionId}>{confirm === "remove" ? t("移除 {{v0}} 并清除本地文档缓存？GitHub 仓库不受影响。", { v0: name }) :
-        t("停用 {{v0}} 并清除本地文档缓存？重新启用后可再次同步。", { v0: name })}</span>
-      <button type="button" ref={cancel} className="ob-btn ob-btn--sm" onClick={dismiss}>{t("取消")}</button>
-      <button type="button" className="ob-btn ob-btn--sm ob-btn--danger" disabled={busy} onClick={() => {
-        setConfirm("");
-        change(confirm, source);
-      }}>{confirm === "remove" ? t("确认移除") : t("确认停用")}</button>
-    </div>}
     {working && <Progress label={source.syncing || pending === "refresh" ? t("同步中…") : t("正在更新文档仓库…")} />}
     {failure ? <p className="ob-docs__notice" role="alert">{failure}</p> :
-      source.enabled && source.error && <p className="ob-docs__notice" role="status">{problem(source.error)}</p>}
+      source.enabled && source.error && <p className="ob-docs__notice" role="status">{documentProblem(source.error)}</p>}
+    {!readable && !working && !failure && !(source.enabled && source.error) &&
+      <p className="ob-docs__note" role="status">{t("这个仓库还没有可读的 Markdown。请点「刷新」重试，或检查当前分支。")}</p>}
     {readable && expanded && <Browser source={source} call={call} />}
   </article>;
 }
 
 export const DocumentsView = memo(function DocumentsView({ sources, storageError, call, mutate, pushToast }) {
-  const noticeId = useId();
-  const [repository, setRepository] = useState("");
-  const [branch, setBranch] = useState("main");
   const [pending, setPending] = useState(null);
   const [failure, setFailure] = useState(null);
-  const heading = useRef(null);
   const supported = Array.isArray(sources);
-  const full = supported && sources.length >= MAX_SOURCES;
-  async function change(action, source) {
+  async function refresh(source) {
     if (pending) return;
-    const request = { action, repository: source.repository, branch: source.branch };
-    const key = action === "add" ? "add" : sourceKey(source);
+    const request = { action: "refresh", repository: source.repository, branch: source.branch };
+    const key = sourceKey(source);
     setFailure(null);
-    setPending({ key, action });
+    setPending({ key, action: "refresh" });
     try {
       const snapshot = await mutate(() => call("documentSource", { request }));
-      const updated = snapshot.documentSources.find(item => item.repository.toLowerCase() === source.repository.toLowerCase() && item.branch === source.branch);
-      if (action === "add") {
-        setRepository("");
-        setBranch("main");
-      }
-      if (action === "remove") heading.current?.focus();
+      const updated = snapshot?.documentSources?.find(item => item.repository.toLowerCase() === source.repository.toLowerCase() && item.branch === source.branch);
       if (updated?.error && updated.enabled) {
-        pushToast({ kind: "error", title: t("同步异常"), message: problem(updated.error) });
+        pushToast({ kind: "error", title: t("同步异常"), message: documentProblem(updated.error) });
       } else {
-        const titles = { add: t("已添加文档仓库"), remove: t("已移除文档仓库"), enable: t("已启用"), disable: t("已停用"), refresh: t("文档仓库已刷新") };
-        pushToast({ kind: "success", title: titles[action], message: sourceKey(source) });
+        pushToast({ kind: "success", title: t("文档仓库已刷新"), message: sourceKey(source) });
       }
     } catch (error) {
-      setFailure({ key, message: problem(error) });
+      setFailure({ key, message: documentProblem(error) });
     } finally {
       setPending(null);
     }
   }
-  return <div className="ob-page ob-docs">
+  return <div className="ob-page ob-docs" data-ob-documents="readonly">
     <header className="ob-pagehead">
       <div>
-        <h1 ref={heading} tabIndex={-1}>{t("文档库")}</h1>
-        <p>{t("只读同步私有 GitHub 仓库中的 Markdown 文件。文档不属于团队规范，不会自动注入会话。")}</p>
+        <h1>{t("文档库")}</h1>
+        <p>{t("只读浏览当前文档仓库里的 Markdown。规范、草稿、历史与配方不会出现在这个工作区。")}</p>
+      </div>
+      <div className="ob-pagehead__side">
+        <div className="ob-statuspill is-mint">
+          <span className="ob-status-dot is-mint" />
+          {t("只读模式")}
+        </div>
+        <div className="ob-pagehead__count-sub">{t("在顶部仓库菜单添加或切换文档仓库")}</div>
       </div>
     </header>
-    {storageError ? <p className="ob-docs__notice" role="alert">{problem(storageError)}</p> : !supported ? <Unsupported /> : <>
-      <section className="ob-card ob-docs__add">
+    {storageError ? <p className="ob-docs__notice" role="alert">{documentProblem(storageError)}</p> : !supported ? <Unsupported /> : <>
+      {sources.length === 0 && <section className="ob-card ob-docs__empty">
         <div className="ob-docs__row">
-          <h2 className="ob-card__title"><Icon name="lock" size={15} />{t("添加文档仓库")}</h2>
-          <span className="ob-docs__note">{sources.length} / {MAX_SOURCES}</span>
+          <h2 className="ob-card__title"><Icon name="file" size={15} />{t("这个文档仓库还没有可读文档")}</h2>
+          <span className="ob-docs__note">{t("尚无本地缓存")}</span>
         </div>
-        <p className="ob-docs__note" id={noticeId}>{t("启用后，文档会缓存在本机。所有共享此插件数据目录的 Agent 均可按需读取，包括其他配置下的 Agent。停用或移除仓库会清除本地文档缓存。")}</p>
-        {full ? <p className="ob-docs__notice" role="status">{problem("source_limit")}</p> :
-          <form onSubmit={event => {
-            event.preventDefault();
-            change("add", { repository: repository.trim(), branch: branch.trim() });
-          }}>
-            <label>{t("GitHub 仓库")}
-              <input required value={repository} onChange={event => setRepository(event.target.value)} disabled={!!pending}
-                pattern="[a-zA-Z0-9\-]+/[a-zA-Z0-9._\-]+" placeholder="owner/name" title={t("请填写 owner/name，不要填写网址或令牌。")}
-                autoComplete="off" autoCapitalize="none" spellCheck={false} />
-            </label>
-            <label>{t("分支")}
-              <input required maxLength={128} value={branch} onChange={event => setBranch(event.target.value)} disabled={!!pending}
-                autoComplete="off" autoCapitalize="none" spellCheck={false} />
-            </label>
-            <button type="submit" className="ob-btn ob-btn--primary" disabled={!!pending || !repository.trim() || !branch.trim()} aria-describedby={noticeId}>
-              <Icon name="plus" size={15} />{t("添加并启用")}
-            </button>
-          </form>}
-        {pending?.action === "add" && <Progress label={t("正在添加文档仓库…")} />}
-        {failure && !sources.some(item => sourceKey(item) === failure.key) && <p className="ob-docs__notice" role="alert">{failure.message}</p>}
-      </section>
-      {sources.length === 0 && <p className="ob-docs__note">{t("尚未添加文档仓库。文档不会作为团队规范自动注入。")}</p>}
-      {sources.map(source => <SourceCard key={sourceKey(source)} source={source} call={call} noticeId={noticeId} change={change}
+        <p className="ob-docs__note">{t("正在同步当前文档仓库，或这个仓库里暂时没有 Markdown 文件。稍候片刻，或点击顶部「立即同步」重试。")}</p>
+      </section>}
+      {sources.map(source => <SourceCard key={sourceKey(source)} source={source} call={call}
         busy={!!pending} pending={pending?.key === sourceKey(source) ? pending.action : null}
-        failure={failure?.key === sourceKey(source) ? failure.message : ""} />)}
+        refresh={refresh} failure={failure?.key === sourceKey(source) ? failure.message : ""} />)}
     </>}
   </div>;
 });

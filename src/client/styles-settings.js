@@ -43,7 +43,7 @@ export const settings = String.raw`
 .ob-interval__preset.is-active span{color:var(--ob-ink-2)}
 .ob-interval__custom{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:10px 11px;border-radius:11px;border:1px solid var(--ob-border);background:var(--ob-input)}
 .ob-interval__slider-wrap{flex:1 1 220px;min-width:160px;display:flex;flex-direction:column;gap:3px;padding-top:7px}
-.ob-range{appearance:none;-webkit-appearance:none;width:100%;height:6px;border-radius:4px;border:0;outline:0;cursor:pointer;background:linear-gradient(90deg,var(--range-color,var(--ob-mint)) 0%,var(--range-color,var(--ob-mint)) var(--fill,40%),var(--ob-track) var(--fill,40%),var(--ob-track) 100%)}
+.ob-range{appearance:none;-webkit-appearance:none;width:100%;height:6px;border-radius:4px;border:0;outline:0;cursor:pointer;background:linear-gradient(90deg,var(--range-color,var(--ob-mint)) 0%,var(--range-color,var(--ob-mint)) var(--fill,0%),var(--ob-track) var(--fill,0%),var(--ob-track) 100%)}
 .ob-range::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--ob-panel-solid);border:2px solid var(--range-color,var(--ob-mint));box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 3px color-mix(in srgb,var(--range-color,var(--ob-mint)) 14%,transparent);cursor:grab;transition:transform .12s ease}
 .ob-range::-webkit-slider-thumb:hover{transform:scale(1.12)}
 .ob-range::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--ob-panel-solid);border:2px solid var(--range-color,var(--ob-mint));box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:grab}
@@ -137,6 +137,34 @@ export const settings = String.raw`
 .ob-aboutcard__links a,.ob-aboutcard__links button{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 7px;border-radius:7px;border:1px solid var(--ob-border);background:var(--ob-input);color:var(--ob-ink-2);font:550 10px var(--ob-font);cursor:pointer;text-decoration:none;transition:all .14s ease;white-space:nowrap}
 .ob-aboutcard__links a:hover,.ob-aboutcard__links button:hover{border-color:var(--ob-border-2);color:var(--ob-ink);background:var(--ob-hover)}
 
+/* prompt refresh */
+.ob-toggle.ob-toggle--violet.is-on{background:linear-gradient(135deg,var(--ob-violet),#ff9ecb);box-shadow:0 4px 14px -5px color-mix(in srgb,var(--ob-violet) 60%,transparent)}
+.ob-promptrefresh{display:flex;flex-direction:column;gap:10px}
+.ob-promptrefresh__stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ob-promptrefresh__stat{padding:9px 10px;border-radius:10px;border:1px solid var(--ob-border);background:var(--ob-input);min-width:0}
+.ob-promptrefresh__stat span{display:block;font-size:10px;line-height:1.45;color:var(--ob-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ob-promptrefresh__stat strong{display:block;font:650 17px var(--ob-mono);letter-spacing:-.02em;line-height:1.35;color:var(--ob-ink);font-variant-numeric:tabular-nums}
+.ob-promptrefresh__stat.is-stale strong{color:var(--ob-amber)}
+.ob-promptrefresh__controls{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.ob-promptrefresh__field{display:flex;flex-direction:column;gap:4px;flex:1 1 250px;min-width:0}
+.ob-promptrefresh__field>span{font-size:10px;line-height:1.5;color:var(--ob-ink-3);font-weight:600}
+.ob-promptrefresh__select{width:100%;height:32px;padding:0 8px;border-radius:8px;border:1px solid var(--ob-border);background:var(--ob-input);color:var(--ob-ink);font:550 10.5px var(--ob-font);outline:0;cursor:pointer;transition:border-color .14s ease,box-shadow .14s ease}
+.ob-promptrefresh__select:focus-visible{border-color:color-mix(in srgb,var(--ob-violet) 52%,transparent);box-shadow:0 0 0 3px var(--ob-violet-soft)}
+.ob-promptrefresh__select:disabled{opacity:.55;cursor:not-allowed}
+.ob-promptrefresh__actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:none}
+.ob-promptrefresh__hint{display:flex;align-items:flex-start;gap:5px;margin:0;font-size:10px;line-height:1.65;color:var(--ob-ink-3)}
+.ob-promptrefresh__hint .ob-icon{flex:none;margin-top:1px;color:var(--ob-ink-4)}
+.ob-promptrefresh__hint.is-warn{color:var(--ob-amber)}
+.ob-promptrefresh__hint.is-warn .ob-icon{color:var(--ob-amber)}
+.ob-promptrefresh__status{display:flex;align-items:flex-start;gap:6px;padding:8px 9px;border-radius:9px;border:1px solid var(--ob-border);background:var(--ob-input);font-size:10px;line-height:1.65;color:var(--ob-ink-2)}
+.ob-promptrefresh__status>.ob-icon{flex:none;margin-top:1px;color:var(--ob-ink-3)}
+.ob-promptrefresh__status strong{font-weight:650;color:var(--ob-ink)}
+.ob-promptrefresh__status.is-running{border-color:color-mix(in srgb,var(--ob-violet) 28%,transparent);background:var(--ob-violet-soft);color:var(--ob-ink)}
+.ob-promptrefresh__status.is-running .ob-btn__spinner{flex:none;margin-top:2px;width:11px;height:11px;border-color:color-mix(in srgb,var(--ob-violet) 28%,transparent);border-top-color:var(--ob-violet)}
+.ob-promptrefresh__status.is-error{border-color:color-mix(in srgb,var(--ob-rose) 32%,transparent);background:var(--ob-rose-soft);color:var(--ob-ink)}
+.ob-promptrefresh__status.is-error>.ob-icon{color:var(--ob-rose)}
+.ob-promptrefresh .ob-confirm{margin-top:0}
+
 /* segmented control (shared with drawer) */
 .ob-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:8px;border:1px solid var(--ob-border);background:var(--ob-input)}
 .ob-seg__btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:23px;padding:0 7px;border:0;border-radius:6px;background:transparent;color:var(--ob-ink-3);font:550 10px var(--ob-font);cursor:pointer;white-space:nowrap;transition:all .14s ease}
@@ -156,5 +184,12 @@ export const settings = String.raw`
   .ob-interval__presets{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ob-settings-side{grid-template-columns:1fr}
   .ob-setcard{padding:14px 13px 12px}
+}
+@container ob (max-width:560px){
+  .ob-promptrefresh__stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ob-promptrefresh__stat:last-child{grid-column:1/-1}
+  .ob-promptrefresh__actions{width:100%}
+  .ob-promptrefresh__actions .ob-btn{flex:1 1 auto}
+  .ob-promptrefresh__field{flex-basis:100%}
 }
 `;

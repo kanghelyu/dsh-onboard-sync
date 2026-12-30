@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "../icons.jsx";
 import { useModalFocus } from "../modal.js";
 import { CopyButton, EmptyState, Skeleton, cx, formatChars, formatRelative } from "../ui.jsx";
+import { rangeFillStyle } from "../range-fill.js";
 import { countUnit, getLanguage, t } from "../i18n.js";
 const TONE_FALLBACK = ["violet", "teal", "amber", "rose", "sky"];
 const TONE_LABEL = () => ({
@@ -227,6 +228,8 @@ function RecipeEditor({
   const maxStandards = limits?.maxStandards || 32;
   const palette = Array.isArray(tones) && tones.length ? tones : TONE_FALLBACK;
   const labels = layerLabels || LAYER_FALLBACK();
+  const residentValue = clampNumber(draft.maxChars, residentLimit);
+  const contextualValue = clampNumber(draft.contextualMaxChars, contextualLimit);
   const close = useCallback(() => {
     if (saving) return;
     refs.current.onClose?.();
@@ -474,7 +477,7 @@ function RecipeEditor({
                   <label htmlFor="ob-rec-budget-resident">{t("常驻预算")}</label>
                   <span>{t("每次会话都生效")}</span>
                 </div>
-                <input id="ob-rec-budget-resident" type="range" min={residentLimit.min} max={residentLimit.max} step={residentLimit.step || 20} value={draft.maxChars} onChange={event => patch({
+                <input id="ob-rec-budget-resident" className="ob-range ob-range--mint" type="range" min={residentLimit.min} max={residentLimit.max} step={residentLimit.step || 20} value={residentValue} style={rangeFillStyle(residentValue, residentLimit.min, residentLimit.max)} onChange={event => patch({
                 maxChars: clampNumber(event.target.value, residentLimit)
               })} aria-label={t("常驻注入预算")} />
                 <input className="ob-rec-num" type="number" min={residentLimit.min} max={residentLimit.max} step={residentLimit.step || 20} value={draft.maxChars} aria-label={t("常驻预算字数")} onChange={event => patch({
@@ -487,7 +490,7 @@ function RecipeEditor({
                   <label htmlFor="ob-rec-budget-context">{t("场景预算")}</label>
                   <span>{t("命中工作区时追加")}</span>
                 </div>
-                <input id="ob-rec-budget-context" type="range" min={contextualLimit.min} max={contextualLimit.max} step={contextualLimit.step || 20} value={draft.contextualMaxChars} onChange={event => patch({
+                <input id="ob-rec-budget-context" className="ob-range ob-range--cyan" type="range" min={contextualLimit.min} max={contextualLimit.max} step={contextualLimit.step || 20} value={contextualValue} style={rangeFillStyle(contextualValue, contextualLimit.min, contextualLimit.max)} onChange={event => patch({
                 contextualMaxChars: clampNumber(event.target.value, contextualLimit)
               })} aria-label={t("场景注入预算")} />
                 <input className="ob-rec-num" type="number" min={contextualLimit.min} max={contextualLimit.max} step={contextualLimit.step || 20} value={draft.contextualMaxChars} aria-label={t("场景预算字数")} onChange={event => patch({

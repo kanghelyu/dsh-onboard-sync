@@ -3,7 +3,7 @@ import { BrandMark, Icon } from "./icons.jsx";
 import { ActivationBadge, CopyButton, CountdownRing, Kbd, Markdown, PriorityBadge, Toggle, cx, formatCountdown, formatRelative, formatSeconds, laneOf, refLabel, shortSha } from "./ui.jsx";
 import { OverviewView } from "./views/overview.jsx";
 import { StandardsView } from "./views/standards.jsx";
-import { DocumentsView } from "./views/documents.jsx";
+import { DocumentsView, documentProblem, isDocumentErrorCode } from "./views/documents.jsx";
 import { AuthoringView } from "./views/authoring.jsx";
 import { ReviewView } from "./views/review.jsx";
 import { DoctorView } from "./views/doctor.jsx";
@@ -16,6 +16,9 @@ import { InjectionView } from "./views/injection.jsx";
 import { FlowView } from "./views/flow.jsx";
 import { ActivityView } from "./views/activity.jsx";
 import { SettingsView } from "./views/settings.jsx";
+import { DocumentSettingsView } from "./views/document-settings.jsx";
+import { RepoSwitcher } from "./views/repo-switcher.jsx";
+import { RepoBrowser } from "./views/repo-browser.jsx";
 import { useModalFocus, useModalStackActive } from "./modal.js";
 import { getLanguage, t } from "./i18n.js";
 import { localizeHistoryEntries } from "./host-delivery-i18n.js";
@@ -374,7 +377,9 @@ function CommandPalette({
     const tokens = raw.split(/\s+/).filter(Boolean);
     const has = haystack => tokens.every(token => String(haystack || "").toLowerCase().includes(token));
     const result = [];
-    const pageMatches = NAV_ITEMS().filter(item => has(`${item.label} ${item.hint} ${item.id}`));
+    // The command palette belongs to a standards workspace. Documents are a
+    // separate repository workspace, reached only through the repository menu.
+    const pageMatches = NAV_ITEMS().filter(item => item.id !== "documents" && has(`${item.label} ${item.hint} ${item.id}`));
     pageMatches.forEach(item => result.push({
       key: `page:${item.id}`,
       group: t("页面"),
@@ -645,18 +650,23 @@ export function App({
   const [loadError, setLoadError] = useState("");
   const [staleError, setStaleError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [repositoryBusy, setRepositoryBusy] = useState(false);
+  const [repoBrowserOpen, setRepoBrowserOpen] = useState(false);
   const mountedRef = useRef(true);
   const epochRef = useRef(0);
   const refreshingRef = useRef(false);
+  const repositoryBusyRef = useRef(false);
   const toastTimers = useRef(new Map());
   const callRef = useRef(null);
   const rootRef = useRef(null);
   const menuButtonRef = useRef(null);
+  const repoSwitcherTriggerRef = useRef(null);
   const sidebarRef = useRef(null);
   const sidebarCloseRef = useRef(null);
   const mainScrollRef = useRef(null);
   const authoringLeaveGuardRef = useRef(null);
   const hasData = Boolean(data);
+  const workspaceId = `${data?.repository?.owner || ""}/${data?.repository?.repo || ""}@${data?.repository?.ref || "auto"}:${data?.workspaceKind || ""}`;
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -725,6 +735,7 @@ export function App({
     function onKeyDown(event) {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && String(event.key).toLowerCase() === "k") {
         event.preventDefault();
+        if (data?.workspaceKind === "documents") return;
         setSidebarOpen(false);
         setPaletteOpen(value => !value);
       } else if (event.key === "Escape") {
@@ -733,7 +744,7 @@ export function App({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [data?.workspaceKind]);
   const pushToast = useCallback(toast => {
     if (!toast) return;
     const kind = toast.kind === "success" || toast.kind === "error" ? toast.kind : "info";
@@ -842,6 +853,24 @@ export function App({
         const failedDocuments = snapshot.documentSources?.filter(source => source.enabled && source.error).length || 0;
         const documentWarning = snapshot.documentStorageError ? t("无法读取文档缓存，请查看文档库。") : failedDocuments ?
           t("文档仓库同步失败：{{v0}}。请到文档库查看详情。", { v0: failedDocuments }) : "";
+        if (snapshot.workspaceKind === "documents") {
+          const documentCount = (snapshot.documentSources || []).reduce((total, source) => total + (Array.isArray(source.files) ? source.files.length : 0), 0);
+          const detail = status.error?.message || status.error?.hint || documentWarning || snapshot.documentStorageError || "";
+          if (status.state === "error" || detail) {
+            pushToast({
+              kind: "error",
+              title: t("文档仓库刷新未完成"),
+              message: detail || t("请稍后重试")
+            });
+          } else {
+            pushToast({
+              kind: "info",
+              title: t("文档仓库已刷新"),
+              message: t("{{v0}} 份文档 · 只读缓存来自当前仓库", { v0: documentCount })
+            });
+          }
+          return snapshot;
+        }
         if (status.state === "error" && status.error) {
           pushToast({
             kind: "error",
@@ -891,6 +920,99 @@ export function App({
       request: patch
     }));
   }, [mutate]);
+  const changeRepository = useCallback(async (method, request, added = false) => {
+    if (repositoryBusyRef.current) return null;
+    repositoryBusyRef.current = true;
+    setRepositoryBusy(true);
+    try {
+      const snapshot = await mutate(() => callRef.current(method, { request }));
+      if (snapshot && mountedRef.current) {
+        const nextView = snapshot.workspaceKind === "documents" ? "documents" : "overview";
+        setSelectedId(null);
+        setPaletteOpen(false);
+        setSidebarOpen(false);
+        setFilter(EMPTY_FILTER);
+        setView(nextView);
+        setAdvancedOpen(false);
+        authoringLeaveGuardRef.current = null;
+        try {
+          window.localStorage.setItem(VIEW_STORAGE_KEY, nextView);
+        } catch {/* noop */}
+        const nextName = `${snapshot.repository?.owner || "—"}/${snapshot.repository?.repo || "—"}`;
+        pushToast({
+          kind: "success",
+          title: added ? t("已接入并切换仓库") : t("已切换仓库"),
+          message: t("{{v0}} · 以下仅显示这个仓库的内容", { v0: nextName })
+        });
+      }
+      return snapshot;
+    } catch (error) {
+      const code = clientErrorCodeFor(error?.message || error?.code || "");
+      if (mountedRef.current) pushToast({
+        kind: "error",
+        title: t("仓库切换失败"),
+        message: isDocumentErrorCode(code) ? documentProblem(code) : error?.message || t("请稍后重试")
+      });
+      return null;
+    } finally {
+      repositoryBusyRef.current = false;
+      if (mountedRef.current) setRepositoryBusy(false);
+    }
+  }, [mutate, pushToast]);
+  const closeRepoBrowser = useCallback(() => setRepoBrowserOpen(false), []);
+  const handleRepoBrowserCompleted = useCallback(async payload => {
+    let snapshot = null;
+    try {
+      // The host has already switched its active workspace before the job turns
+      // completed. Read the same status snapshot the rest of the shell uses so
+      // the new repository, branch and standard list replace the old lens as
+      // one coherent update (never a filtered or stale view of the old repo).
+      snapshot = await mutate(() => callRef.current("status", {}));
+    } catch (error) {
+      if (mountedRef.current) pushToast({
+        kind: "error",
+        title: t("规范工作区已打开，但界面刷新失败"),
+        message: error?.message || t("请重新打开 Onboard Sync 以载入新仓库。")
+      });
+      loadStatus("poll");
+      return;
+    }
+    if (!snapshot || !mountedRef.current) return;
+    setSelectedId(null);
+    setPaletteOpen(false);
+    setSidebarOpen(false);
+    setFilter(EMPTY_FILTER);
+    setView("overview");
+    setAdvancedOpen(false);
+    authoringLeaveGuardRef.current = null;
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, "overview");
+    } catch {/* noop */}
+    const nextRepository = snapshot.repository || payload?.repository || {};
+    const nextName = `${nextRepository.owner || "—"}/${nextRepository.repo || "—"}`;
+    const pullRequest = payload?.pullRequest;
+    if (pullRequest && (pullRequest.url || pullRequest.number)) {
+      pushToast({
+        kind: "success",
+        title: t("规范已生成，工作区已打开"),
+        message: t("Pull Request #{{v0}} 已创建 · {{v1}} 条规范 · 工作区固定在 {{v2}}", {
+          v0: pullRequest.number ?? "—",
+          v1: payload?.standardCount ?? snapshot.counts?.total ?? "—",
+          v2: payload?.branch || nextRepository.ref || "生成分支"
+        }),
+        duration: 9000
+      });
+    } else {
+      pushToast({
+        kind: "success",
+        title: t("已打开规范工作区"),
+        message: t("{{v0}} · {{v1}} 条规范 · 可直接阅读和编辑", {
+          v0: nextName,
+          v1: payload?.standardCount ?? snapshot.counts?.total ?? "—"
+        })
+      });
+    }
+  }, [mutate, pushToast, loadStatus]);
   const setStandard = useCallback(async (id, patch) => {
     try {
       return await mutate(() => callRef.current("setStandard", {
@@ -909,6 +1031,9 @@ export function App({
     }
   }, [mutate, pushToast]);
   const resetOverrides = useCallback(async () => mutate(() => callRef.current("resetOverrides", {})), [mutate]);
+  const startPromptRefresh = useCallback(async () => mutate(() => callRef.current("promptRefreshStart", {})), [mutate]);
+  const cancelPromptRefresh = useCallback(async () => mutate(() => callRef.current("promptRefreshCancel", {})), [mutate]);
+  const resetPromptOverrides = useCallback(async () => mutate(() => callRef.current("resetPromptOverrides", {})), [mutate]);
   const preview = useCallback(async (cwd = "") => callRef.current("preview", {
     request: {
       cwd: cwd || ""
@@ -941,7 +1066,10 @@ export function App({
     authoringLeaveGuardRef.current = guard;
   }, []);
   const navigate = useCallback(next => {
-    const target = normalizeView(next);
+    let target = normalizeView(next);
+    // A documents repository is a repository workspace, never a sub-page of a
+    // standards workspace. Only the repository switcher can enter one.
+    if (target === "documents" && data?.workspaceKind !== "documents") target = "overview";
     if (target !== view && typeof authoringLeaveGuardRef.current === "function" && authoringLeaveGuardRef.current(target) === false) {
       pushToast({
         kind: "info",
@@ -956,7 +1084,7 @@ export function App({
     try {
       window.localStorage.setItem(VIEW_STORAGE_KEY, target);
     } catch {/* noop */}
-  }, [view, pushToast]);
+  }, [view, pushToast, data?.workspaceKind]);
   const openStandard = useCallback(id => {
     setSelectedId(id);
     setSidebarOpen(false);
@@ -972,7 +1100,7 @@ export function App({
   // One source of truth for modal / inert layering. `dialogOpen` covers the
   // detail drawer and command palette (which can be stacked); `mobileNavOpen`
   // covers the off-canvas navigation at the compact breakpoint.
-  const dialogOpen = Boolean(selectedStandard || paletteOpen);
+  const dialogOpen = Boolean(selectedStandard || paletteOpen || repoBrowserOpen);
   const mobileNavOpen = compactNav && sidebarOpen && !dialogOpen;
   // View-owned dialogs (authoring delete / PR confirmation) register in the
   // same shared focus stack; while any of them is open the whole shell must be
@@ -994,7 +1122,29 @@ export function App({
       left: 0,
       behavior: "auto"
     });else node.scrollTop = 0;
-  }, [view]);
+  }, [view, workspaceId]);
+  // A documents workspace is a read-only lens over that repository. Its shell
+  // must never fall through to standards, sync-history or team pages (even via
+  // a stale localStorage value or a previously opened palette/drawer).
+  useEffect(() => {
+    if (data?.workspaceKind !== "documents") return;
+    setPaletteOpen(false);
+    setSelectedId(null);
+    if (view === "documents" || view === "settings") return;
+    setView("documents");
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, "documents");
+    } catch {/* noop */}
+  }, [data?.workspaceKind, view]);
+  // Leaving a documents workspace (via the switcher) must not strand the shell
+  // on its documents view in the next standards workspace.
+  useEffect(() => {
+    if (!data || data.workspaceKind === "documents" || view !== "documents") return;
+    setView("overview");
+    try {
+      window.localStorage.setItem(VIEW_STORAGE_KEY, "overview");
+    } catch {/* noop */}
+  }, [data?.workspaceKind, view]);
   const retryInitial = useCallback(() => {
     setLoading(true);
     setLoadError("");
@@ -1038,6 +1188,10 @@ export function App({
   const injection = data.injection || {};
   const counts = data.counts || {};
   const recipeSummary = data.recipe || {};
+  const documentsOnly = data.workspaceKind === "documents";
+  const shownView = documentsOnly
+    ? (["documents", "settings"].includes(view) ? view : "documents")
+    : (view === "documents" ? "overview" : view);
   const paused = Boolean(settings.paused);
   const intervalMs = (Number(settings.refreshIntervalSeconds) || 300) * 1000;
   const nextAt = status.nextSyncAt ? new Date(status.nextSyncAt).getTime() : null;
@@ -1051,39 +1205,45 @@ export function App({
     syncing,
     hasSchedule
   };
-  const currentNav = NAV_ITEMS().find(item => item.id === view) || NAV_ITEMS()[0];
+  const currentNav = NAV_ITEMS().find(item => item.id === shownView) || NAV_ITEMS()[0];
+  const crumbHint = documentsOnly && shownView === "settings"
+    ? t("文档仓库与缓存")
+    : currentNav.hint.split(" · ")[1] || "";
+  const documentsCheckedAt = (data.documentSources || []).map(source => source.checkedAt).filter(Boolean).sort().at(-1) || null;
   let viewNode = null;
-  if (view === "standards") {
+  if (shownView === "standards") {
     viewNode = <StandardsView data={data} now={now} filter={filter} setFilter={setFilter} openStandard={openStandard} setStandard={setStandard} pushToast={pushToast} />;
-  } else if (view === "documents") {
+  } else if (shownView === "documents") {
     viewNode = <DocumentsView sources={data.documentSources} storageError={data.documentStorageError} call={call} mutate={mutate} pushToast={pushToast} />;
-  } else if (view === "injection") {
+  } else if (shownView === "injection") {
     viewNode = <InjectionView data={data} now={now} saveSettings={saveSettings} preview={preview} pushToast={pushToast} navigate={navigate} />;
-  } else if (view === "authoring") {
+  } else if (shownView === "authoring") {
     viewNode = <AuthoringView data={data} now={now} call={call} mutate={mutate} pushToast={pushToast} openStandard={openStandard} registerLeaveGuard={registerAuthoringLeaveGuard} portalRootRef={rootRef} />;
-  } else if (view === "bridge") {
+  } else if (shownView === "bridge") {
     viewNode = <BridgeView data={data} now={now} connection={connection} sessionId={sessionId} navigate={navigate} pushToast={pushToast} />;
-  } else if (view === "review") {
+  } else if (shownView === "review") {
     viewNode = <ReviewView data={data} now={now} call={call} mutate={mutate} pushToast={pushToast} navigate={navigate} portalRootRef={rootRef} />;
-  } else if (view === "doctor") {
+  } else if (shownView === "doctor") {
     viewNode = <DoctorView data={data} now={now} call={call} mutate={mutate} refresh={refresh} refreshing={refreshing} pushToast={pushToast} portalRootRef={rootRef} />;
-  } else if (view === "insights") {
+  } else if (shownView === "insights") {
     viewNode = <InsightsView data={data} now={now} call={call} pushToast={pushToast} navigate={navigate} openStandard={openStandard} portalRootRef={rootRef} />;
-  } else if (view === "recipes") {
+  } else if (shownView === "recipes") {
     viewNode = <RecipesView data={data} now={now} call={call} mutate={mutate} pushToast={pushToast} navigate={navigate} portalRootRef={rootRef} />;
-  } else if (view === "delivery") {
+  } else if (shownView === "delivery") {
     viewNode = <DeliveryView data={data} now={now} call={call} pushToast={pushToast} navigate={navigate} onSync={refresh} />;
-  } else if (view === "flow") {
+  } else if (shownView === "flow") {
     viewNode = <FlowView data={data} now={now} navigate={navigate} openStandard={openStandard} setFilter={setFilter} refresh={refresh} refreshing={refreshing} />;
-  } else if (view === "activity") {
+  } else if (shownView === "activity") {
     viewNode = <ActivityView data={data} now={now} refresh={refresh} refreshing={refreshing} pushToast={pushToast} />;
-  } else if (view === "settings") {
-    viewNode = <SettingsView data={data} now={now} saveSettings={saveSettings} resetOverrides={resetOverrides} pushToast={pushToast} navigate={navigate} refresh={refresh} refreshing={refreshing} />;
+  } else if (shownView === "settings") {
+    viewNode = documentsOnly
+      ? <DocumentSettingsView data={data} now={now} navigate={navigate} refresh={refresh} refreshing={refreshing} />
+      : <SettingsView data={data} now={now} saveSettings={saveSettings} resetOverrides={resetOverrides} startPromptRefresh={startPromptRefresh} cancelPromptRefresh={cancelPromptRefresh} resetPromptOverrides={resetPromptOverrides} pushToast={pushToast} navigate={navigate} refresh={refresh} refreshing={refreshing} />;
   } else {
     viewNode = <OverviewView data={data} now={now} navigate={navigate} refresh={refresh} refreshing={refreshing} />;
   }
   const renderNavItem = item => {
-    const active = view === item.id;
+    const active = shownView === item.id;
     return <button key={item.id} type="button" className={cx("ob-nav__item", active && "is-active", ADVANCED_VIEWS.includes(item.id) && "ob-nav__item--sub")} aria-current={active ? "page" : undefined} title={item.hint} onClick={() => {
       if (item.id === "standards") setFilter(EMPTY_FILTER);
       navigate(item.id);
@@ -1099,8 +1259,12 @@ export function App({
       </button>;
   };
   const settingsItem = NAV_ITEMS().find(item => item.id === "settings");
-  const dailyGroup = NAV_GROUPS().find(group => group.id === "daily");
-  const advancedGroup = NAV_GROUPS().find(group => group.id === "advanced");
+  const dailyGroupBase = NAV_GROUPS().find(group => group.id === "daily");
+  const dailyGroup = dailyGroupBase ? {
+    ...dailyGroupBase,
+    items: dailyGroupBase.items.filter(item => documentsOnly ? item.id === "documents" : item.id !== "documents")
+  } : null;
+  const advancedGroup = documentsOnly ? null : NAV_GROUPS().find(group => group.id === "advanced");
   const language = getLanguage();
   return <div ref={rootRef} className={`ob-root ob-theme-${theme}`} data-theme={theme} data-lang={language} lang={language === "en" ? "en" : "zh-CN"}>
       <div className="ob-aurora" aria-hidden="true"><i /><i /><i /></div>
@@ -1110,7 +1274,7 @@ export function App({
           <BrandMark size={36} />
           <div className="ob-topbar__brandtext">
             <div className="ob-topbar__name">{getLanguage() !== "en" ? t("同频 ") : ""}<span>Onboard Sync</span></div>
-            <div className="ob-topbar__tagline">TEAM STANDARD FLOW</div>
+            <div className="ob-topbar__tagline">{documentsOnly ? "DOCUMENT REPOSITORY" : "TEAM STANDARD FLOW"}</div>
           </div>
         </div>
 
@@ -1118,31 +1282,43 @@ export function App({
           <Icon name="menu" size={19} />
         </button>
 
+        <RepoSwitcher triggerRef={repoSwitcherTriggerRef} data={data} busy={repositoryBusy} onSwitch={key => changeRepository("repositorySwitch", {
+        key
+      })} onAdd={(repository, kind, branch) => kind === "documents"
+        ? changeRepository("documentSource", {
+            action: "add",
+            repository,
+            ...(branch ? { branch } : {})
+          }, true)
+        : changeRepository("repositoryAdd", {
+            repository
+          }, true)} onBrowse={() => setRepoBrowserOpen(true)} />
+
         <div className="ob-topbar__right">
-          <div className="ob-topbar__countdown" title={paused ? t("自动刷新已暂停") : hasSchedule ? t("{{v0}} 后自动校验远端", {
-          v0: formatCountdown(remaining)
-        }) : t("等待调度")}>
+          <div className="ob-topbar__countdown" title={documentsOnly ? t("只读文档仓库：手动刷新文档缓存，不运行团队规范注入") : paused ? t("自动刷新已暂停") : hasSchedule ? t("{{v0}} 后自动校验远端", {
+            v0: formatCountdown(remaining)
+          }) : t("等待调度")}>
             <CountdownRing {...ringProps} size={40} stroke={4}>
               <span className={cx("ob-topbar__ringicon", syncing && "ob-spin")}>
-                <Icon name={paused ? "pause" : syncing ? "refresh" : "clock"} size={14} />
+                <Icon name={documentsOnly ? "file" : paused ? "pause" : syncing ? "refresh" : "clock"} size={14} />
               </span>
             </CountdownRing>
             <div className="ob-topbar__countcopy">
-              <span>{paused ? t("自动刷新已暂停") : syncing ? t("正在同步") : t("下次自动同步")}</span>
-              <strong>{paused ? t("手动同步可用") : syncing ? t("校验远端修订中") : hasSchedule ? formatCountdown(remaining) : t("等待调度")}</strong>
+              <span>{documentsOnly ? t("只读文档仓库") : paused ? t("自动刷新已暂停") : syncing ? t("正在同步") : t("下次自动同步")}</span>
+              <strong>{documentsOnly ? (syncing ? t("正在刷新文档") : t("按需阅读文档")) : paused ? t("手动同步可用") : syncing ? t("校验远端修订中") : hasSchedule ? formatCountdown(remaining) : t("等待调度")}</strong>
             </div>
           </div>
 
-          <button type="button" className={cx("ob-btn ob-btn--sm ob-btn--mint", "ob-topbar__syncbtn")} onClick={refresh} disabled={refreshing || Boolean(status.syncing)} title={t("同步团队规范和已启用的文档仓库")} aria-label={syncing ? t("正在同步") : t("立即同步")}>
+          <button type="button" className={cx("ob-btn ob-btn--sm ob-btn--mint", "ob-topbar__syncbtn")} onClick={refresh} disabled={refreshing || Boolean(status.syncing)} title={documentsOnly ? t("刷新当前文档仓库的缓存") : t("同步团队规范和已启用的文档仓库")} aria-label={syncing ? t("正在同步") : t("立即同步")}>
             <Icon name="refresh" size={15} className={syncing ? "ob-spin" : ""} />
             <span>{syncing ? t("同步中") : t("立即同步")}</span>
           </button>
 
-          <button type="button" className="ob-topbar__search" onClick={() => setPaletteOpen(true)} aria-label={t("搜索规范与操作")} data-ob-focus-fallback="search">
+          {!documentsOnly && <button type="button" className="ob-topbar__search" onClick={() => setPaletteOpen(true)} aria-label={t("搜索规范与操作")} data-ob-focus-fallback="search">
             <Icon name="search" size={15} />
             <span>{t("搜索规范")}</span>
             <Kbd>Ctrl K</Kbd>
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -1184,13 +1360,13 @@ export function App({
               <span className="ob-sidefoot__repoicon"><Icon name="github" size={14} /></span>
               <span className="ob-sidefoot__repocopy">
                 <strong>{repository.owner || "—"}/{repository.repo || "—"}</strong>
-                <small><Icon name="lock" size={10} />{t("私有 · ")}{refLabel(repository)}</small>
+                <small><Icon name={repository.kind === "documents" ? "file" : "lock"} size={10} />{repository.kind === "documents" ? t("文档仓库 · ") : t("私有 · ")}{refLabel(repository)}</small>
               </span>
               <Icon name="external" size={12} />
             </a>
             <div className="ob-sidefoot__meta">
               <span>v{data.version || "1.0.0"} · Onboard Sync</span>
-              <span>{formatDateTimeSafe(status.lastSuccessAt, now)}</span>
+              <span>{formatDateTimeSafe(documentsOnly ? documentsCheckedAt : status.lastSuccessAt, now)}</span>
             </div>
           </div>
         </aside>
@@ -1201,11 +1377,11 @@ export function App({
               <span className="ob-main__crumbroot"><Icon name="orbit" size={13} />{t("同频")}</span>
               <Icon name="chevronRight" size={12} />
               <strong>{currentNav.label}</strong>
-              <span className="ob-main__crumbhint">{currentNav.hint.split(" · ")[1] || ""}</span>
+              <span className="ob-main__crumbhint">{crumbHint}</span>
             </div>
             <div className="ob-main__barmeta">
               {staleError && <span className="ob-main__stale"><Icon name="alert" size={12} />{t("连接重试中")}</span>}
-              {recipeSummary.applied && <button type="button" className="ob-main__recipepill" onClick={() => navigate("recipes")} title={t("场景配方「{{v0}}」正在接管自动注入；点击查看", {
+              {!documentsOnly && recipeSummary.applied && <button type="button" className="ob-main__recipepill" onClick={() => navigate("recipes")} title={t("场景配方「{{v0}}」正在接管自动注入；点击查看", {
               v0: recipeSummary.activeName || t("场景配方")
             })} data-ob-recipe-pill>
                   <Icon name="layers" size={12} /><span>{t("配方")}</span><strong>{recipeSummary.activeName || t("场景配方")}</strong>
@@ -1213,17 +1389,18 @@ export function App({
             </div>
           </div>
           <div className="ob-main__scroll" ref={mainScrollRef}>
-            <div className="ob-main__inner">{viewNode}</div>
+            <div className="ob-main__inner" key={workspaceId}>{viewNode}</div>
           </div>
         </main>
       </div>
 
       {selectedStandard && <DetailDrawer standard={selectedStandard} now={now} onClose={closeDrawer} setStandard={setStandard} pushToast={pushToast} hidden={paletteOpen} />}
-      {paletteOpen && <CommandPalette data={data} onClose={closePalette} onNavigate={navigate} onOpenStandard={openStandard} onRefresh={refresh} onTogglePaused={togglePaused} />}
+      {paletteOpen && !documentsOnly && <CommandPalette data={data} onClose={closePalette} onNavigate={navigate} onOpenStandard={openStandard} onRefresh={refresh} onTogglePaused={togglePaused} />}
+      {repoBrowserOpen && <RepoBrowser sessionId={sessionId} call={call} onClose={closeRepoBrowser} onCompleted={handleRepoBrowserCompleted} returnFocusRef={repoSwitcherTriggerRef} theme={theme} language={language} />}
       {/* A modal owns the whole foreground: never let a toast sit on top of its
           actions (especially the bottom-sheet PR dialog at 390px). Toasts stay
           queued in state and reappear if they are still alive once it closes. */}
-      <ToastViewport toasts={toasts} onDismiss={dismissToast} hidden={anyModalOpen} />
+      <ToastViewport toasts={toasts} onDismiss={dismissToast} hidden={anyModalOpen || repoBrowserOpen} />
     </div>;
 }
 function formatDateTimeSafe(iso, now) {

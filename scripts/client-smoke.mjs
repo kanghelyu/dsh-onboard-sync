@@ -244,6 +244,47 @@ assert.match(bridgeSource, /dflow\/allFlows/, "bridge probes the current session
 assert.match(bridgeSource, /dflow\/put/, "bridge writes through DeepSeek Flow's own put RPC");
 assert.match(bridgeSource, /dflow\/activate/, "bridge activates the imported flow through DeepSeek Flow");
 
+// 5e) v11.5.1 slider contract: a native range thumb moves on its own, so the
+// custom track fill must be painted from the same live value. Every range input
+// in the plugin must go through rangeFillStyle() with its own min/max; a static
+// fallback would recreate the "thumb moves, track stays put" regression.
+const settingsSource = readFileSync(path.join(root, "src", "client", "views", "settings.jsx"), "utf8");
+const injectionSource = readFileSync(path.join(root, "src", "client", "views", "injection.jsx"), "utf8");
+const recipesSource = readFileSync(path.join(root, "src", "client", "views", "recipes.jsx"), "utf8");
+for (const [name, source] of [["settings", settingsSource], ["injection", injectionSource], ["recipes", recipesSource]]) {
+  const rangeInputs = (source.match(/type="range"/g) || []).length;
+  const filledInputs = (source.match(/rangeFillStyle\(/g) || []).length;
+  assert.ok(rangeInputs > 0, `${name}: range inputs are rendered`);
+  assert.equal(filledInputs, rangeInputs, `${name}: every range input paints its track from the live value`);
+}
+assert.match(settingsSource, /const intervalSlider = Math\.min\(SLIDER_MAX, Math\.max\(MIN_INTERVAL, intervalPreview\)\);/, "settings clamps the displayed slider value once");
+assert.match(settingsSource, /value=\{intervalSlider\} style=\{rangeFillStyle\(intervalSlider, MIN_INTERVAL, SLIDER_MAX\)\}/, "settings interval fill follows the thumb value and bounds");
+assert.match(recipesSource, /id="ob-rec-budget-resident" className="ob-range ob-range--mint"/, "resident budget slider uses the shared custom range style");
+assert.match(recipesSource, /id="ob-rec-budget-context" className="ob-range ob-range--cyan"/, "context budget slider uses the shared custom range style");
+assert.match(recipesSource, /style=\{rangeFillStyle\(residentValue, residentLimit\.min, residentLimit\.max\)\}/, "recipe resident fill follows its clamped value");
+assert.match(recipesSource, /style=\{rangeFillStyle\(contextualValue, contextualLimit\.min, contextualLimit\.max\)\}/, "recipe contextual fill follows its clamped value");
+assert.ok(!/var\(--fill,40%\)/.test(css), "range CSS no longer defaults to a fake 40% fill");
+assert.match(css, /var\(--fill,0%\)/, "range CSS defaults to empty when no fill is supplied");
+assert.match(css, /\.ob-range::-webkit-slider-thumb/, "custom range thumb styling remains present");
+assert.match(css, /\.ob-injection \.ob-range:disabled\{opacity:\.5;cursor:not-allowed\}/, "locked injection sliders retain their disabled styling");
+
+// 5f) v11.6 prompt-refresh contract: the settings surface exposes the refresh
+// controls and the client only invokes explicit, host-validated RPCs. The
+// model route comes from DSH's authorized list; stale overrides must not be
+// counted as active, and a reset arms an explicit confirmation.
+for (const route of ["promptRefreshStart", "promptRefreshCancel", "resetPromptOverrides"]) {
+  assert.match(appSource, new RegExp(`callRef\\.current\\("${route}"`), `App wires the ${route} RPC as an explicit user action`);
+  assert.match(hostIndexSource, new RegExp(`\\["${route}", "${route}"\\]`), `${route} is exposed through the host RPC service`);
+}
+assert.match(settingsSource, /data\.promptRefresh/, "settings renders the polled prompt-refresh state");
+assert.match(settingsSource, /promptModel\.customAllowed/, "the model picker only exposes authorized custom routes");
+assert.match(settingsSource, /promptRefresh\.model\.customAllowed|promptModel\.customAllowed/, "the UI explains when custom Subagent model selection is unavailable");
+assert.match(settingsSource, /promptModel\.canStart/, "the start button honours the host canStart gate");
+assert.match(settingsSource, /promptCounts\.eligible === 0 \|\| promptLimitExceeded/, "the start button is disabled when there is nothing eligible or the batch limit is exceeded");
+assert.match(settingsSource, /const promptCounts = promptRefresh\.counts/, "settings derives counts from the host snapshot");
+assert.match(settingsSource, /promptCounts\.refreshed/, "the refreshed count is shown separately from stale work");
+assert.match(css, /\.ob-promptrefresh__actions/, "prompt-refresh actions have dedicated styles");
+
 // 6) Literal class audit: every ob-* class emitted by JSX/JS should exist in CSS.
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -284,6 +325,8 @@ const nonClassIds = new Set([
   "ob-rec-delete", "ob-rec-delete-title", "ob-rec-delete-desc", "ob-rec-hero-title",
   "ob-rec-now-title", "ob-rec-presets-title", "ob-rec-mine-title", // recipes modal / form / heading ids
   "ob-ovhero-title", // v11.2 overview hero heading id
+  "ob-repobrowser-title", "ob-repobrowser-desc", // v11.4 repository browser dialog heading / description ids
+  "ob-repobrowser-ask-title", "ob-repobrowser-ask-desc", "ob-repobrowser-ask-warn", "ob-repobrowser-askbounds", "ob-repobrowser-askwarn", // v11.5 pre-generation confirmation heading / description ids
   "ob-nav-group-daily", "ob-nav-advanced" // v11 sidebar nav group ids
 ]);
 for (const file of sources) {

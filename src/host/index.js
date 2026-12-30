@@ -7,6 +7,9 @@ import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 import { GitHubClient } from "./github.js";
 import { OnboardHost } from "./onboard.js";
 import { OnboardStore } from "./store.js";
+import { DEFAULT_SETTINGS, normalizeRepository } from "./core.js";
+import { RepositoryRegistry, distributeLegacyDocuments, repositorySlug } from "./repositories.js";
+import { RepositoryOnboardingManager } from "./repo-onboarding.js";
 
 export const name = "onboard-sync";
 export const inject = ["tools"];
@@ -104,17 +107,30 @@ function registerRemoteMethods(service, methods) {
 }
 
 export class OnboardSyncRemoteService extends TypertRemoteService {
-  constructor(ctx, host) {
+  constructor(ctx, host, onboarding = null) {
     super(ctx, "onboardSync", { namespace: "onsync" });
     this.host = host;
+    this.onboarding = onboarding;
     registerRemoteMethods(this, [
       ["status", "status"],
+      ["repositories", "repositories"],
+      ["repositorySwitch", "repositorySwitch"],
+      ["repositoryAdd", "repositoryAdd"],
+      ["repositoryRemove", "repositoryRemove"],
+      ["repositoryCatalog", "repositoryCatalog"],
+      ["repositoryInspect", "repositoryInspect"],
+      ["repositoryOnboardStart", "repositoryOnboardStart"],
+      ["repositoryOnboardStatus", "repositoryOnboardStatus"],
+      ["repositoryOnboardCancel", "repositoryOnboardCancel"],
       ["refresh", "refresh"],
       ["documentSource", "documentSource"],
       ["documentRead", "documentRead"],
       ["saveSettings", "saveSettings"],
       ["setStandard", "setStandard"],
       ["resetOverrides", "resetOverrides"],
+      ["promptRefreshStart", "promptRefreshStart"],
+      ["promptRefreshCancel", "promptRefreshCancel"],
+      ["resetPromptOverrides", "resetPromptOverrides"],
       ["preview", "preview"],
       ["bridgePreview", "bridgePreview"],
       ["validateDraft", "validateDraft"],
@@ -150,6 +166,57 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
     return this.host.getStatus();
   }
 
+  async repositories() {
+    return {
+      ok: true,
+      activeKey: this.host.registry?.activeKey ?? "",
+      repositories: this.host.registry?.list?.() ?? []
+    };
+  }
+
+  /** Switch to another repository's isolated workspace. request: { key } or { repository } */
+  async repositorySwitch(request) {
+    return this.host.switchRepository(request ?? {});
+  }
+
+  /** Add a standards repository and open it. request: { repository: "owner/repo" | {owner,repo,ref} } */
+  async repositoryAdd(request) {
+    return this.host.addRepository(request ?? {});
+  }
+
+  /** Remove a non-active, non-primary workspace from the switcher. request: { key } */
+  async repositoryRemove(request) {
+    return this.host.removeRepository(request ?? {});
+  }
+
+  /** GitHub repositories visible to the current gh login; read-only browse data. */
+  async repositoryCatalog(request) {
+    if (!this.onboarding) throw new Error("Repository onboarding is not available");
+    return this.onboarding.repositoryCatalog(request ?? {});
+  }
+
+  /** Classify one selected repository: compatible / needs-generation / invalid. */
+  async repositoryInspect(request) {
+    if (!this.onboarding) throw new Error("Repository onboarding is not available");
+    return this.onboarding.repositoryInspect(request ?? {});
+  }
+
+  /** Start validation/opening (or Subagent authoring) for a selected repository. */
+  async repositoryOnboardStart(request) {
+    if (!this.onboarding) throw new Error("Repository onboarding is not available");
+    return this.onboarding.repositoryOnboardStart(request ?? {});
+  }
+
+  async repositoryOnboardStatus(request) {
+    if (!this.onboarding) throw new Error("Repository onboarding is not available");
+    return this.onboarding.repositoryOnboardStatus(request ?? {});
+  }
+
+  async repositoryOnboardCancel(request) {
+    if (!this.onboarding) throw new Error("Repository onboarding is not available");
+    return this.onboarding.repositoryOnboardCancel(request ?? {});
+  }
+
   /** Manual refresh; resolves with the fresh UI snapshot even when the sync fails (status.error explains why). */
   async refresh() {
     await this.host.refreshSources();
@@ -158,6 +225,16 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
 
   async documentSource(request) {
     await this.host.documents.change(request ?? {});
+    let addedEntry = null;
+    if (request?.action === "add" && request?.repository) {
+      addedEntry = await this.host.registry?.noteDocumentSource?.({ repository: request.repository, branch: request.branch });
+    }
+    if (addedEntry?.kind === "documents" && addedEntry.key !== this.host.registry?.activeKey) {
+      // A newly enrolled document repository gets its own isolated workspace.
+      // Open it now; its row is moved out of the previous workspace during the
+      // switch so the previous workspace never lists another repository's docs.
+      return this.host.switchRepository({ key: addedEntry.key });
+    }
     return this.host.getStatus();
   }
 
@@ -178,6 +255,23 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
   /** Clear every local override. */
   async resetOverrides() {
     return this.host.resetOverrides();
+  }
+
+  /** Start rewriting eligible prompt overrides with a Subagent; returns the running status. request: {} */
+  async promptRefreshStart() {
+    const pending = this.host.startPromptRefresh("manual");
+    if (pending) void pending.catch(() => {});
+    return this.host.getStatus();
+  }
+
+  /** Cancel an in-flight prompt refresh and return the settled status. */
+  async promptRefreshCancel() {
+    return this.host.promptRefreshCancel();
+  }
+
+  /** Clear all local prompt overrides and fall back to the repository prompts. */
+  async resetPromptOverrides() {
+    return this.host.resetPromptOverrides();
   }
 
   /** Authoritative preview of the prompt that a session with request.cwd would receive. */
@@ -322,15 +416,69 @@ export class OnboardSyncRemoteService extends TypertRemoteService {
 export async function apply(ctx, config = {}) {
   const dshHome = process.env.DSH_HOME ?? join(homedir(), ".dsh");
   const root = resolve(config?.dataDir ?? join(dshHome, "onboard-sync"));
-  const store = new OnboardStore(root);
-  const client = new GitHubClient();
-  const host = new OnboardHost({ root, config, store, client });
+  const demoApiBase = String(process.env.ONBOARD_SYNC_GITHUB_API_BASE ?? "").trim();
+  const client = new GitHubClient(demoApiBase ? { apiBase: demoApiBase } : {});
+  const registry = new RepositoryRegistry(root);
+  await registry.load();
+  if (!registry.initialized) {
+    // First run with repository workspaces: the existing standards repository
+    // stays at the data root and every enrolled document source becomes its
+    // own isolated workspace. Existing docs.json is only read here; the
+    // document library moves each row into its workspace on first load below.
+    let initialRepository = normalizeRepository(config?.repository ?? DEFAULT_SETTINGS.repository);
+    let documentSources = [];
+    const bootstrapStore = new OnboardStore(root);
+    try {
+      // The persisted role is authoritative. A user may have chosen a
+      // different repository through Settings after the plugin config was
+      // written; bootstrap must keep that role as the primary workspace.
+      const state = await bootstrapStore.readState();
+      const persisted = state?.settings?.repository;
+      if (state && !state.__corrupt && persisted &&
+          typeof persisted.owner === "string" && persisted.owner.trim() &&
+          typeof persisted.repo === "string" && persisted.repo.trim() &&
+          typeof persisted.ref === "string" && persisted.ref.trim()) {
+        initialRepository = normalizeRepository(persisted);
+      }
+    } catch {
+      // A damaged state file is handled by OnboardHost.init(). Bootstrap falls
+      // back to the configured repository without overwriting the evidence.
+    }
+    try {
+      const docs = await bootstrapStore.readDocuments?.();
+      if (Array.isArray(docs?.sources)) documentSources = docs.sources;
+    } catch {
+      // Let DocumentLibrary surface a damaged docs store; it must not prevent
+      // the primary standards workspace from opening.
+    }
+    await registry.bootstrap({ repository: initialRepository, documentSources });
+  }
+  await distributeLegacyDocuments({ root, registry });
+  const active = registry.activeEntry();
+  const activeRoot = registry.rootFor(active);
+  const store = new OnboardStore(activeRoot);
+  const host = new OnboardHost({
+    root: activeRoot,
+    config: { ...config, repository: active.repository },
+    store,
+    client,
+    registry,
+    workspaceKind: active.kind,
+    // The bundled seed is a snapshot of the default primary repository only.
+    // A user-selected primary or a secondary standards workspace must start
+    // empty and fetch its own content.
+    useSeed: active.kind === "standards" && Boolean(active.primary) &&
+      repositorySlug(active.repository) === repositorySlug(DEFAULT_SETTINGS.repository),
+    baseConfig: config
+  });
   host.setContext(ctx);
   await host.init();
 
+  const onboarding = new RepositoryOnboardingManager({ host, client, ctx });
+
   // Remote service + tools are available even while the first fetch is in flight;
   // the cache (persisted, seed, or empty) is readable immediately.
-  new OnboardSyncRemoteService(ctx, host);
+  new OnboardSyncRemoteService(ctx, host, onboarding);
   registerTools(ctx, host);
 
   // systemPrompt may be mounted after this plugin: inject reactively.
@@ -345,6 +493,7 @@ export async function apply(ctx, config = {}) {
 
   if (typeof ctx.effect === "function") {
     ctx.effect(() => () => {
+      onboarding.dispose();
       void host.stop();
     }, "onboardSync.lifecycle()");
   }
@@ -355,3 +504,4 @@ export async function apply(ctx, config = {}) {
 export { OnboardHost } from "./onboard.js";
 export { GitHubClient, GitHubSourceError, resolveGitHubToken } from "./github.js";
 export { OnboardStore } from "./store.js";
+export { RepositoryOnboardingManager } from "./repo-onboarding.js";

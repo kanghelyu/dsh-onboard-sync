@@ -209,7 +209,7 @@ const css = `
 .ob-rec-budgetrow__label{display:flex;flex-direction:column;min-width:0}
 .ob-rec-budgetrow__label label{font-size:11.5px;font-weight:600;color:var(--ob-ink)}
 .ob-rec-budgetrow__label span{font-size:9.5px;color:var(--ob-ink-3);line-height:1.4}
-.ob-rec-budgetrow input[type=range]{width:100%;accent-color:var(--ob-mint);height:20px;cursor:pointer;min-width:0}
+.ob-rec-budgetrow input[type=range]{width:100%;cursor:pointer;min-width:0}
 .ob-rec-num{width:74px;height:31px;padding:4px 7px;border-radius:8px;border:1px solid var(--ob-border);background:var(--ob-panel-solid);color:var(--ob-ink);font-family:var(--ob-mono);font-size:11px;text-align:right;outline:none}
 .ob-rec-num:focus{border-color:var(--ob-mint);box-shadow:0 0 0 3px color-mix(in srgb,var(--ob-mint) 15%,transparent)}
 .ob-rec-budgetrow>em{font-style:normal;font-size:10px;color:var(--ob-ink-3)}

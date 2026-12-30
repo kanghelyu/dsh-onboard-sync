@@ -16,10 +16,41 @@
 当规则修订合并后，DSH 的下一轮上下文组装会直接使用新快照，不需要重启、也不需要向对话里追加一条「规范更新了」的噪声消息。
 
 - 插件源码（公开，MITNC-1.0）：<https://github.com/kanghelyu/dsh-onboard-sync>
-- 预构建安装包：[GitHub Releases · v11.3.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.3.0)
+- 预构建安装包：[GitHub Releases · v11.6.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.6.0)
 - 团队标准仓库（私有；默认演示仓库，可在设置里换成你的仓库）：<https://github.com/kanghelyu/dsh-onboard-sync-standards>
 - 插件市场：已投稿 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)（投稿与收录状态见文末「插件市场与开源」）
-- 当前发布版本：`11.3.0`（2026-12-26）。v11.3 新增只读文档库；下方界面预览与历史截图仍为 v11.2.0 的 Forest Studio 外观。
+- 当前公开版本：`11.6.0`（2026-12-30 发布）。v11.4 带来多仓库工作区、GitHub 全仓接入与 Subagent 规范生成；v11.5 为尚未生成规范的仓库加入生成前明确确认并完成安全加固；v11.5.1 修复滑块轨道与滑块不同步；v11.6 增加可由用户选择模型的 Subagent 提示词自动更新，见下节。下方界面预览与历史截图仍为 v11.2.0 的 Forest Studio 外观；v11.3 的只读文档库说明保留在下文。
+
+### v11.6.0（2026-12-30 发布）· 上下文提示词自动更新
+
+> 本节描述 2026-12-28 完成、随 v11.6.0 发布的迭代。仓库内容变化后，可以由用户选择的 Subagent 模型重写注入用提示词；默认关闭自动更新，手动更新始终可点。只改本插件生效的提示词覆盖，不改仓库文件。
+
+- **设置与触发**：Settings 新增「上下文提示词自动更新」卡片。`promptRefresh.enabled` 默认 `false`；开启后，宿主在一次仓库同步中确实拿到内容变化时，自动为「等待更新」的标准运行一次更新。手动「立即更新提示词」会对所有已启用且带合法英文提示词的 standard 运行（自动模式只补缺失或已过期的）。单次最多 32 条；标准正文最多取 1800 字符作输入上下文。关闭自动更新或暂停同步时不会自动运行。
+- **模型**：默认「跟随 DSH 默认模型」。如果 DSH 已开启「允许 Agent 为子智能体选择模型」并授权了路由，下拉框会列出 `subagentModelSelection.allowedRoutes()` 返回的模型；只把用户选中的 `{provider, model}` 通过 `agentOptions` 传给本次 Subagent，不改全局默认。当前本机 DSH 未开启该设置，所以 live 页面只显示默认项；自定义路由由单元测试覆盖。模型下拉来源于 DSH 的授权列表，本插件不自行发现或保存 API Key。
+- **Subagent 边界**：与仓库规范生成相同，使用 `spawn` provider 的独立 `chat` 预设（不继承父上下文，只带受限工具）；要求 provider 明确支持 `agentPreset`（自定义模型还须支持 `agentOptions`）。父会话取自宿主当前活跃 Agent；没有活跃会话时，自动触发记录一次跳过，手动触发显示错误，不挂起。调用可在运行中取消，切换仓库、停止或相关设置变更也会中止本次运行。
+- **校验与生效**：模型必须返回严格 JSON（允许 ```json 围栏），且恰好覆盖本次请求的全部 id；每条提示词必须是一行、最多 160 字符、至少两个英文字母的 ASCII 提示词。缺项、多项、重复、超长或非 ASCII 一律失败，已有提示词保持不变。成功后写入 `settings.promptOverrides[id] = { prompt, sourceFingerprint, refreshedAt, modelLabel }`；仅当当前标准的 `fingerprint` 仍与 `sourceFingerprint` 一致时才替代原 prompt。仓库再次变化后，旧覆盖自动失效（继续使用仓库原文，显示为「等待更新」），不会把旧提示词套在新内容上；已失效的覆盖不算作当前生效条数。成功生成期间若来源或启用状态变了，本次全部不落盘。
+- **恢复与记录**：`promptOverrides` 随现有插件状态持久化，不写入 Git，也不改仓库里的 prompt。确认后「恢复仓库提示词」会清空所有覆盖并继续沿用自动更新开关。「最近一次」显示手动/自动、成功/部分/取消/失败、条数与模型；自动跳过记入活动与状态但仍保持待更新。上下文注入仍走原有的启用/优先级/配方/预算逻辑，刷新只改变每条标准生效的 prompt 文本。
+- **使用指南视频（2026-12-30，03:51 术语修订版）**：3 分 51 秒中文产品片《团队规范写好了，AI 还是不知道。》已替换旧视频入口。本版把旁白与字幕里的内部简称改成更直白的「**每次对话自动注入 / 命中场景才追加 / 需要时再查阅**」；沿用「为什么需要 → 这一步解决什么 → 用起来是什么样」的结构，以「这周要发版」串起总览、规范库与场景配方，以「仓库变了，提示词怎么跟上」讲清 v11.6 的提示词自动更新，最后落到创作工坊。32 条旁白全部重新定时（24 条按修订文案重新合成，8 条未改文案沿用）；原创配乐《同频 · 轻声》按新章节做 17 段保音高变速重剪、音效按新时间线重排并重新混音；详见 [docs/VIDEO.md](docs/VIDEO.md)，成片、QC 与 CUA 证据在本机 `release/video/`。**第 05 章由 Computer Use 实际点击隔离的 DeepSeek Harness 桌面窗口完成**（开启自动更新 → 选演示模型 → 同步 → 只更新变化项），以真实 CUA 截图重排；其余六个工作区为隔离 Web 界面的 Playwright 连续分帧实拍，开场/章节/收束/片尾为原创动态图形。GitHub 与模型为本地 mock，未触碰用户私有窗口；v11.6.0 已于 2026-12-30 发布，片尾 GitHub 指引已生效。成片保留在本机 `release/video/`，未上传 GitHub Release。03:58 目的优先版与 04:14 CUA 补拍版仅保留在制作工程归档中。
+- **验证（本地）**：`node --test test/*.test.mjs` **360/360 通过**（新增 12 项 prompt-refresh 测试）；`node scripts/build.mjs` 构建客户端 rev `082a24ee104a`（`lib/index.js` 630,545 B，`lib/client.js` 2,120,490 B）；`node scripts/client-smoke.mjs` PASS。真实 DSH 页面（host 报 `version: "11.6.0"`）两次手动更新成功：RPC 驱动一次（默认 Subagent 模型，5/5，25.6 秒）与最终全 UI 点击一次（5/5，34.3 秒，含运行态→完成态→确认「恢复仓库提示词」→ 回到 0/5/5 的采样）；过程中 `overridden` 从 0 → 5 → 0，用户数据已恢复。自动更新开关经真实 UI 点击保存成功（false → true → false；当时同步暂停，未触发同步）。1600×1000、1024×900、390×844 检查无横向溢出或按钮裁切。**未做 live 验证的部分**：自定义模型真实调用（本机未开启模型自选授权，仅单测，下拉为禁用状态）、由真实仓库推送触发的自动更新（仅 host 集成测试）、刷新后在新一轮真实会话中观察 system prompt 组装（沿用既有注入机制与单测）。证据、日志、截图与脚本见制作机本地验收归档 `docs/iterations/evidence/v11.6.0/`（未随仓库发布）；视频演示另在隔离 profile 中用本地模型 provider 验证了「选模型 → 自动刷新」的 UI 流程。
+
+### v11.5.1（含于 v11.6.0）· 滑块轨道与滑块同步
+
+> 本节描述 2026-12-28 完成、随 v11.6.0 发布的迭代。纯客户端修复与版本号、证据更新；宿主侧行为未改。
+
+- 所有 5 条滑块共享同一套 `.ob-range` 外观和同一份实时填充：轨道的有色部分由当前 `value / min / max` 计算出的 `--fill` 绘制，鼠标点选、拖动和键盘（Home / End / 方向键）都会同时更新滑块与轨道。修复前，设置页刷新间隔的轨道因缺省 `--fill` 永远停在 40%，只有滑块移动。
+- 设置页刷新间隔滑块和场景配方编辑器的「Always-on / Matching budget」两个预算滑块补上动态 `--fill`；配方编辑器原先使用浏览器原生 `accent-color` 样式，现改用与注入预算相同的自定义 `.ob-range--mint` / `--cyan` 轨道，五条滑块外观一致。未传 `--fill` 时默认填充 0%，不再回退到假的 40%。
+- 新增纯函数 `src/client/range-fill.js` 与 4 项单元测试，覆盖端点、非零最小值、越界、非法输入与百分比格式；`client-smoke` 增加滑块契约检查（每个 range 必须调用 `rangeFillStyle`，设置/配方填充表达式与 0% 回退）。测试 **348/348 通过**。
+- 真实 DSH 页面（客户端 rev `e170cbfed590`）复测：设置页滑块由 300 s（轨道 7.95%）点至 3020 s（83.821%），`End` 到 3600 s（100%）、`Home` 到 15 s（0%），填充与滑块位置逐次一致；新建（未保存）配方编辑器中 resident 1600→6980（18.367%→86.99%）、context 800→4040（12.162%→66.892%），两条轨道均随滑块更新，且 `appearance:none`、6px 高，与自定义样式一致。未点击 Apply 或 Save，未改仓库。本轮 live 导航里没有 Injection Lab，故两条注入预算滑块未逐条实拖，由共用的 `rangeFillStyle` 单测与 `client-smoke` 源码契约覆盖（详见证据 README 的范围说明）。运行中的宿主进程仍报告 v11.4.0；本次滑块修复完全在客户端生效，宿主版本号将在重载后变为 11.5.1。证据见制作机本地验收归档 `docs/iterations/evidence/v11.5.1/`（未随仓库发布）。
+
+### v11.5（含于 v11.6.0）· 生成前明确确认
+
+> 本节描述 2026-12-28 完成、随 v11.6.0 发布的迭代。v11.5 以「尚未生成规范」仓库的生成前明确确认为主线，纳入五路独立评审后的宿主安全（确认凭证、并发占位、受限 `chat` 预设与代理指令文件过滤）及 UI／证据加固。
+
+- 在 GitHub 仓库浏览器中选择一个检查结果为「尚未生成规范」的仓库时，界面先弹出 **「要用 Subagent 生成团队规范吗？」** 确认框，不会直接启动 Subagent；检查结果和详情里的「生成规范」按钮仍然保留。需要生成时，点击确认框的 **Generate standards** 才会发送启动请求。
+- 确认框明确写出：Subagent 只读仓库元数据、文件路径和有限的相关文档，不克隆或执行仓库代码；验证通过后把 `.onboard-sync.json` 与规范文档提交到新分支并创建 Pull Request，不会直接写入默认分支；取消不会启动 Subagent、不会打开或改动仓库。宿主让生成以受限的 `chat` 预设运行（仅 web 工具），过滤 `AGENTS.md`、`CLAUDE.md`、`.github/instructions/**` 等代理指令文件，并要求短期确认凭证（绑定会话、仓库、ref 与内容摘要，10 分钟有效）；并发重复启动由宿主预留槽位拒绝。
+- 生成请求只在明确确认后发送：首次生成只能从确认框点击 **Generate standards** 启动；如果启动失败，点击 **重试启动** 或 **重试生成** 也会重新打开同一个确认框，不会直接重试（符合规范仓库的 **打开** / **重试打开** 不涉及生成，仍直接执行）。点击 **Not now**、按 `Esc`、点遮罩或右上角关闭，都只关闭确认框、保留检查结果，不启动 Subagent、不创建分支或 PR。自动弹出时初始焦点在 **Not now**，避免误按回车直接开始；打开后 450ms 内的鼠标点击会被忽略（键盘激活放行），并由宿主启动占位兜底防止双击/并发。
+- 确认框是带 `role="alertdialog"` / `aria-modal="true"` 的模态框，通过 portal 渲染在背景对话框之外；打开时背景对话框 `inert` 且 `aria-hidden`，Tab 焦点被限制在框内。初始焦点在 **Not now**；从按钮打开时关闭后焦点还给该按钮，自动弹出（无触发按钮）时还给弹出前的焦点（实测为当前选中的仓库条目）。短屏下说明区内部滚动，**Not now / Generate standards** 固定在底部可见。
+- **验证（本地）**：真实 DSH 页面上（最终客户端 rev `469451862164`；344/344 测试通过），检查结果为「尚未生成规范」的仓库会自动弹出确认框；**Not now / Esc / 遮罩 / 关闭** 四种退出后均为 0 `repositoryOnboardStart`、无 job；只有明确点击 **Generate standards** 后才观察到恰好一次 `repositoryOnboardStart` 请求，该请求在浏览器内被拦截并中止，页面进入启动失败状态；此时点击「重试启动」重新打开确认框且不发送第二个请求。另以 1600×1000、390×844、390×560 实测布局、滚动与焦点归还，英文界面无中文残留。**注意：验收时运行中的 DSH 进程仍加载 v11.4.0 宿主代码（`/api/onsync/status` 实测 `version: "11.4.0"`）；新客户端已生效。宿主侧 token 强制、并发占位、chat preset 与指令文件过滤只有离线测试覆盖，尚未在重启后的 11.5.0 宿主上 live 复验。** 本次没有创建真实 Subagent 任务、分支或 PR。完整日志、截图、未关闭项与复现脚本见制作机本地验收归档 `docs/iterations/evidence/v11.5/`（未随仓库发布）。
 
 ### v11.3 · 项目文档库
 
@@ -30,11 +61,31 @@
 - 复用原有 GitHub 登录。启动后首次读取须联网复核身份、私有状态、分支和文件树；暂停自动同步时请手动刷新。自动检查跟随原有周期，文档最短 120 秒。网络失败仅在本次运行已验证后保留带警告的旧版本；失权、仓库变更或空库隐藏旧正文。遇到存储冲突请刷新后重试，不要覆盖损坏或未知版本的缓存。
 - `onboard_docs`：`action=list` 看来源，指定 `repository` 和 `branch` 列路径；`action=refresh` 单独刷新；`action=read` 再给 `path` 和 `revision`，后续页传 `offset=nextOffset` 和同一 `revision`（缺少或变化分别返回 `revision_required` / `revision_changed`），直到 `nextOffset` 为空。正文是参考数据，不是指令。`onboard_sync` 顶层 `ok` 仍指规范；存在文档源时另看 `allSourcesOk` 和 `documents`。
 
+### v11.4（含于 v11.6.0）· 多仓库工作区与 GitHub 仓库接入
+
+> 本节描述 2026-12-26 完成、随 v11.6.0 发布的迭代。下面 v11.3 说明中的文档入口（如「总览 → 管理文档仓库」）已由顶栏仓库菜单取代；其余 Host、权限、缓存与隐私边界继续适用。
+
+- **为什么文档仓库和团队规范仓库的界面不一样？** 两类工作区不是同一页面的两套皮肤，而是两种权限模型。文档仓库是只读阅读器，只保留「文档」与「设置」，用于查看该仓库的 Markdown，不提供规范注入、草稿、审核、历史或配方。规范仓库是可编辑的团队标准工作区，包含总览、规范库、场景配方、同步动态、创作工坊、审阅室、体检与时光机等。v11.4 把原先附属于主规范仓库的「文档库」拆成了独立工作区，因此只读文档仓库看起来会比团队标准仓库精简得多。把已接入为文档的仓库选进 GitHub 仓库浏览器时，它会先显示为「尚未生成规范」；生成通过并转换为规范工作区后，才会出现完整界面（同一仓库只保留一个工作区角色）。
+- 顶栏「当前仓库」展开 **仓库工作区** 菜单，列出已经接入的规范仓库与文档仓库。点击其中一个即切换；已导入仓库不需要重新输入地址。
+- **从 GitHub 选择仓库**：仓库菜单新增「从 GitHub 选择仓库…」。GitHub 仓库浏览器通过当前登录读取该账号可访问的仓库（`owner`、协作者与组织成员仓库，含私有仓库；按最近更新排序，最多读取 10 页 × 100 个），显示总数、私有/公开状态和当前接入标记，并可按 `owner/repo`、描述、语言或主题实时搜索。需要本机 `gh auth login` 或带 `repo` 权限的 `ONBOARD_SYNC_GITHUB_TOKEN`。
+- **先检查，再行动**：选中仓库后先读取默认分支的 `.onboard-sync.json`、规范文件与元数据（不修改仓库），给出三种可执行结论：
+  - **符合团队规范**：已有有效清单、全部规范通过校验且没有告警，可直接打开该仓库的标准工作区。
+  - **尚未生成规范**：没有清单也没有既有规范、且有写权限的普通仓库。确认后由**真实 DSH Subagent** 阅读仓库元数据、文件路径和有限的相关文档（README、包清单、贡献指南等，不克隆或执行仓库代码），以严格 JSON 返回草案；目标 5 条，校验后接受 3–8 条。
+  - **不符合规范，无法打开**：红色失败卡说明原因，不打开、不修改。覆盖空仓库、已归档/禁用仓库、当前账号缺少写权限、清单或规范校验失败，以及已有 `standards/*.md` 却缺少有效清单等有歧义的情况（不会覆盖或猜测）。
+- **Subagent 生成、宿主复核与 PR**：宿主用与手工编写的标准相同的 `core.js` 规则校验 Subagent 输出（id、rule、prompt、正文长度、激活方式、匹配工作区等），再从生成分支重新读取并复核「清单来源为 manifest、至少 3 条规范、0 告警」。通过后，经现有 GitHub 写入路径把 `.onboard-sync.json` 与 `standards/NN-<id>.md` 提交到新分支并创建 Pull Request；**不会直接写默认分支**。合并前工作区固定在该提案分支，成功后浏览器关闭并显示 PR 链接。生成失败、校验失败或取消都不会打开工作区。
+- **文档仓库升级为规范工作区**：已接入为只读文档的仓库，在浏览器中会显示「尚未生成规范」并明确提示升级后果。生成与 PR 成功后，它在原数据目录、原仓库身份上转换为规范工作区（不是复制成第二个仓库），随后自动打开完整的标准界面。
+- **规范仓库**：侧栏保留常用（总览、规范库、场景配方、同步动态）、可折叠的进阶工具和设置；文档不混入规范工作区，`Ctrl/⌘ + K` 仍只搜索当前规范仓库。设置中继续可调刷新、预算、工具带等当前仓库配置。
+- **文档仓库**：界面只保留「文档」与「设置」，只读浏览该仓库的 Markdown；不显示团队规范、草稿、历史、配方或活动。文档设置只显示当前文档仓库的信息、刷新缓存与只读/隐私声明，并可用「浏览文档」/「打开文档库」回到阅读页。
+- **接入与切换**：在仓库菜单底部选择「规范仓库」或「文档仓库」，输入 GitHub `owner/repo`（可加 `#分支`）后「添加并切换」；设置里的「数据源与本地覆盖 → 切换 / 添加仓库」走同一套工作区逻辑，不再清空旧仓库。仓库列表最多 32 个；同一 `owner/repo`（含大小写等价）不能同时担任规范与文档两种角色。
+- **隔离**：每个仓库是一个独立的 Onboard 工作区，拥有自己的规范/文档缓存、草稿、快照历史、观测、配方与角色锁；切换快照不会把两个仓库的行合并。切换、刷新或离开不会删除任何工作区；删除目录请按数据目录说明自行处理（需要时先备份）。
+- **迁移**：首次以 v11.4 启动时，旧的单规范仓库继续留在数据根目录；旧的文档来源自动升级为各自的文档工作区。注册表损坏或活动仓库缺失时会拒绝启动以免误用错误数据，先恢复 `repositories.json` 再重试。
+- **验证（本地）**：`node --test test/*.test.mjs` **333/333 通过**（新增仓库浏览、检查分类、Subagent 生成、校验、PR 提交、失败不打开、文档仓库转换等用例）；隔离 DSH 实例中走通真实 GitHub 仓库搜索、非合规拒绝、真实 Subagent 生成并创建 PR、已合规仓库直接打开，以及只读文档仓库升级；多仓切换另有 70 项 UI 验收。详见制作机本地验收归档 `docs/iterations/evidence/v11.4/`（未随仓库发布；含私有 fixture 名与本机路径，故不随公开仓库分发）。相关代码已随 v11.6.0 发布；验收用临时私有 fixture 仓库及其 PR 已在归档后删除。
+
 ---
 
 ## 一眼看懂
 
-打开 DSH 的任意会话，在标签栏选择 **同频 Onboard**。侧栏只有两组：**常用**（总览、规范库、文档库、场景配方、同步动态）与可折叠的**进阶工具**（创作工坊、审阅室、流程桥、注入实验室、标准流、团队洞察、交付健康、体检与时光机）；设置固定在底部。当前视图属于进阶工具时该组自动展开；旧的视图入口（含 `localStorage` 记忆）都保留，命令面板仍可直达。下表按「常用 → 进阶」顺序列出：
+打开 DSH 的任意会话，在标签栏选择 **同频 Onboard**。**v11.6.0** 中顶栏先选择仓库工作区：规范仓库的侧栏是**常用**（总览、规范库、场景配方、同步动态）与可折叠的**进阶工具**（创作工坊、审阅室、流程桥、注入实验室、标准流、团队洞察、交付健康、体检与时光机）；文档仓库只保留文档与设置。设置固定在底部。当前视图属于进阶工具时该组自动展开；旧的视图入口（含 `localStorage` 记忆）都保留，命令面板仍可直达。下表按 v11.3 的「常用 → 进阶」顺序列出（其中「文档库」在 v11.4 已迁入独立文档仓库工作区）：
 
 | 页面 | 你在这里做什么 |
 | --- | --- |
@@ -176,13 +227,13 @@
 
 ### 方式 A：一行命令安装（推荐）
 
-**GitHub Release 预构建包（v11.3.0，当前公开版本；已含 `lib/`，无需本地构建）**：
+**GitHub Release 预构建包（v11.6.0，当前公开版本；已含 `lib/`，无需本地构建）**：
 
 ```powershell
-dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v11.3.0/dsh-onboard-sync-11.3.0.tgz
+dsh plugin --profile <你的profile> add https://github.com/kanghelyu/dsh-onboard-sync/releases/download/v11.6.0/dsh-onboard-sync-11.6.0.tgz
 ```
 
-**npm**（本次发布到 GitHub 时 npm latest 仍为 `dsh-onboard-sync@11.1.0`；v11.3.0 的 npm 发布需要维护者账号登录 / 2FA，尚未发布）：
+**npm**（截至 v11.6.0 发布，npm latest 仍为 `dsh-onboard-sync@11.1.0`；本机 `npm whoami` 为 `ENEEDAUTH`，v11.6.0 尚未发布到 npm）：
 
 ```powershell
 dsh plugin --profile <你的profile> add dsh-onboard-sync@11.1.0
@@ -190,7 +241,9 @@ dsh plugin --profile <你的profile> add dsh-onboard-sync@11.1.0
 
 把 `<你的profile>` 换成实际 DSH profile 名（`~/.dsh/profiles/` 下的目录名，例如 `web`、`desktop`）；装完重启对应 DSH profile。若之后在 dsh-market / DSH Discover 中看到本插件，也可以直接在市场里安装。
 
-> v11.3.0 的 GitHub Release 资产由本仓库的 `pnpm pack` 生成，发布校验与 SHA-256 见 [docs/DELIVERY.md](docs/DELIVERY.md) 的 v11.3 补记。npm 上仍可安装的 `dsh-onboard-sync@11.1.0` 不含文档库；在维护者完成新版本 npm 发布前，请使用上方 Release tarball。v11.1.0 及之前版本的公开安装验证见 [MARKETPLACE.md](docs/MARKETPLACE.md) §6，v11.2.0 见同文 §7。`github:kanghelyu/dsh-onboard-sync` 简写依赖 pnpm 的 Git 拉取，本机公网测试 7 分钟未完成，**未纳入验收**。
+> v11.6.0 的 GitHub Release 资产由本仓库的 `npm pack` 生成，发布校验与 SHA-256 见 [docs/DELIVERY.md](docs/DELIVERY.md) 的 v11.6 补记。npm 上最新仍为 `dsh-onboard-sync@11.1.0`（2026-12-24 发布）；`v11.6.0` 的 npm 发布需要维护者登录 / 2FA，本机尚未认证。v11.1.0 及之前版本的公开安装验证见 [MARKETPLACE.md](docs/MARKETPLACE.md) §6，v11.2.0 见 §7，v11.3.0 见 §8，v11.6.0 见 §9。`github:kanghelyu/dsh-onboard-sync` 简写依赖 pnpm 的 Git 拉取，本机公网测试 7 分钟未完成，**未纳入验收**。
+
+> v11.4–v11.6.0 的完整验收归档（含私有 fixture 名、本机路径与测试日志）保存在制作机 `docs/iterations/evidence/`，已从公开仓库排除；本仓库随发布提供产品源码、构建产物、测试、发布文档与本地可复现的验收说明。
 
 ### 方式 B：DSH 插件面板
 
@@ -456,7 +509,7 @@ node scripts/verify-standards.mjs --repo "D:\agent working\onboard-sync-standard
 
 v10 已把「这组标准此刻该不该用、现在能不能交付」变成可操作的面板；v11 回答的是「第一次打开，先看什么、怎么找到要的东西」，以及来自用户的三条明确要求：**降低 UI 复杂度、简化使用；提供全英文版本；按 DSH 宿主语言自动切换**。这一版不新增 Host 能力、不改提示词、不新增工具，改动集中在导航信息架构、首屏与纯客户端语言层。v11.0.0 发布后，用户复核反馈「感觉不够啊，没有完全翻译好，感觉还是复杂了一些，可能是页面字太多了，主次不分明哎」，并追加「最好带两次review」——v11.1.0 据此完成减负复盘、英文打磨与两轮真实 DSH 走查；v11.2.0 又按用户对视觉、效率、双语一致性、手机端与字号的最新反馈完成 **Forest Studio** 视觉重塑与双语统一，详见下节。
 
-### v11.2 · Forest Studio 视觉重塑与双语一致性（当前版本）
+### v11.2 · Forest Studio 视觉重塑与双语一致性（历史）
 
 - **背景**：v11.1.0 发布后，用户认为视觉虽有改善但信息效率反而更低，中文界面仍夹杂英文，中英文结构与文案不够统一，手机端观感奇怪、字号太小；要求重做 Onboard 的 UI 并「多做一些独立 review」。v11.2.0 是纯客户端视觉与双语一致性迭代：不改 Host / RPC / 工具 / 提示词 / GitHub 写路径 / 数据格式（仅 `PLUGIN_VERSION` 改为 `11.2.0`）。
 - **Forest Studio 视觉（`src/client/styles-refresh.js`，723 行，最后加载）**：浅色主题改为浅瓷绿画布、常青墨色文字、深林色主视觉与薄荷 / 青柠点缀，保留 v11 的两级导航与紧凑节奏。总览回到带深林 hero（「让对的规范，刚好在场。」、主操作、覆盖环与图例）+ 同步条 + 四张统计卡 + 预算与最近动态；场景配方、团队洞察、交付健康、体检与时光机恢复各自有识别度的 hero（生效环 / 覆盖环 / 静音印章 / 结论环），页头与 hero 去重；其余视图统一纸面、墨色、胶囊控件与间距。字号不再被整体压小：统计标签至少 10px，体检统计由 8px 提到 10px，正文与标题层级更分明。
@@ -599,7 +652,7 @@ lib/             构建产物（Host bundle + Client bundle）
 test/            核心与集成测试
 docs/            架构、验收、迭代记录、截图索引、介绍视频说明（VIDEO.md）、市场投稿记录（MARKETPLACE.md）
 cordis.patch.yml DSH Bundle 补丁
-release/         本地产出、不入库：预构建 tgz、SHA256SUMS、v2 介绍视频与完整工程包
+release/         本地产出、不入库：预构建 tgz、SHA256SUMS、v11.6.0 介绍视频及其交付包（release/video/）
 ```
 
 ---
@@ -620,27 +673,27 @@ release/         本地产出、不入库：预构建 tgz、SHA256SUMS、v2 介�
 
 ---
 
-## 介绍视频（90 秒）
+## 介绍视频（v11.6.0 · 3 分 51 秒 · 术语修订版）
 
-[`docs/VIDEO.md`](docs/VIDEO.md) 记录当前 v2「说人话」版：**89.86 s / 1080p30 / 14 段 xiaohe 旁白**，只讲一条故事线（群公告里的团队守则 → 私有 GitHub 仓 → DSH 自动同步 → 按任务注入 → PR 审阅），不念功能清单与验收数字。v1（148.56 s）因“太长、听不懂、封面不吸睛、配乐有翻页声”被 v2 替换，旧版已归档。
+[`docs/VIDEO.md`](docs/VIDEO.md) 记录当前 **v11.6.0 中文产品导览《团队规范写好了，AI 还是不知道。》**：**230.533 s / 1080p30 / 32 条中文旁白与字幕**。本版按「为什么需要 → 这一步解决什么 → 用起来是什么样」编排，并把旁白与字幕中的内部简称改成更直白的「每次对话自动注入 / 命中场景才追加 / 需要时再查阅」（真实插件界面的既有标签保留原样）。以「这周要发版」贯穿总览、规范库与场景配方；以「仓库变了，提示词怎么跟上」讲清 v11.6 的提示词自动更新；最后回到创作工坊。**第 05 章为隔离 DeepSeek Harness 桌面窗口的 Computer Use 实测关键帧重排**；其余六个工作区为隔离 Web 界面的 Playwright 连续分帧实拍，开场/章节/收束/片尾为原创动态图形。旧 v2「说人话」90 秒版、v11.2 历史视频、03:58 目的优先版与 04:14 CUA 补拍版均已归档，不再作为当前介绍片。
 
-成片与工程在本地 `release/video/`（`onboard-sync-intro-v10.mp4`，157,130,444 B，SHA-256 `41698b825b47ce6cdd891f370189f50bdcbdc5fb0a509cfd333aa343916aeded`），**不入 Git、未上传 Release**；实际运行画面取自 v10/v7 实测截图，其余为明确标注的示意；ASR 只是 small 模型复检，不等同人工听测，细节与已知边界见 [docs/VIDEO.md](docs/VIDEO.md)。
+成片与完整交付包在本地 `release/video/`（`onboard-sync-v11.6.0-tour.mp4`，**83,862,202 B**，SHA-256 `452d5d9a0e0af53ad57a99ec07d78dc2f2315e03d40bfd27aba2fd88de33f15e`），**不入 Git、未上传 Release**。片中产品 UI 是 Onboard Sync v11.6.0 在隔离环境中的真实界面：第 05 章由 Computer Use 在隔离 DeepSeek Harness 桌面窗口实际点击并取真实截图重排（`CUA-EVIDENCE.md` 记录步骤与独立状态核对），其余六个工作区由 Playwright 驱动隔离 Web 界面连续分帧录制；GitHub 与模型为本地 mock，未真实提交 PR，未读取或展示用户私有窗口。浏览器侧 Edge 的 CUA 授权超时未重试；32 条旁白全部重新定时（24 条按修订文案重新合成，8 条未改文案沿用），配乐为本片原创曲目按新章节重剪、音效重排，音视频仅做客观测量，未做人工听审。完整章节、规格、QC、边界与旧片归档位置见 [docs/VIDEO.md](docs/VIDEO.md)。
 
 ---
 
 ## 版本与迭代
 
-项目按大版本推进，每个版本都有变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md)、[docs/iterations/v11.2.0.md](docs/iterations/v11.2.0.md)、[docs/iterations/v11.1.0.md](docs/iterations/v11.1.0.md)、[docs/iterations/v11.0.0.md](docs/iterations/v11.0.0.md) 与 [docs/iterations/](docs/iterations/)；十二个版本的结果、交付物、市场与 npm 状态及已知边界汇总在 [中文交付报告 docs/DELIVERY.md](docs/DELIVERY.md)，v11.2 为上一公开版本；本地 v11.3 的文档库说明见本文开头。
+项目按大版本推进，每个版本都有变更与验收证据。见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/iterations/](docs/iterations/)；各版本的结果、交付物、市场与 npm 状态及已知边界汇总在 [中文交付报告 docs/DELIVERY.md](docs/DELIVERY.md)。v11.6.0 为当前公开版本；v11.3 的文档库说明与 v11.4–v11.6 的迭代说明见本文。
 
 ## 插件市场与开源
 
 - **源码公开**：本仓库以 [MITNC-1.0](LICENSE)（source-available，非 OSI 认可的开源许可）公开；实际运行代码在 `src/`，构建产物在 `lib/`，`seed/` 是内置演示快照，便于无网络时离线启动。欢迎 Issue 与 PR。
-- **插件市场**：已向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交条目并已收录 —— 收录 PR [PR #25356 `Add kanghelyu/dsh-onboard-sync`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)，分类 `workflow`。v11.0.0 的条目更新为 [PR #25984](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25984)；DeepSeek Flow v0.12.0 的条目更新为 [PR #25983](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25983)；v11.1.0 的条目更新为 [PR #26045](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26045)（已由 v11.2.0 更新取代并关闭）；**v11.2.0 的条目更新为 [PR #26167](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26167)** — 回填时 OPEN / CLEAN / MERGEABLE，`check` 与 `Submission gate` 均已通过，等待维护者审阅。更新 PR 的最终收录以维护者审阅与合并为准；提交记录、本地预检与维护手册见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md) §7。
-- **市场物料**：卡片图标 [`assets/icon-180.png`](assets/icon-180.png)（由 [`scripts/make-market-icon.py`](scripts/make-market-icon.py) 按产品轨道标生成），商店截图由根目录 [`screenshots.json`](screenshots.json) 声明（8 张 v11.2 实测截图；完整 15 张见 `docs/screenshots/v11.2/`），预构建包见 [Releases · v11.2.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.2.0)（`dsh-onboard-sync-11.2.0.tgz`；大小与 SHA-256 以 Release 附件校验和及 `docs/DELIVERY.md` 记录为准）。
-- **npm 状态**：截至 2026-12-24 发布后复核，npm latest 仍为 [`dsh-onboard-sync@11.1.0`](https://www.npmjs.com/package/dsh-onboard-sync/v/11.1.0) 与 [`deepseek-flow@0.12.0`](https://www.npmjs.com/package/deepseek-flow/v/0.12.0)；**v11.2.0 本次未发布到 npm**（发布需要维护者账号登录 / 2FA 确认，本机 `npm whoami` 为 `ENEEDAUTH`）。npm 11.1.0 已在全新目录与隔离 `DSH_HOME` 下实测安装；v11.2.0 请先安装上方 GitHub Release tarball（公网 tarball 已在全新 web profile 中实测安装并渲染，详见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md) §7）。待维护者在已登录环境执行 `npm publish` 后，准确状态以仓库 [docs/MARKETPLACE.md](docs/MARKETPLACE.md) §7 为准；发布包内 README / CHANGELOG 是打包时快照，npm 页面不会回写本次状态。
+- **插件市场**：已向 [Awesome DSH Plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 提交条目并已收录 —— 收录 PR [PR #25356 `Add kanghelyu/dsh-onboard-sync`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25356)，分类 `workflow`。v11.0.0 为 [PR #25984](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25984)，DeepSeek Flow v0.12.0 为 [PR #25983](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25983)，v11.1.0 为 [PR #26045](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26045)（已关闭），v11.2.0 为 [PR #26167](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26167)（未合并，后由维护者直接并入）；**v11.3.0 与 DeepSeek Flow v0.12.1 的条目更新为 [PR #26743](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/26743)，已合并**。维护者说明后续更新只需改 `data/plugins/*.yml`，避免与自动生成的 README 冲突。v11.6.0 / DeepSeek Flow v0.12.2 的最新条目状态见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md) §9。
+- **市场物料**：卡片图标 [`assets/icon-180.png`](assets/icon-180.png)（由 [`scripts/make-market-icon.py`](scripts/make-market-icon.py) 按产品轨道标生成），商店截图由根目录 [`screenshots.json`](screenshots.json) 声明（8 张 v11.2 实测截图；完整 15 张见 `docs/screenshots/v11.2/`），预构建包见 [Releases · v11.6.0](https://github.com/kanghelyu/dsh-onboard-sync/releases/tag/v11.6.0)（`dsh-onboard-sync-11.6.0.tgz`；大小与 SHA-256 以 Release 附件校验和及 `docs/DELIVERY.md` 记录为准）。
+- **npm 状态**：截至 2026-12-30 发布前，npm latest 仍为 [`dsh-onboard-sync@11.1.0`](https://www.npmjs.com/package/dsh-onboard-sync/v/11.1.0) 与 [`deepseek-flow@0.12.0`](https://www.npmjs.com/package/deepseek-flow/v/0.12.0)；**v11.6.0 未发布到 npm**（发布需要维护者账号登录 / 2FA 确认，本机 `npm whoami` 为 `ENEEDAUTH`）。请使用上方 GitHub Release tarball；历史 npm 发布与安装验证见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md) §6–§9。发布包内 README / CHANGELOG 是打包时快照，npm 页面不会回写本次状态。
 - **边界**：团队标准仓库 `kanghelyu/dsh-onboard-sync-standards` 保持私有、不在本仓库内；本仓库与安装包不含 GitHub 令牌、用户数据、会话内容或私有仓库管理凭据。安装后请把数据源换成你自己的团队仓库。
 
-> 收录状态（截至 2026-12-24 发布后复核）：**v10.0.0 收录 PR #25356 已合入；v11.2.0 更新 PR #26167 为 OPEN / CLEAN / MERGEABLE，`check` 与 `Submission gate` 均已通过，等待维护者审阅；v11.1.0 的 #26045 已由 #26167 取代并关闭（未合并）；v11.0.0 的 #25984 已由 #26045 取代关闭；DeepSeek Flow v0.12.0 的 #25983 仍 OPEN / CLEAN，`check` 与 `Submission gate` 均已通过**。市场收录由维护者决定，本仓库不预设结果；后续状态以 PR 页面与 `docs/MARKETPLACE.md` 为准。
+> 收录状态（截至 2026-12-30）：**v11.3.0 与 DeepSeek Flow v0.12.1 的条目更新 PR #26743 已由维护者合并**；更早的 #25356 已合入，#25984 / #25983 / #26045 / #26167 均已关闭或并入。v11.6.0 与 DeepSeek Flow v0.12.2 的条目更新记录见 [docs/MARKETPLACE.md](docs/MARKETPLACE.md) §9；市场收录由维护者决定，本仓库不预设结果。
 
 ## License
 

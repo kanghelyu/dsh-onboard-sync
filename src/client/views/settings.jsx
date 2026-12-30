@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.jsx";
 import { cx, formatCountdown, formatRelative, formatSeconds, formatFullDate, shortSha, syncInfo, refLabel, Toggle } from "../ui.jsx";
+import { rangeFillStyle } from "../range-fill.js";
 import { t } from "../i18n.js";
 const INTERVAL_PRESETS = () => [{
   seconds: 30,
@@ -53,11 +54,35 @@ const DEFAULT_RHYTHM = {
   maxChars: 1600,
   contextualMaxChars: 800
 };
+const PROMPT_BATCH_LIMIT = 32;
+const PROMPT_DEFAULT_MODEL = "__default__";
+function promptModelValue(model) {
+  return model && typeof model.provider === "string" && typeof model.model === "string" ? JSON.stringify({
+    provider: model.provider,
+    model: model.model
+  }) : PROMPT_DEFAULT_MODEL;
+}
+function parsePromptModelValue(value) {
+  if (value === PROMPT_DEFAULT_MODEL) return null;
+  try {
+    const parsed = JSON.parse(value);
+    if (parsed && typeof parsed.provider === "string" && typeof parsed.model === "string") {
+      return {
+        provider: parsed.provider,
+        model: parsed.model
+      };
+    }
+  } catch {}
+  return undefined;
+}
 export function SettingsView({
   data,
   now,
   saveSettings,
   resetOverrides,
+  startPromptRefresh,
+  cancelPromptRefresh,
+  resetPromptOverrides,
   pushToast,
   navigate,
   refresh,
@@ -74,6 +99,11 @@ export function SettingsView({
     version: pluginVersion
   } = data;
   const info = syncInfo(data);
+  const promptRefresh = data.promptRefresh || {};
+  const promptSettings = settings.promptRefresh || {
+    enabled: false,
+    model: null
+  };
   const [intervalInput, setIntervalInput] = useState(String(settings.refreshIntervalSeconds));
   const [intervalBusy, setIntervalBusy] = useState(false);
   const [intervalError, setIntervalError] = useState(null);
@@ -88,6 +118,11 @@ export function SettingsView({
   const [confirm, setConfirm] = useState(null);
   const [dangerBusy, setDangerBusy] = useState(false);
   const [dangerError, setDangerError] = useState(null);
+  const [promptBusy, setPromptBusy] = useState(false);
+  const [promptActionBusy, setPromptActionBusy] = useState(false);
+  const [promptError, setPromptError] = useState(null);
+  const [promptResetArmed, setPromptResetArmed] = useState(false);
+  const promptPrevStateRef = useRef(promptRefresh.state);
   const confirmTimer = useRef(null);
   useEffect(() => {
     setIntervalInput(String(settings.refreshIntervalSeconds));
@@ -100,14 +135,59 @@ export function SettingsView({
     setRepoError(null);
   }, [repository.owner, repository.repo, repository.ref]);
   useEffect(() => () => clearTimeout(confirmTimer.current), []);
+  useEffect(() => {
+    const previous = promptPrevStateRef.current;
+    promptPrevStateRef.current = promptRefresh.state;
+    if (previous !== "running") return;
+    const run = promptRefresh.lastRun;
+    if (promptRefresh.state === "done") {
+      pushToast({
+        kind: run?.state === "partial" ? "info" : "success",
+        title: run?.state === "partial" ? t("提示词已部分更新") : t("提示词已更新"),
+        message: run?.updated ? t("已更新 {{v0}} 条；下一次会话组装起生效。", {
+          v0: run.updated
+        }) : t("下一次会话组装起生效。")
+      });
+    } else if (promptRefresh.state === "error") {
+      pushToast({
+        kind: "error",
+        title: t("提示词更新未完成"),
+        message: promptRefresh.error?.message || t("请稍后重试；已有提示词保持不变。")
+      });
+    }
+  }, [promptRefresh.state, promptRefresh.lastRun, promptRefresh.error, pushToast]);
   const intervalNumber = Number(intervalInput);
   const intervalInt = Number.isFinite(intervalNumber) ? Math.round(intervalNumber) : NaN;
   const intervalValid = Number.isFinite(intervalNumber) && intervalInt >= MIN_INTERVAL && intervalInt <= MAX_INTERVAL && /^\s*\d+\s*$/.test(intervalInput);
   const intervalDirty = intervalValid && intervalInt !== settings.refreshIntervalSeconds;
   const intervalPreview = intervalValid ? intervalInt : settings.refreshIntervalSeconds;
+  const intervalSlider = Math.min(SLIDER_MAX, Math.max(MIN_INTERVAL, intervalPreview));
   const overridden = useMemo(() => (standards || []).filter(standard => standard.overridden), [standards]);
   const nextAt = status.nextSyncAt ? new Date(status.nextSyncAt).getTime() : null;
   const remaining = nextAt ? Math.max(0, nextAt - now) : null;
+  const promptModel = promptRefresh.model || {
+    defaultAvailable: false,
+    customAllowed: false,
+    routes: [],
+    defaultRoute: null,
+    configured: null,
+    configuredAvailable: true,
+    canStart: false,
+    error: null
+  };
+  const promptRoutes = Array.isArray(promptModel.routes) ? promptModel.routes : [];
+  const promptCounts = promptRefresh.counts || {
+    eligible: 0,
+    refreshed: 0,
+    stale: 0
+  };
+  const promptRunning = promptRefresh.state === "running";
+  const promptConfigured = promptSettings.model || null;
+  const promptConfiguredUnavailable = Boolean(promptConfigured && !promptModel.configuredAvailable);
+  const promptCanEnable = Boolean(promptModel.defaultAvailable && promptModel.configuredAvailable);
+  const promptSelectDisabled = promptBusy || promptRunning || (!promptModel.customAllowed && !promptConfigured);
+  const promptLimitExceeded = promptCounts.eligible > PROMPT_BATCH_LIMIT;
+  const promptLastRun = promptRefresh.lastRun || null;
   const repoDirty = repoOwner.trim() !== repository.owner || repoName.trim() !== repository.repo || repoRef.trim() !== repository.ref;
   const repoValid = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(repoOwner.trim()) && /^[A-Za-z0-9._-]{1,100}$/.test(repoName.trim()) && /^(auto|[A-Za-z0-9._/-]{1,200})$/.test(repoRef.trim());
   async function applyInterval() {
@@ -189,6 +269,100 @@ export function SettingsView({
       setInjectBusy(false);
     }
   }
+  async function togglePromptAuto(next) {
+    if (next && !promptCanEnable) {
+      setPromptError(!promptModel.defaultAvailable ? t("当前没有可用的 Subagent 服务，无法开启自动更新。") : t("已选的更新模型当前不可用，请先重新选择模型。"));
+      return;
+    }
+    setPromptBusy(true);
+    setPromptError(null);
+    try {
+      await saveSettings({
+        promptRefresh: {
+          enabled: next,
+          model: promptSettings.model ?? null
+        }
+      });
+      pushToast({
+        kind: next ? "success" : "info",
+        title: next ? t("已开启提示词自动更新") : t("已关闭提示词自动更新"),
+        message: next ? t("仓库下一次校验到内容变化后，会用 Subagent 更新注入提示词。") : t("已有提示词覆盖继续生效；仍可手动更新。")
+      });
+    } catch (error) {
+      setPromptError(error?.message || t("保存失败，请稍后重试。"));
+    } finally {
+      setPromptBusy(false);
+    }
+  }
+  async function changePromptModel(event) {
+    const next = parsePromptModelValue(event.target.value);
+    if (next === undefined) return;
+    setPromptBusy(true);
+    setPromptError(null);
+    try {
+      await saveSettings({
+        promptRefresh: {
+          enabled: promptSettings.enabled,
+          model: next
+        }
+      });
+      pushToast({
+        kind: "success",
+        title: t("提示词更新模型已保存"),
+        message: next ? t("后续更新将使用 {{v0}}。", {
+          v0: `${next.provider} / ${next.model}`
+        }) : t("后续更新将跟随 DSH 默认 Subagent 模型。")
+      });
+    } catch (error) {
+      setPromptError(error?.message || t("保存失败，请稍后重试。"));
+    } finally {
+      setPromptBusy(false);
+    }
+  }
+  async function runPromptRefreshNow() {
+    setPromptActionBusy(true);
+    setPromptError(null);
+    try {
+      await startPromptRefresh();
+      pushToast({
+        kind: "info",
+        title: t("已启动提示词更新"),
+        message: t("Subagent 正在更新提示词；期间可继续使用当前提示词。")
+      });
+    } catch (error) {
+      setPromptError(error?.message || t("启动失败，请稍后重试。"));
+    } finally {
+      setPromptActionBusy(false);
+    }
+  }
+  async function cancelPromptRefreshNow() {
+    setPromptActionBusy(true);
+    setPromptError(null);
+    try {
+      await cancelPromptRefresh();
+    } catch (error) {
+      setPromptError(error?.message || t("取消失败，请稍后重试。"));
+    } finally {
+      setPromptActionBusy(false);
+    }
+  }
+  async function resetPromptOverridesNow() {
+    setPromptActionBusy(true);
+    setPromptError(null);
+    try {
+      await resetPromptOverrides();
+      setPromptResetArmed(false);
+      pushToast({
+        kind: "success",
+        title: t("已恢复仓库提示词"),
+        message: t("已清除 Subagent 生成的提示词覆盖；下一次会话组装使用仓库原文。")
+      });
+    } catch (error) {
+      setPromptError(error?.message || t("恢复失败，请稍后重试。"));
+    } finally {
+      setPromptActionBusy(false);
+    }
+  }
   async function applyRepo() {
     if (!repoValid) {
       setRepoError(t("仓库格式不正确：owner 仅字母数字和连字符，repo 可含 . _ -，ref 可含 /，或填 auto 自动识别默认分支。"));
@@ -207,8 +381,8 @@ export function SettingsView({
       });
       pushToast({
         kind: "success",
-        title: t("数据源已切换"),
-        message: t("{{v0}}/{{v1}}@{{v2}} 已开始同步。", {
+        title: t("已切换到该仓库"),
+        message: t("已进入 {{v0}}/{{v1}}@{{v2}} 的独立工作区，并开始同步。", {
           v0: repoOwner.trim(),
           v1: repoName.trim(),
           v2: nextRef === "auto" ? t("默认分支") : nextRef
@@ -316,7 +490,7 @@ export function SettingsView({
                 </div>
                 <div className="ob-interval__custom">
                   <div className="ob-interval__slider-wrap">
-                    <input type="range" className="ob-range" min={MIN_INTERVAL} max={SLIDER_MAX} step={5} value={Math.min(SLIDER_MAX, Math.max(MIN_INTERVAL, intervalPreview))} onChange={event => {
+                    <input type="range" className="ob-range" min={MIN_INTERVAL} max={SLIDER_MAX} step={5} value={intervalSlider} style={rangeFillStyle(intervalSlider, MIN_INTERVAL, SLIDER_MAX)} onChange={event => {
                     setIntervalInput(event.target.value);
                     setIntervalError(null);
                   }} aria-label={t("刷新间隔滑块")} />
@@ -366,6 +540,76 @@ export function SettingsView({
 
           <section className="ob-card ob-setcard">
             <div className="ob-setcard__head">
+              <span className="ob-setcard__icon is-violet"><Icon name="sparkle" size={19} /></span>
+              <div><h2>{t("上下文提示词自动更新")}</h2><p>{t("仓库内容更新后，由 Subagent 按你选的模型重写注入用提示词；校验通过且来源未变才生效，来源再变时旧覆盖自动失效。")}</p></div>
+              <div className="ob-setcard__head-side">
+                <span className="ob-setcard__label">{t("自动更新")}</span>
+                <Toggle checked={Boolean(promptSettings.enabled)} onChange={togglePromptAuto} disabled={promptBusy || (!promptSettings.enabled && !promptCanEnable)} label={t("提示词自动更新")} tone="violet" busy={promptBusy} />
+              </div>
+            </div>
+            <div className="ob-promptrefresh">
+              <div className="ob-promptrefresh__stats">
+                <div className="ob-promptrefresh__stat"><span>{t("可更新标准")}</span><strong>{promptCounts.eligible}</strong></div>
+                <div className="ob-promptrefresh__stat"><span>{t("已由 Subagent 刷新")}</span><strong>{promptCounts.refreshed}</strong></div>
+                <div className={cx("ob-promptrefresh__stat", promptCounts.stale > 0 && "is-stale")}><span>{t("等待更新")}</span><strong>{promptCounts.stale}</strong></div>
+              </div>
+              <div className="ob-promptrefresh__controls">
+                <label className="ob-promptrefresh__field">
+                  <span>{t("更新使用的模型")}</span>
+                  <select className="ob-promptrefresh__select" value={promptModelValue(promptSettings.model)} onChange={changePromptModel} disabled={promptSelectDisabled} aria-label={t("提示词更新使用的模型")}>
+                    <option value={PROMPT_DEFAULT_MODEL}>{promptModel.defaultRoute ? t("跟随 DSH 默认模型（{{v0}}）", {
+                        v0: `${promptModel.defaultRoute.provider} / ${promptModel.defaultRoute.model}`
+                      }) : t("跟随 DSH 默认模型")}</option>
+                    {promptRoutes.map(route => <option key={promptModelValue(route)} value={promptModelValue(route)}>{route.provider} / {route.model}</option>)}
+                    {promptConfiguredUnavailable && <option value={promptModelValue(promptConfigured)} disabled>{promptConfigured.provider} / {promptConfigured.model}{t("（当前不可用）")}</option>}
+                  </select>
+                </label>
+                <div className="ob-promptrefresh__actions">
+                  {promptRunning ? <button type="button" className="ob-btn ob-btn--outline ob-btn--sm" onClick={cancelPromptRefreshNow} disabled={promptActionBusy}>
+                      {promptActionBusy ? <span className="ob-btn__spinner" /> : <Icon name="close" size={14} />}
+                      {promptActionBusy ? t("取消中…") : t("取消更新")}
+                    </button> : <button type="button" className="ob-btn ob-btn--primary ob-btn--sm" onClick={runPromptRefreshNow} disabled={promptActionBusy || !promptModel.canStart || promptCounts.eligible === 0 || promptLimitExceeded}>
+                      {promptActionBusy ? <span className="ob-btn__spinner" /> : <Icon name="sparkle" size={14} />}
+                      {promptActionBusy ? t("启动中…") : t("立即更新提示词")}
+                    </button>}
+                  <button type="button" className="ob-btn ob-btn--ghost ob-btn--sm" onClick={() => {
+                      setPromptResetArmed(true);
+                      setPromptError(null);
+                    }} disabled={promptActionBusy || promptRunning || promptRefresh.overridden === 0}>
+                    <Icon name="reset" size={14} />{t("恢复仓库提示词")}
+                  </button>
+                </div>
+              </div>
+              {!promptModel.defaultAvailable && <div className="ob-promptrefresh__hint is-warn"><Icon name="alert" size={13} /><span>{t("当前宿主没有可用的独立 Subagent 服务，暂时无法更新提示词。")}</span></div>}
+              {promptModel.defaultAvailable && !promptModel.customAllowed && <p className="ob-promptrefresh__hint">{t("当前未开放 Subagent 模型自选。请在 DSH 的「插件 → Subagent → 模型选择」中开启「允许 Agent 为子智能体选择模型」并授权模型；未开启时跟随 DSH 默认模型。")}</p>}
+              {promptModel.defaultAvailable && promptConfiguredUnavailable && <div className="ob-promptrefresh__hint is-warn"><Icon name="alert" size={13} /><span>{t("已保存的更新模型当前不可用，请重新选择可用模型，或改回默认模型。")}</span></div>}
+              {promptModel.defaultAvailable && promptModel.customAllowed && !promptConfiguredUnavailable && <p className="ob-promptrefresh__hint">{t("模型列表来自 DSH 已授权的 Subagent 路由；选择只影响本插件发起的更新。")}</p>}
+              {promptCounts.eligible === 0 && <p className="ob-promptrefresh__hint">{t("当前没有已启用且带合法英文 prompt 的标准；启用标准后才能更新提示词。")}</p>}
+              {promptLimitExceeded && <div className="ob-promptrefresh__hint is-warn"><Icon name="alert" size={13} /><span>{t("当前有 {{v0}} 条可更新标准，超过单次上限 {{v1}} 条。请先停用部分标准，再分次刷新。", {
+                    v0: promptCounts.eligible,
+                    v1: PROMPT_BATCH_LIMIT
+                  })}</span></div>}
+              {promptRunning && <div className="ob-promptrefresh__status is-running"><span className="ob-btn__spinner" /><span>{t("Subagent 正在更新提示词。期间可继续使用当前提示词；完成后下一次会话组装起生效。")}</span></div>}
+              {!promptRunning && promptRefresh.error && <div className="ob-promptrefresh__status is-error"><Icon name="alert" size={14} /><span><strong>{t("上一次更新未完成：")}</strong>{promptRefresh.error.message}{promptRefresh.error.hint ? ` ${promptRefresh.error.hint}` : ""}</span></div>}
+              {!promptRunning && promptLastRun && <div className="ob-promptrefresh__status"><Icon name={promptLastRun.state === "failed" ? "alert" : "info"} size={14} /><span>{t("最近一次：")}{promptLastRun.reason === "auto" ? t("自动") : t("手动")}{t(" · ")}{promptLastRun.state === "done" ? t("已更新") : promptLastRun.state === "partial" ? t("部分更新") : promptLastRun.state === "cancelled" ? t("已取消") : promptLastRun.state === "skipped" ? t("已跳过") : t("未完成")}{promptLastRun.state === "done" || promptLastRun.state === "partial" ? ` ${promptLastRun.updated} ${t("条")}` : ""}{promptLastRun.modelLabel ? ` · ${promptLastRun.modelLabel}` : ""}{promptLastRun.at && formatRelative(promptLastRun.at, now) ? ` · ${formatRelative(promptLastRun.at, now)}` : ""}</span></div>}
+              {!promptRunning && !promptLastRun && promptRefresh.error == null && <p className="ob-promptrefresh__hint">{t("尚未运行。开启自动更新后，会在下一次仓库内容变化时执行；也可以现在手动更新。每次更新会产生一次真实的模型调用。")}</p>}
+              {promptRefresh.overridden > 0 && <p className="ob-promptrefresh__hint">{t("当前有 {{v0}} 条提示词来自 Subagent 覆盖；仓库原文仍保留，可随时恢复。", {
+                  v0: promptRefresh.overridden
+                })}</p>}
+              {promptResetArmed && <div className="ob-confirm">
+                  <Icon name="alert" size={15} />
+                  <span>{t("将清除 {{v0}} 条 Subagent 提示词覆盖，恢复使用仓库原文提示词；不会修改仓库文件，也不会关闭自动更新。", {
+                      v0: promptRefresh.overridden
+                    })}</span>
+                  <button type="button" className="ob-btn ob-btn--danger ob-btn--sm" onClick={resetPromptOverridesNow} disabled={promptActionBusy}>{promptActionBusy ? t("恢复中…") : t("确认恢复")}</button>
+                  <button type="button" className="ob-btn ob-btn--ghost ob-btn--sm" onClick={() => setPromptResetArmed(false)} disabled={promptActionBusy}>{t("取消")}</button>
+                </div>}
+              {promptError && <div className="ob-inline-error"><Icon name="alert" size={14} /> {promptError}</div>}
+            </div>
+          </section>
+
+          <section className="ob-card ob-setcard">
+            <div className="ob-setcard__head">
               <span className="ob-setcard__icon is-mint"><Icon name="sparkle" size={19} /></span>
               <div><h2>{t("上下文注入")}</h2><p>{t("总开关与预算决定团队标准如何进入 system prompt；逐条启停与优先级在规范库和注入实验室调整。")}</p></div>
               <div className="ob-setcard__head-side">
@@ -401,7 +645,7 @@ export function SettingsView({
           <section className="ob-card ob-setcard">
             <div className="ob-setcard__head">
               <span className="ob-setcard__icon is-amber"><Icon name="sliders" size={19} /></span>
-              <div><h2>{t("数据源与本地覆盖")}</h2><p>{t("默认指向团队共享仓库；切换仓库地址或分支会重置缓存并立即拉取新源。")}</p></div>
+              <div><h2>{t("数据源与本地覆盖")}</h2><p>{t("每个仓库保存各自的规范、文档、草稿与历史；输入另一个仓库或分支会添加并切换到它的独立工作区，不会覆盖当前仓库。")}</p></div>
               <div className="ob-setcard__head-side">
                 <a className="ob-btn ob-btn--outline ob-btn--sm" href={repoUrl} target="_blank" rel="noreferrer noopener"><Icon name="github" size={14} />{t(" 打开仓库 ")}<Icon name="arrowUpRight" size={12} /></a>
               </div>
@@ -419,7 +663,7 @@ export function SettingsView({
                 </div>
               </div>
               <button type="button" className="ob-btn ob-btn--ghost ob-btn--sm" onClick={() => setRepoOpen(value => !value)} aria-expanded={repoOpen}>
-                <Icon name="settings" size={14} /> {repoOpen ? t("收起") : t("切换数据源")} <Icon name="chevronDown" size={13} className={cx("ob-chevron", repoOpen && "is-open")} />
+                <Icon name="settings" size={14} /> {repoOpen ? t("收起") : t("切换 / 添加仓库")} <Icon name="chevronDown" size={13} className={cx("ob-chevron", repoOpen && "is-open")} />
               </button>
             </div>
             {repoOpen && <div className="ob-repo-edit">
@@ -440,10 +684,10 @@ export function SettingsView({
                 }} placeholder={t("auto 或 main")} spellCheck={false} title={t("填 auto 自动识别默认分支；也可填 main、release/2026.12 或任意 tag/分支名")} /></label>
                 </div>
                 <div className="ob-repo-edit__foot">
-                  <span><Icon name="info" size={13} />{t(" 切换后旧缓存会被清空并立即同步；分支填 auto 会自动识别默认分支；令牌从环境变量或 gh CLI 读取，不写入配置。")}</span>
+          <span><Icon name="info" size={13} />{t(" 保存后会进入该仓库的工作区并立即同步；分支填 auto 会自动识别默认分支；令牌从环境变量或 gh CLI 读取，不写入配置。")}</span>
                   <button type="button" className="ob-btn ob-btn--primary ob-btn--sm" onClick={applyRepo} disabled={!repoDirty || repoBusy || !repoValid}>
                     {repoBusy ? <span className="ob-btn__spinner" /> : <Icon name="check" size={14} />}
-                    {repoBusy ? t("切换并同步中…") : t("保存并切换")}
+          {repoBusy ? t("切换并同步中…") : t("保存并切换")}
                   </button>
                 </div>
                 {repoError && <div className="ob-inline-error"><Icon name="alert" size={14} /> {repoError}</div>}
@@ -511,7 +755,7 @@ export function SettingsView({
             </div>
             <ul className="ob-privacy">
               <li><Icon name="check" size={14} /><span>{t("令牌来源：环境变量 ")}<code>ONBOARD_SYNC_GITHUB_TOKEN</code>{t("、")}<code>ONBOARD_SYNC_TOKEN</code>{t("、")}<code>GITHUB_TOKEN</code>{t("、")}<code>GH_TOKEN</code>{t("，或本机 ")}<code>gh auth token</code>{t("。")}</span></li>
-              <li><Icon name="check" size={14} /><span>{t("标准正文、覆盖与设置只保存在本机数据目录；不发送到第三方服务。")}</span></li>
+              <li><Icon name="check" size={14} /><span>{t("标准正文、覆盖与设置只保存在本机数据目录；仅在你启用或手动触发提示词更新时，相关标准内容会发送给所选模型提供方。")}</span></li>
               <li><Icon name="check" size={14} /><span>{t("仅读取配置仓库中的规范文件；插件不会向 GitHub 写入内容。")}</span></li>
               <li><Icon name="check" size={14} /><span>{t("只读令牌缺失或过期时，旧缓存继续生效并在界面提示原因。")}</span></li>
             </ul>

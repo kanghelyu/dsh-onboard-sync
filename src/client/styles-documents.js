@@ -3,7 +3,7 @@ export const documents = String.raw`
 .ob-root .ob-syncbar__repo{max-width:100%;flex-wrap:wrap;overflow-wrap:anywhere}
 .ob-root .ob-docs{gap:14px;overflow-wrap:anywhere}
 .ob-root .ob-docs .ob-pagehead{margin-bottom:0}
-.ob-root .ob-docs__summary,.ob-root .ob-docs__source,.ob-root .ob-docs__add{container:documents / inline-size;min-width:0;padding:16px 18px;overflow-wrap:anywhere}
+.ob-root .ob-docs__summary,.ob-root .ob-docs__source,.ob-root .ob-docs__add,.ob-root .ob-docs__empty{container:documents / inline-size;min-width:0;padding:16px 18px;overflow-wrap:anywhere}
 .ob-root .ob-docs__summary{border-radius:16px;padding:11px 16px}
 .ob-root .ob-docs__row,.ob-root .ob-docs__line,.ob-root .ob-docs__actions,.ob-root .ob-docs__meta,.ob-root .ob-docs__notice,.ob-root .ob-docs__filter{
   display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;
@@ -22,6 +22,7 @@ export const documents = String.raw`
 .ob-root .ob-docs__meta bdi{font-family:var(--ob-mono);min-width:0}
 .ob-root .ob-docs__meta code{padding:1px 5px;border-radius:6px;background:var(--ob-panel-2);border:1px solid var(--ob-border);font-size:11px}
 .ob-root .ob-docs__note{margin-top:6px;color:var(--ob-ink-2);font-size:12px;line-height:1.65}
+.ob-root .ob-docs__empty .ob-docs__note{max-width:78ch}
 .ob-root .ob-docs__notice{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--ob-amber-soft);color:var(--ob-amber);font-size:12px}
 .ob-root .ob-docs__notice[role="alert"]{background:var(--ob-rose-soft);color:var(--ob-rose)}
 .ob-root .ob-docs__notice span{flex:1 1 220px}

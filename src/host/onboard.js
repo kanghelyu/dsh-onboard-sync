@@ -28,6 +28,16 @@ import {
   standardMatchesQuery
 } from "./core.js";
 import {
+  PROMPT_REFRESH_LIMITS,
+  PromptRefreshError,
+  buildPromptRefreshPrompt,
+  parsePromptRefreshOutput,
+  promptRefreshCounts,
+  promptRefreshErrorInfo,
+  promptRefreshOutputText,
+  promptRefreshPlan
+} from "./prompt-refresh.js";
+import {
   DRAFT_LIMITS,
   appendManifestPath,
   draftFingerprint,
@@ -44,7 +54,12 @@ import {
   normalizeReviewItem,
   summarizeReview
 } from "./review.js";
-import { normalizeStoredState, withRoleLock } from "./store.js";
+import { OnboardStore, normalizeStoredState, withRoleLock } from "./store.js";
+import {
+  RepositoryRegistry,
+  moveDocumentsBetweenWorkspaces,
+  repositorySlug
+} from "./repositories.js";
 import {
   HISTORY_LIMITS,
   addHistoryEntry,
@@ -84,7 +99,7 @@ import { buildReleaseReport, renderReleaseReportMarkdown } from "./delivery.js";
 import { DRAFT_CONFLICT_REMOTE_CODE } from "../shared/remote-errors.js";
 
 import { DocumentLibrary } from './documents.js';
-export const PLUGIN_VERSION = "11.3.0";
+export const PLUGIN_VERSION = "11.6.0";
 
 const PROMPT_SECTION_NAME = "onboard-sync:standards";
 const INSIGHTS_PERSIST_DEBOUNCE_MS = 2500;
@@ -190,14 +205,32 @@ function buildProposalBody({ draft, action, targetPath, description, baseLabel }
 }
 
 export class OnboardHost {
-  constructor({ root, config = {}, store, client, logger = console, autoRefresh = true }) {
+  constructor({
+    root,
+    config = {},
+    store,
+    client,
+    logger = console,
+    autoRefresh = true,
+    registry = null,
+    workspaceKind = "standards",
+    useSeed = true,
+    baseConfig = null
+  }) {
     this.root = root;
     this.store = store;
     this.client = client;
+    this.registry = registry;
+    this.workspaceKind = workspaceKind === "documents" ? "documents" : "standards";
+    this.useSeed = useSeed;
+    this.baseConfig = baseConfig ? { ...baseConfig } : { ...config };
+    this.repositorySwitchChain = Promise.resolve();
     this.documents = new DocumentLibrary(store, client);
     this.documents.isStandards = slug => {
       const { owner, repo } = this.settings.repository;
-      return `${owner}/${repo}`.toLowerCase() === slug;
+      if (`${owner}/${repo}`.toLowerCase() === slug) return true;
+      return Boolean(this.registry?.entries?.some(entry =>
+        entry.kind === "standards" && repositorySlug(entry.repository) === slug));
     };
     this.logger = logger;
     this.autoRefresh = autoRefresh;
@@ -251,6 +284,15 @@ export class OnboardHost {
     this.detachPrompt = null;
     this.promptError = null;
     this.ctx = null;
+    this.promptRefreshState = {
+      state: "idle",
+      reason: null,
+      startedAt: null,
+      finishedAt: null,
+      error: null,
+      lastRun: null
+    };
+    this.promptRefreshRun = null;
   }
 
   // Kept as a getter for callers/tests that used `host.syncing`; the source of
@@ -266,6 +308,19 @@ export class OnboardHost {
   async init() {
     await this.store.ensure();
     await this.documents.init();
+    // A documents workspace is a read-only lens over one enrolled document
+    // repository. It deliberately has no standards-authority state.json: the
+    // same repository slug appears in documents.json by design, and writing a
+    // team-standards role here would be both meaningless and a role conflict.
+    // Its settings come from the workspace registry; document rows and their
+    // verified cache live in this workspace's documents.json only.
+    if (this.workspaceKind === "documents") {
+      this.roleStale = null;
+      this.authorityEstablished = false;
+      this.settings = this.configured;
+      this.cache = null;
+      return this;
+    }
     this.roleStale = null;
     const raw = await this.store.readState();
     // Once a state file existed, losing it is not a fresh installation. The
@@ -289,7 +344,7 @@ export class OnboardHost {
       this.invalidateStaleRole();
       return this;
     }
-    if (raw !== null && raw !== undefined) {
+    if (raw !== null && raw !== undefined && this.workspaceKind !== "documents") {
       let overlapsDocuments = true;
       try {
         const slug = `${this.settings.repository.owner}/${this.settings.repository.repo}`;
@@ -368,7 +423,7 @@ export class OnboardHost {
         this.meta.lastSuccessAt = null;
       }
     }
-    if (!this.cache) {
+    if (!this.cache && this.useSeed) {
       try {
         this.cache = await this.store.loadSeed(this.settings.repository);
       } catch (error) {
@@ -433,12 +488,13 @@ export class OnboardHost {
         lastDocumentsCheck = Date.now();
         void this.documents.refreshAll();
       }
+      if (this.workspaceKind === "documents") return;
       if (this.syncing) return;
       if (this.nextSyncAt != null && Date.now() >= this.nextSyncAt) void this.refresh("auto");
     }, 1000);
     if (typeof this.timer.unref === "function") this.timer.unref();
     if (!this.settings.paused) {
-      void this.refresh("startup");
+      if (this.workspaceKind !== "documents") void this.refresh("startup");
       void this.documents.refreshAll();
     }
   }
@@ -447,6 +503,15 @@ export class OnboardHost {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    const refreshRun = this.promptRefreshRun;
+    if (refreshRun) {
+      this.abortPromptRefresh("stop");
+      try {
+        await refreshRun.promise;
+      } catch {
+        // aborted prompt refreshes settle without touching settings
+      }
     }
     const closingDocuments = this.documents.stop();
     const active = this.activeRun;
@@ -650,6 +715,9 @@ export class OnboardHost {
   }
 
   checkRoleAuthoritySync() {
+    // Read-only document workspaces do not own a standards role and never
+    // persist one, so the absence of state.json is their normal condition.
+    if (this.workspaceKind === "documents") return true;
     if (this.roleStale) return false;
     if (typeof this.store?.readStateSync !== "function") return true;
     let raw;
@@ -677,6 +745,7 @@ export class OnboardHost {
   }
 
   async checkRoleAuthority() {
+    if (this.workspaceKind === "documents") return true;
     if (this.roleStale) return false;
     if (typeof this.store?.readState !== "function") return this.checkRoleAuthoritySync();
     let raw;
@@ -726,6 +795,9 @@ export class OnboardHost {
   }
 
   refresh(reason = "manual") {
+    if (this.workspaceKind === "documents") {
+      return Promise.resolve({ ok: true, skipped: true, documentsOnly: true, changed: false, state: this.status.state, error: null });
+    }
     if (reason === "auto" && this.settings.paused) return Promise.resolve({ ok: true, skipped: true, paused: true });
     if (!this.checkRoleAuthoritySync() || this.roleStale) {
       return Promise.resolve({ ok: false, skipped: true, staleRole: true, changed: false, state: this.status.state, error: this.status.error });
@@ -874,6 +946,7 @@ export class OnboardHost {
       if (changed) await this.captureSyncSnapshot({ baseline, at: finishedAt });
       this.scheduleNext();
       await this.persist();
+      if (changed) this.triggerAutoPromptRefresh();
       return {
         ok: true,
         changed,
@@ -934,6 +1007,561 @@ export class OnboardHost {
   }
 
   // -------------------------------------------------------------------------
+  // Prompt refresh (repository changes -> optional Subagent rewrite)
+  // -------------------------------------------------------------------------
+
+  _service(name) {
+    try {
+      if (typeof this.ctx?.get === "function") {
+        const service = this.ctx.get(name);
+        if (service) return service;
+      }
+    } catch {}
+    try {
+      return this.ctx?.[name] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  promptRefreshModelInfo() {
+    const configured = this.settings.promptRefresh?.model ?? null;
+    const info = {
+      defaultAvailable: false,
+      customAllowed: false,
+      routes: [],
+      defaultRoute: null,
+      configured,
+      configuredAvailable: false,
+      canStart: false,
+      error: null
+    };
+    const subagents = this._service("subagents");
+    if (!subagents || typeof subagents.startActivation !== "function" || typeof subagents.getProvider !== "function") {
+      return { ...info, error: "当前宿主没有可用的 Subagent 服务。" };
+    }
+    let providerInfo = null;
+    try {
+      providerInfo = subagents.getProvider("spawn");
+    } catch {}
+    const supported = Boolean(
+      providerInfo &&
+      providerInfo?.capabilities?.agentPreset === true &&
+      providerInfo?.inheritsParentContext === false
+    );
+    if (!supported) {
+      return { ...info, error: "当前宿主没有支持独立 chat preset 的 spawn Subagent provider。" };
+    }
+    info.defaultAvailable = true;
+    if (providerInfo?.capabilities?.agentOptions === true) {
+      const selection = this._service("subagentModelSelection");
+      if (selection && typeof selection.allowedRoutes === "function") {
+        try {
+          const allowed = selection.allowedRoutes();
+          if (Array.isArray(allowed)) {
+            info.customAllowed = true;
+            const seen = new Set();
+            for (const route of allowed) {
+              const provider = typeof route?.provider === "string" ? route.provider.trim() : "";
+              const model = typeof route?.model === "string" ? route.model.trim() : "";
+              if (!provider || !model) continue;
+              const key = `${provider}\u0000${model}`;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              info.routes.push({ provider, model });
+            }
+            if (typeof selection.defaultRoute === "function") {
+              const route = selection.defaultRoute();
+              const provider = typeof route?.provider === "string" ? route.provider.trim() : "";
+              const model = typeof route?.model === "string" ? route.model.trim() : "";
+              if (provider && model) info.defaultRoute = { provider, model };
+            }
+          }
+        } catch (error) {
+          info.error = `无法读取可用的 Subagent 模型：${error?.message ?? error}`;
+          info.customAllowed = false;
+          info.routes = [];
+          info.defaultRoute = null;
+        }
+      }
+    }
+    if (configured) {
+      info.configuredAvailable = info.customAllowed &&
+        info.routes.some((route) => route.provider === configured.provider && route.model === configured.model);
+    } else {
+      info.configuredAvailable = info.defaultAvailable;
+    }
+    info.canStart = info.defaultAvailable && info.configuredAvailable;
+    return info;
+  }
+
+  promptRefreshModelLabel(model) {
+    return model ? `${model.provider}/${model.model}` : "DSH 默认 Subagent 模型";
+  }
+
+  promptRefreshParentInfo() {
+    const agents = this._service("agents");
+    if (!agents || typeof agents.list !== "function") return { parent: null, sessionId: null };
+    let list = [];
+    try {
+      list = agents.list() ?? [];
+    } catch {
+      return { parent: null, sessionId: null };
+    }
+    for (const item of Array.isArray(list) ? list : []) {
+      if (!item) continue;
+      const id = item.id ?? item.sessionId ?? item.session?.id ?? item.session?.sessionId ?? null;
+      let parent = null;
+      if (id !== null && id !== undefined && typeof agents.get === "function") {
+        try {
+          parent = agents.get(id);
+        } catch {}
+      }
+      if (!parent && typeof item === "object" && item.session) parent = item;
+      if (parent) return { parent, sessionId: id === null || id === undefined ? null : String(id) };
+    }
+    return { parent: null, sessionId: null };
+  }
+
+  promptRefreshSnapshot() {
+    const key = repositoryKey(this.settings.repository);
+    const usable = this.workspaceKind === "standards" && !this.roleStale && this.cache?.repositoryKey === key;
+    const counts = usable
+      ? promptRefreshCounts(this.cache, this.settings)
+      : { eligible: 0, refreshed: 0, stale: 0 };
+    return {
+      ...this.promptRefreshState,
+      counts,
+      // Only count overrides that still apply to the current snapshot. A stale
+      // override (or one left over from another repository) is kept on disk for
+      // the source to return, but it is not an active prompt override.
+      overridden: counts.refreshed,
+      model: this.promptRefreshModelInfo()
+    };
+  }
+
+  _promptRefreshLastRun(run, outcome) {
+    const finishedAt = outcome.finishedAt ?? new Date().toISOString();
+    const startedAt = run?.startedAt ?? null;
+    return {
+      at: finishedAt,
+      reason: run?.reason ?? outcome.reason ?? null,
+      requested: run?.targets?.length ?? outcome.requested ?? 0,
+      updated: outcome.updated ?? 0,
+      skipped: outcome.skipped ?? 0,
+      state: outcome.state,
+      message: outcome.message ?? "",
+      modelLabel: run?.modelLabel ?? this.promptRefreshModelLabel(this.settings.promptRefresh?.model ?? null),
+      startedAt,
+      durationMs: startedAt && Number.isFinite(Date.parse(startedAt))
+        ? Math.max(0, Date.parse(finishedAt) - Date.parse(startedAt))
+        : null
+    };
+  }
+
+  _recordPromptRefreshSkip(reason, message) {
+    this.promptRefreshState = {
+      ...this.promptRefreshState,
+      lastRun: {
+        at: new Date().toISOString(),
+        reason,
+        requested: 0,
+        updated: 0,
+        skipped: 0,
+        state: "skipped",
+        message,
+        modelLabel: this.promptRefreshModelLabel(this.settings.promptRefresh?.model ?? null),
+        startedAt: null,
+        durationMs: null
+      }
+    };
+    this.addActivity("info", `提示词自动更新已跳过：${message}`);
+  }
+
+  startPromptRefresh(reason = "manual") {
+    const mode = reason === "auto" ? "auto" : "manual";
+    if (this.workspaceKind !== "standards") {
+      throw new PromptRefreshError("unavailable", "这个工作区不提供提示词刷新。");
+    }
+    if (this.roleStale) {
+      throw new PromptRefreshError("stale_role", "标准仓库归属已变化，请重新打开后再更新提示词。");
+    }
+    if (this.promptRefreshRun) {
+      throw new PromptRefreshError("busy", "提示词正在更新中，请等待本次完成或先取消。");
+    }
+    if (mode === "auto" && (!this.settings.promptRefresh.enabled || this.settings.paused)) return null;
+    if (!this.cache || this.cache.repositoryKey !== repositoryKey(this.settings.repository)) {
+      throw new PromptRefreshError("no_cache", "当前还没有可用的仓库内容，无法更新提示词。", "请先完成一次同步。");
+    }
+    const modelInfo = this.promptRefreshModelInfo();
+    if (!modelInfo.defaultAvailable) {
+      if (mode === "auto") {
+        this._recordPromptRefreshSkip(mode, modelInfo.error ?? "Subagent 服务不可用。");
+        return null;
+      }
+      throw new PromptRefreshError(
+        "subagent_unavailable",
+        modelInfo.error ?? "当前宿主没有可用的 Subagent 服务，无法更新提示词。",
+        "请确认 Subagent 工具已启用，并使用支持独立 chat preset 的 spawn provider。"
+      );
+    }
+    if (modelInfo.configured && !modelInfo.configuredAvailable) {
+      const message = "已选的提示词更新模型当前不可用，请重新选择模型或改用默认。";
+      if (mode === "auto") {
+        this._recordPromptRefreshSkip(mode, message);
+        return null;
+      }
+      throw new PromptRefreshError("model_unavailable", message, "在设置中重新选择可用的 Subagent 模型。");
+    }
+    const plan = promptRefreshPlan(this.cache, this.settings, { mode });
+    if (!plan.targets.length) {
+      if (mode === "auto") return null;
+      throw new PromptRefreshError(
+        "nothing_to_update",
+        "当前没有已启用且带合法英文提示词的标准可供更新。",
+        "请先启用带英文 prompt 的标准。"
+      );
+    }
+    if (plan.targets.length > PROMPT_REFRESH_LIMITS.maxTargets) {
+      throw new PromptRefreshError(
+        "too_many_targets",
+        `单次最多更新 ${PROMPT_REFRESH_LIMITS.maxTargets} 条标准，当前需要 ${plan.targets.length} 条。`,
+        "请减少启用标准后重试；本次未启动子代理。"
+      );
+    }
+    const parentInfo = this.promptRefreshParentInfo();
+    if (!parentInfo.parent) {
+      if (mode === "auto") {
+        this._recordPromptRefreshSkip(mode, "当前没有活跃会话，无法启动子代理。");
+        return null;
+      }
+      throw new PromptRefreshError(
+        "session_unavailable",
+        "当前没有活跃会话，无法启动子代理更新提示词。",
+        "请打开一个会话后再试。"
+      );
+    }
+    const startedAt = new Date().toISOString();
+    const run = {
+      reason: mode,
+      controller: new AbortController(),
+      targets: plan.targets.map((standard) => ({ id: standard.id, fingerprint: standard.fingerprint })),
+      planTargets: plan.targets,
+      providerInfo: this._service("subagents")?.getProvider?.("spawn") ?? null,
+      model: modelInfo.configured ? { ...modelInfo.configured } : null,
+      modelLabel: this.promptRefreshModelLabel(modelInfo.configured),
+      parent: parentInfo.parent,
+      sessionId: parentInfo.sessionId,
+      startedAt
+    };
+    this.promptRefreshRun = run;
+    this.promptRefreshState = {
+      state: "running",
+      reason: mode,
+      startedAt,
+      finishedAt: null,
+      error: null,
+      lastRun: this.promptRefreshState.lastRun
+    };
+    run.promise = this.performPromptRefresh(run)
+      .catch((error) => this._finishPromptRefreshFailure(run, error))
+      .finally(() => {
+        if (this.promptRefreshRun === run) this.promptRefreshRun = null;
+      });
+    return run.promise;
+  }
+
+  triggerAutoPromptRefresh() {
+    if (!this.settings.promptRefresh.enabled || this.settings.paused) return;
+    let pending;
+    try {
+      pending = this.startPromptRefresh("auto");
+    } catch (error) {
+      if (error?.code === "busy") return;
+      void this._finishPromptRefreshFailure(null, error);
+      return;
+    }
+    if (pending) void pending.catch(() => {});
+  }
+
+  abortPromptRefresh(reason = "cancel") {
+    const run = this.promptRefreshRun;
+    if (!run) return;
+    const message = reason === "stop" ? "已停止提示词更新。" : "已取消提示词更新。";
+    run.controller.abort(new PromptRefreshError("cancelled", message));
+  }
+
+  async promptRefreshCancel() {
+    const run = this.promptRefreshRun;
+    if (run) {
+      this.abortPromptRefresh("cancel");
+      try {
+        await run.promise;
+      } catch {}
+    }
+    return this.getStatus();
+  }
+
+  async performPromptRefresh(run) {
+    const signal = run.controller.signal;
+    try {
+      const prompt = buildPromptRefreshPrompt({
+        repository: this.settings.repository,
+        targets: run.planTargets,
+        now: run.startedAt
+      });
+      const output = await this.invokePromptRefreshSubagent(run, prompt, signal);
+      if (signal.aborted) {
+        throw signal.reason instanceof Error ? signal.reason : new PromptRefreshError("cancelled", "已取消提示词更新。");
+      }
+      const expectedIds = run.planTargets.map((standard) => standard.id);
+      const parsed = parsePromptRefreshOutput(output, expectedIds);
+      const outcome = await this.enqueueMutation(async () => {
+        if (signal.aborted) {
+          throw signal.reason instanceof Error ? signal.reason : new PromptRefreshError("cancelled", "已取消提示词更新。");
+        }
+        const currentPlan = promptRefreshPlan(this.cache, this.settings, { mode: "manual" });
+        const currentById = new Map(currentPlan.eligible.map((standard) => [standard.id, standard]));
+        const nextOverrides = { ...this.settings.promptOverrides };
+        const refreshedAt = new Date().toISOString();
+        let updated = 0;
+        let skipped = 0;
+        for (const target of run.targets) {
+          const current = currentById.get(target.id);
+          const nextPrompt = parsed.get(target.id);
+          if (!current || current.fingerprint !== target.fingerprint || !nextPrompt) {
+            skipped += 1;
+            continue;
+          }
+          nextOverrides[target.id] = {
+            prompt: nextPrompt,
+            sourceFingerprint: current.fingerprint,
+            refreshedAt,
+            modelLabel: run.modelLabel
+          };
+          updated += 1;
+        }
+        if (!updated) {
+          throw new PromptRefreshError(
+            "stale_sources",
+            "生成期间仓库内容或标准启用状态发生了变化，本次结果没有应用。",
+            "旧提示词保持不变；可待下一次刷新或重试。"
+          );
+        }
+        const previous = this.settings;
+        this.settings = { ...previous, promptOverrides: nextOverrides };
+        try {
+          await this.persist();
+        } catch (error) {
+          this.settings = previous;
+          throw new PromptRefreshError(
+            "persist_failed",
+            `保存刷新后的提示词失败：${error?.message ?? error}`,
+            "请检查本地状态存储后重试；本次结果尚未生效。"
+          );
+        }
+        return { updated, skipped };
+      });
+      const finishedAt = new Date().toISOString();
+      const message = `已用 Subagent 更新 ${outcome.updated} 条提示词${outcome.skipped ? `，${outcome.skipped} 条因来源变化或停用未应用` : ""}（${run.modelLabel}）。`;
+      this.addActivity("success", message, {
+        updated: outcome.updated,
+        skipped: outcome.skipped,
+        reason: run.reason,
+        modelLabel: run.modelLabel
+      });
+      this.promptRefreshState = {
+        state: "done",
+        reason: run.reason,
+        startedAt: run.startedAt,
+        finishedAt,
+        error: null,
+        lastRun: this._promptRefreshLastRun(run, {
+          state: outcome.skipped ? "partial" : "done",
+          updated: outcome.updated,
+          skipped: outcome.skipped,
+          message,
+          finishedAt
+        })
+      };
+      // Persist the success activity along with the prompt overrides already
+      // written inside the mutation queue. A failure here must not turn a
+      // completed refresh into an error: the prompts are already durable.
+      try {
+        await this.persist();
+      } catch {}
+      return this.getStatus();
+    } catch (error) {
+      return this._finishPromptRefreshFailure(run, error);
+    }
+  }
+
+  async invokePromptRefreshSubagent(run, prompt, signal) {
+    const subagents = this._service("subagents");
+    if (!subagents || typeof subagents.startActivation !== "function") {
+      throw new PromptRefreshError("subagent_unavailable", "当前宿主没有可用的 Subagent 服务，无法更新提示词。");
+    }
+    const providerInfo = run.providerInfo ?? this._service("subagents")?.getProvider?.("spawn") ?? null;
+    const isolated = Boolean(
+      providerInfo &&
+      providerInfo?.capabilities?.agentPreset === true &&
+      providerInfo?.inheritsParentContext === false
+    );
+    if (!isolated) {
+      throw new PromptRefreshError(
+        "subagent_unavailable",
+        "当前宿主无法以受限模式启动 Subagent，未开始更新提示词。",
+        "需要支持独立 chat preset 的 spawn Subagent。"
+      );
+    }
+    if (run.model && providerInfo?.capabilities?.agentOptions !== true) {
+      throw new PromptRefreshError(
+        "model_unavailable",
+        "当前 Subagent provider 不支持自定义模型。",
+        "请改用默认模型。"
+      );
+    }
+    const name = `onboard-prompt-${Date.now().toString(36).slice(-7)}`;
+    let activation;
+    try {
+      activation = await subagents.startActivation({
+        provider: "spawn",
+        agentPreset: "chat",
+        label: "Onboard Sync · 提示词更新",
+        name,
+        prompt: [{ type: "text", text: prompt }],
+        parent: run.parent,
+        signal,
+        delivery: "caller",
+        ...(run.model ? { agentOptions: { provider: run.model.provider, model: run.model.model } } : {})
+      });
+    } catch (error) {
+      if (signal.aborted) {
+        throw signal.reason instanceof Error ? signal.reason : new PromptRefreshError("cancelled", "已取消提示词更新。");
+      }
+      throw new PromptRefreshError(
+        "subagent_unavailable",
+        `无法启动 Subagent：${error?.message ?? error}`,
+        "请检查会话状态与模型权限后重试。"
+      );
+    }
+    try {
+      const result = await new Promise((resolve, reject) => {
+        let settled = false;
+        let abortListener = null;
+        const finish = (fn, value) => {
+          if (settled) return;
+          settled = true;
+          if (abortListener) signal.removeEventListener("abort", abortListener);
+          fn(value);
+        };
+        abortListener = () => {
+          finish(reject, signal.reason instanceof Error ? signal.reason : new PromptRefreshError("cancelled", "已取消提示词更新。"));
+        };
+        if (signal.aborted) {
+          abortListener();
+          return;
+        }
+        signal.addEventListener("abort", abortListener, { once: true });
+        Promise.resolve(activation.result).then(
+          (value) => finish(resolve, value),
+          (error) => finish(reject, error)
+        );
+      });
+      if (signal.aborted) {
+        throw signal.reason instanceof Error ? signal.reason : new PromptRefreshError("cancelled", "已取消提示词更新。");
+      }
+      if (result?.stopReason && result.stopReason !== "completed") {
+        throw new PromptRefreshError(
+          "generation_invalid",
+          `Subagent 未正常完成（${result.stopReason}），本次提示词没有更新。`,
+          "可重试或换用其他模型。"
+        );
+      }
+      const text = promptRefreshOutputText(result);
+      if (!text.trim()) {
+        throw new PromptRefreshError(
+          "generation_invalid",
+          "Subagent 没有返回可解析的文本结果。",
+          "可重试或换用其他模型。"
+        );
+      }
+      return text;
+    } finally {
+      try {
+        await activation.dispose?.();
+      } catch {
+        // Disposal is best effort; the result has already been determined.
+      }
+    }
+  }
+
+  async _finishPromptRefreshFailure(run, error) {
+    const info = promptRefreshErrorInfo(error);
+    const signal = run?.controller?.signal;
+    const cancelled = Boolean(signal?.aborted) || info.code === "cancelled" || info.code === "aborted";
+    const finishedAt = new Date().toISOString();
+    if (cancelled) {
+      const message = "已取消提示词更新。";
+      this.promptRefreshState = {
+        state: "idle",
+        reason: run?.reason ?? null,
+        startedAt: run?.startedAt ?? null,
+        finishedAt,
+        error: null,
+        lastRun: this._promptRefreshLastRun(run, { state: "cancelled", message, finishedAt })
+      };
+      this.addActivity("info", "已取消提示词更新，原有提示词保持不变。");
+      return this.getStatus();
+    }
+    this.promptRefreshState = {
+      state: "error",
+      reason: run?.reason ?? this.promptRefreshState.reason ?? null,
+      startedAt: run?.startedAt ?? null,
+      finishedAt,
+      error: { ...info, at: finishedAt },
+      lastRun: this._promptRefreshLastRun(run, {
+        state: "failed",
+        message: info.message,
+        finishedAt
+      })
+    };
+    this.addActivity("error", `提示词更新未完成：${info.message}${info.hint ? ` ${info.hint}` : ""}`, {
+      code: info.code,
+      hint: info.hint
+    });
+    return this.getStatus();
+  }
+
+  async resetPromptOverrides() {
+    // Abort and await a running update before entering the mutation queue.
+    // Waiting for run.promise inside the queue would deadlock when the run is
+    // itself waiting to enqueue its result.
+    const run = this.promptRefreshRun;
+    if (run) {
+      this.abortPromptRefresh("settings");
+      try {
+        await run.promise;
+      } catch {}
+    }
+    return this.enqueueMutation(() => this.applyResetPromptOverrides());
+  }
+
+  async applyResetPromptOverrides() {
+    if (!Object.keys(this.settings.promptOverrides ?? {}).length) return this.getStatus();
+    const previous = this.settings;
+    this.settings = { ...previous, promptOverrides: {} };
+    try {
+      await this.persist();
+    } catch (error) {
+      this.settings = previous;
+      throw error;
+    }
+    this.addActivity("override", "已清空提示词覆盖，恢复使用仓库原文提示词。");
+    return this.getStatus();
+  }
+
+  // -------------------------------------------------------------------------
   // Settings & overrides
   // -------------------------------------------------------------------------
 
@@ -943,15 +1571,238 @@ export class OnboardHost {
     return run;
   }
 
+  // -------------------------------------------------------------------------
+  // Repository workspaces
+  // -------------------------------------------------------------------------
+  // Each repository is a complete Onboard workspace (state, drafts, history,
+  // insights, recipes and documents). Switching swaps the workspace rather
+  // than filtering a merged snapshot, so nothing from repo A can leak into B.
+
+  async addRepository(input = {}) {
+    const registry = this.registry;
+    if (!registry?.initialized) throw new Error("仓库列表尚未就绪，请稍后重试。");
+    const repository = normalizeRepository(input?.repository ?? input, this.settings.repository);
+    const existing = registry.entry(repositorySlug(repository));
+    if (existing?.kind === "documents") {
+      const error = new Error("该仓库已是只读文档仓库，请直接从仓库列表切换查看。");
+      error.code = "repository_document_source";
+      throw error;
+    }
+    const { entry } = await registry.add({ repository, kind: "standards", activate: false });
+    return this.switchRepository({ key: entry.key });
+  }
+
+  /**
+   * Open a repository as a standards workspace after its reviewed snapshot is
+   * ready. An already-enrolled read-only documents workspace is promoted in
+   * place (same folder, registry key and history): its read-only document rows
+   * are removed first so the standards host never inherits a dual-role mix.
+   */
+  async openStandardsRepository(input = {}) {
+    const registry = this.registry;
+    if (!registry?.initialized) throw new Error("仓库列表尚未就绪，请稍后重试。");
+    let repository;
+    try {
+      repository = normalizeRepository(input?.repository ?? input, this.settings.repository);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    const key = repositorySlug(repository);
+    let existing = registry.entry(key);
+    if (existing?.kind === "documents") {
+      const isActive = existing.key === registry.activeKey;
+      const targetRoot = registry.rootFor(existing);
+      const store = isActive ? this.store : new OnboardStore(targetRoot);
+      if (!isActive) await store.ensure();
+      const library = isActive ? this.documents : new DocumentLibrary(store, this.client);
+      if (!isActive) await library.init();
+      const rows = (library.rows ?? []).filter(row => repositorySlug(row.repository) === key);
+      for (const row of rows) {
+        await library.change({ action: "remove", repository: row.repository, branch: row.branch });
+      }
+      existing = await registry.convertToStandards(key, repository);
+    } else if (existing) {
+      existing = (await registry.add({ repository, kind: "standards", activate: false })).entry;
+    } else {
+      existing = (await registry.add({ repository, kind: "standards", activate: false })).entry;
+    }
+    return this.switchRepository({ key: existing.key });
+  }
+
+  async switchRepository(input = {}) {
+    const registry = this.registry;
+    if (!registry?.initialized) throw new Error("仓库列表尚未就绪，请稍后重试。");
+    const requested = input && typeof input === "object" ? input : {};
+    let entry = null;
+    if (requested.key) entry = registry.entry(requested.key);
+    else if (requested.repository) {
+      let repository;
+      try {
+        repository = normalizeRepository(requested.repository, this.settings.repository);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      entry = registry.entry(repositorySlug(repository));
+    }
+    if (!entry) throw new Error("该仓库不在仓库列表中。");
+    if (entry.key === registry.activeKey && entry.key === repositorySlug(this.settings.repository) && entry.kind === this.workspaceKind) {
+      if (repositoryKey(entry.repository) !== repositoryKey(this.settings.repository)) {
+        return this.saveSettings({ repository: entry.repository });
+      }
+      return this.getStatus();
+    }
+    const run = this.repositorySwitchChain.catch(() => {}).then(() => this.performRepositorySwitch(entry));
+    this.repositorySwitchChain = run.catch(() => {});
+    return run;
+  }
+
+  async removeRepository(input = {}) {
+    const registry = this.registry;
+    if (!registry?.initialized) throw new Error("仓库列表尚未就绪，请稍后重试。");
+    const key = typeof input === "string" ? input : input?.key ?? input?.repository;
+    await registry.remove(key);
+    return this.getStatus();
+  }
+
+  async performRepositorySwitch(entry) {
+    const registry = this.registry;
+    const oldEntry = registry.activeEntry();
+    const oldStore = this.store;
+    const oldRoot = this.root;
+    const oldKind = this.workspaceKind;
+    const ctx = this.ctx;
+    const savedPrompt = this.systemPrompt;
+    let fresh = null;
+    let targetStore = null;
+    let movedDocuments = 0;
+    let replaced = false;
+    let registryActivated = false;
+    const useSeedFor = item => item.kind === "standards" && Boolean(item.primary) &&
+      repositorySlug(item.repository) === repositorySlug(DEFAULT_SETTINGS.repository);
+    try {
+      await this.stop();
+      const targetRoot = registry.rootFor(entry);
+      targetStore = new OnboardStore(targetRoot);
+      await targetStore.ensure();
+      // A repository's cached documents belong with that repository. Move
+      // them out of the workspace being left before the new host boots.
+      movedDocuments = await moveDocumentsBetweenWorkspaces({ fromStore: oldStore, toStore: targetStore, slug: entry.key });
+      fresh = new OnboardHost({
+        root: targetRoot,
+        config: { ...(this.baseConfig || {}), repository: entry.repository },
+        store: targetStore,
+        client: this.client,
+        logger: this.logger,
+        autoRefresh: this.autoRefresh,
+        registry,
+        workspaceKind: entry.kind,
+        useSeed: useSeedFor(entry),
+        baseConfig: this.baseConfig
+      });
+      fresh.setContext(ctx);
+      await fresh.init();
+      // A repository's branch can be changed while it is not active. Make
+      // sure the opened workspace also follows the registry once more; this
+      // is an explicit role choice for that workspace, never a silent merge.
+      if (entry.kind === "standards" && repositoryKey(fresh.settings.repository) !== repositoryKey(entry.repository)) {
+        await fresh.saveSettings({ repository: entry.repository });
+      }
+      await registry.setActive(entry.key);
+      registryActivated = true;
+      const previousChain = this.repositorySwitchChain;
+      Object.assign(this, fresh);
+      this.repositorySwitchChain = previousChain;
+      replaced = true;
+      if (savedPrompt) this.attachPrompt(savedPrompt);
+      await this.start();
+      return this.getStatus();
+    } catch (error) {
+      // Best-effort rollback keeps the UI usable if a target workspace cannot
+      // be opened. Restore the registry pointer and any moved document rows
+      // before rebuilding the previous host on the same object.
+      if (replaced) {
+        try {
+          await this.stop();
+        } catch {
+          // The original switching error remains the actionable failure.
+        }
+      }
+      if (oldEntry) {
+        if (registryActivated && registry.activeKey !== oldEntry.key) {
+          try { await registry.setActive(oldEntry.key); } catch { /* best effort */ }
+        }
+        if (movedDocuments > 0 && targetStore) {
+          try {
+            await moveDocumentsBetweenWorkspaces({ fromStore: targetStore, toStore: oldStore, slug: entry.key });
+          } catch { /* Source rows remain on disk in the target; never delete them silently. */ }
+        }
+        if (registry.activeKey === oldEntry.key) {
+          try {
+            const rollback = new OnboardHost({
+              root: oldRoot,
+              config: { ...(this.baseConfig || {}), repository: oldEntry.repository },
+              store: oldStore,
+              client: this.client,
+              logger: this.logger,
+              autoRefresh: this.autoRefresh,
+              registry,
+              workspaceKind: oldKind,
+              useSeed: useSeedFor(oldEntry),
+              baseConfig: this.baseConfig
+            });
+            rollback.setContext(ctx);
+            await rollback.init();
+            const previousChain = this.repositorySwitchChain;
+            Object.assign(this, rollback);
+            this.repositorySwitchChain = previousChain;
+            if (savedPrompt) this.attachPrompt(savedPrompt);
+            await this.start();
+          } catch {
+            // Keep the original switching error as the actionable failure.
+          }
+        }
+      }
+      throw error;
+    }
+  }
+
   saveSettings(request = {}) {
     const input = request && typeof request === "object" ? request : {};
+    // With a repository registry, choosing a different repository in Settings
+    // adds/opens that repository's own workspace instead of overwriting the
+    // current workspace's standards. The old and new repos stay side by side.
+    if (this.registry?.initialized && input.repository !== undefined && input.repository !== null) {
+      try {
+        const next = normalizeRepository(input.repository, this.settings.repository);
+        if (repositorySlug(next) !== repositorySlug(this.settings.repository)) {
+          const existing = this.registry.entry(repositorySlug(next));
+          if (existing) return this.switchRepository({ key: existing.key });
+          return this.addRepository({ repository: next });
+        }
+        if (this.workspaceKind === "documents" &&
+            repositoryKey(next) !== repositoryKey(this.settings.repository)) {
+          throw new Error("文档仓库的分支由文档来源固定；请先在文档库中移除该来源，再重新添加新分支。");
+        }
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
     // A newly queued repository/pause change must cancel any settings-triggered
     // refresh immediately, instead of waiting behind its network request in the
     // mutation queue. The refresh itself runs after the mutation chain is
     // released (see below), so follow-up saves can start right away.
     if (input.repository !== undefined || input.paused === true) this.abortActiveRun("settings");
     const applied = this.enqueueMutation(() => this.applySettings(input));
-    return applied.then((outcome) => {
+    return applied.then(async (outcome) => {
+      if (this.registry?.initialized) {
+        // Keep the registry's branch in step with Settings for standards
+        // workspaces. Without this, switching away and back would read the
+        // old ref from repositories.json and invalidate this state as stale.
+        const entry = this.registry.entry(repositorySlug(this.settings.repository));
+        if (entry && repositoryKey(entry.repository) !== repositoryKey(this.settings.repository)) {
+          await this.registry.add({ repository: this.settings.repository, kind: entry.kind, activate: false });
+        }
+      }
       if (outcome?.awaitRefresh) return this.refresh("settings");
       return outcome?.snapshot ?? this.getStatus();
     });
@@ -992,6 +1843,8 @@ export class OnboardHost {
     } catch (error) {
       throw new Error(error?.message ?? "仓库配置无效");
     }
+    const currentRefresh = this.settings.promptRefresh ?? { enabled: false, model: null };
+    const inputRefresh = input.promptRefresh && typeof input.promptRefresh === "object" ? input.promptRefresh : null;
     const candidate = normalizeSettings({
       repository: nextRepo,
       refreshIntervalSeconds: input.refreshIntervalSeconds ?? this.settings.refreshIntervalSeconds,
@@ -1000,8 +1853,21 @@ export class OnboardHost {
         ...this.settings.injection,
         ...(input.injection && typeof input.injection === "object" ? input.injection : {})
       },
-      overrides: this.settings.overrides
+      overrides: this.settings.overrides,
+      promptRefresh: {
+        enabled: inputRefresh && inputRefresh.enabled !== undefined ? inputRefresh.enabled === true : currentRefresh.enabled,
+        model: inputRefresh && Object.prototype.hasOwnProperty.call(inputRefresh, "model") ? inputRefresh.model : currentRefresh.model
+      },
+      promptOverrides: this.settings.promptOverrides
     });
+    if (candidate.promptRefresh.model && inputRefresh &&
+        (Object.prototype.hasOwnProperty.call(inputRefresh, "model") || inputRefresh.enabled === true)) {
+      const modelInfo = this.promptRefreshModelInfo();
+      const chosen = candidate.promptRefresh.model;
+      if (!modelInfo.customAllowed || !modelInfo.routes.some((route) => route.provider === chosen.provider && route.model === chosen.model)) {
+        throw new Error("所选模型不在当前可用的 Subagent 模型列表中，请重新选择或改用默认模型。");
+      }
+    }
     if (input.refreshIntervalSeconds !== undefined) {
       const n = Number(input.refreshIntervalSeconds);
       if (!Number.isFinite(n) || n < LIMITS.refreshIntervalSeconds.min || n > LIMITS.refreshIntervalSeconds.max) {
@@ -1082,6 +1948,10 @@ export class OnboardHost {
     }
     const wasPaused = prev.paused;
     if (roleChanged || candidate.paused) this.abortActiveRun(candidate.paused ? "paused" : "settings");
+    const promptRefreshChanged = prev.promptRefresh.enabled !== candidate.promptRefresh.enabled ||
+      prev.promptRefresh.model?.provider !== candidate.promptRefresh.model?.provider ||
+      prev.promptRefresh.model?.model !== candidate.promptRefresh.model?.model;
+    if (roleChanged || promptRefreshChanged) this.abortPromptRefresh(roleChanged ? "switch" : "settings");
     this.settings = candidate;
     // Keep the scheduler from starting a run against a half-switched cache
     // while the new seed/snapshot is loading.
@@ -1091,7 +1961,10 @@ export class OnboardHost {
       notes.push(`数据源切换为 ${candidate.repository.owner}/${candidate.repository.repo}@${candidate.repository.ref}`);
     }
     if (roleChanged) {
-      this.cache = await this.store.loadSeed(candidate.repository);
+      // The bundled seed belongs to the primary Onboard repository only. A
+      // secondary standards workspace or a changed branch must never inherit
+      // another repository's seed standards.
+      this.cache = this.useSeed ? await this.store.loadSeed(candidate.repository) : null;
       if (this.cache) this.cache.repositoryKey = nextKey;
       this.failures = 0;
       this.status.error = null;
@@ -1107,6 +1980,12 @@ export class OnboardHost {
     if (prev.injection.enabled !== candidate.injection.enabled) notes.push(candidate.injection.enabled ? "已开启上下文注入" : "已关闭上下文注入");
     if (prev.injection.maxChars !== candidate.injection.maxChars) notes.push(`常驻预算 ${prev.injection.maxChars} → ${candidate.injection.maxChars} 字符`);
     if (prev.injection.contextualMaxChars !== candidate.injection.contextualMaxChars) notes.push(`项目触发预算 ${prev.injection.contextualMaxChars} → ${candidate.injection.contextualMaxChars} 字符`);
+    if (prev.promptRefresh.enabled !== candidate.promptRefresh.enabled) notes.push(candidate.promptRefresh.enabled ? "已开启提示词自动刷新" : "已关闭提示词自动刷新");
+    if (promptRefreshChanged && candidate.promptRefresh.model) {
+      notes.push(`提示词更新模型改为 ${candidate.promptRefresh.model.provider}/${candidate.promptRefresh.model.model}`);
+    } else if (promptRefreshChanged && prev.promptRefresh.model && !candidate.promptRefresh.model) {
+      notes.push("提示词更新模型改为跟随 DSH 默认");
+    }
     if (notes.length) this.addActivity("setting", `设置已更新：${notes.join("；")}。`);
     if (candidate.paused) {
       this.nextSyncAt = null;
@@ -1344,12 +2223,15 @@ export class OnboardHost {
       ok: true,
       generatedAt: nowIso(),
       version: PLUGIN_VERSION,
+      workspaceKind: this.workspaceKind,
+      repositories: this.registry?.list?.() ?? [],
       documentSources: this.documents.list(),
       documentStorageError: this.documents.loadError,
       settings: this.settings,
       repository: {
         ...this.settings.repository,
         key,
+        kind: this.workspaceKind,
         ...(resolvedAutoRef ? { resolvedRef: resolvedAutoRef } : {}),
         url:
           this.cache?.sourceUrl ??
@@ -1364,10 +2246,22 @@ export class OnboardHost {
         lastAttemptAt: this.status.lastAttemptAt,
         lastSuccessAt: this.status.lastSuccessAt,
         lastCheckedAt: this.status.lastCheckedAt,
-        nextSyncAt: this.settings.paused ? null : this.nextSyncAt ? new Date(this.nextSyncAt).toISOString() : null,
+        nextSyncAt:
+          this.workspaceKind === "documents" || this.settings.paused
+            ? null
+            : this.nextSyncAt
+              ? new Date(this.nextSyncAt).toISOString()
+              : null,
         error: this.status.error,
         failures: this.failures,
-        source: this.cache?.seed ? "seed" : this.cache ? "github" : "none",
+        source:
+          this.workspaceKind === "documents"
+            ? "documents"
+            : this.cache?.seed
+              ? "seed"
+              : this.cache
+                ? "github"
+                : "none",
         staleRole: Boolean(this.roleStale),
         revision: this.cache?.revision ?? null,
         treeSha: this.cache?.treeSha ?? null,
@@ -1383,6 +2277,7 @@ export class OnboardHost {
       counts: this.counts(),
       recipe: this.recipeOverview(),
       injection: this.getInjectionInfo(),
+      promptRefresh: this.promptRefreshSnapshot(),
       activity: this.activity,
       warnings: this.cache?.warnings ?? [],
       history: this.historyView(),
@@ -1611,6 +2506,10 @@ export class OnboardHost {
   }
 
   async refreshSources() {
+    if (this.workspaceKind === "documents") {
+      await this.documents.refreshAll();
+      return { ok: true, skipped: true, documentsOnly: true, changed: false };
+    }
     const [result] = await Promise.all([this.refresh('manual'), this.documents.refreshAll()]);
     return result;
   }
@@ -2925,6 +3824,9 @@ export class OnboardHost {
   }
 
   async persist() {
+    // A documents workspace has no standards state.json; its document rows are
+    // committed atomically by DocumentLibrary instead.
+    if (this.workspaceKind === "documents") return;
     if (!this.checkRoleAuthoritySync() || this.roleStale) {
       throw new Error("The standards repository changed in another Onboard host. Reload before saving.");
     }

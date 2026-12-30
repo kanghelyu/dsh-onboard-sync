@@ -9,3 +9,11 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Local-only validation archives and live test helpers
+# (contain workstation paths, private fixture names, or live test probes)
+/docs/iterations/evidence/v11.4/
+/docs/iterations/evidence/v11.5/
+/docs/iterations/evidence/v11.5.1/
+/docs/iterations/evidence/v11.6.0/
+/tools/

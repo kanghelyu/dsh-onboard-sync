@@ -336,3 +336,50 @@ test("a 401 evicts the cached gh CLI token so the next sync re-resolves credenti
   assert.equal(authHeaders[1], undefined, "the failed cached token must not be reused");
   clearTokenCache();
 });
+
+test("repository briefs omit agent-instruction files while keeping contributor docs", async () => {
+  const paths = [
+    "README.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".github/copilot-instructions.md",
+    "docs/AGENTS.md",
+    "docs/CLAUDE.md",
+    ".github/instructions/review.instructions.md",
+    "CONTRIBUTING.md",
+    "docs/guide.md",
+    "src/app.js"
+  ];
+  const requested = [];
+  const fetchImpl = async (url) => {
+    if (url === "https://api.github.com/repos/acme/instructions") {
+      return response(200, {
+        name: "instructions",
+        full_name: "acme/instructions",
+        owner: { login: "acme" },
+        default_branch: "main",
+        private: false
+      });
+    }
+    if (url === "https://api.github.com/repos/acme/instructions/git/trees/main?recursive=1") {
+      return response(200, {
+        truncated: false,
+        tree: paths.map((path) => ({ path, type: "blob", size: 20 }))
+      });
+    }
+    if (url.startsWith("https://api.github.com/repos/acme/instructions/contents/")) {
+      const path = decodeURIComponent(url.split("/contents/")[1].split("?")[0]);
+      requested.push(path);
+      return response(200, {
+        encoding: "base64",
+        content: Buffer.from(`# ${path}\n`).toString("base64")
+      });
+    }
+    return response(404, { message: "Not Found" });
+  };
+  const brief = await makeClient(fetchImpl).fetchRepositoryBrief({
+    repository: { owner: "acme", repo: "instructions", ref: "main" }
+  });
+  assert.deepEqual(Object.keys(brief.files), ["README.md", "CONTRIBUTING.md", "docs/guide.md"]);
+  assert.deepEqual(requested, ["README.md", "CONTRIBUTING.md", "docs/guide.md"]);
+});

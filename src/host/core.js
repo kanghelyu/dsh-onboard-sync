@@ -40,7 +40,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
     maxChars: 1600,
     contextualMaxChars: 800
   },
-  overrides: {}
+  overrides: {},
+  promptRefresh: {
+    enabled: false,
+    model: null
+  },
+  promptOverrides: {}
 });
 
 export class ValidationError extends Error {
@@ -67,10 +72,22 @@ export function normalizeRepository(input, base = DEFAULT_SETTINGS.repository) {
   let owner = typeof src.owner === "string" ? src.owner.trim() : "";
   let repo = typeof src.repo === "string" ? src.repo.trim() : "";
   const slug = typeof src.slug === "string" ? src.slug.trim() : "";
+  let slugRef = "";
   if (slug) {
-    const parts = slug.split("/");
+    // Repository addresses typed by a person may pin a branch with a #ref
+    // suffix. The persisted shape keeps owner/repo/ref separate; accept the
+    // friendly form here only when the caller did not provide an explicit ref.
+    const hash = slug.indexOf("#");
+    const slugPath = hash === -1 ? slug : slug.slice(0, hash);
+    if (hash !== -1) {
+      slugRef = slug.slice(hash + 1).trim();
+      if (!slugRef || slugRef.includes("#")) {
+        throw new ValidationError("仓库分支格式不正确；示例：kanghelyu/dsh-onboard-sync-standards#main。");
+      }
+    }
+    const parts = slugPath.split("/");
     if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim() || /\s/.test(slug)) {
-      throw new ValidationError("仓库地址格式不正确，应为 owner/repo（例如 kanghelyu/dsh-onboard-sync-standards）。");
+      throw new ValidationError("仓库地址格式不正确，应为 owner/repo 或 owner/repo#分支（例如 kanghelyu/dsh-onboard-sync-standards）。");
     }
     [owner, repo] = parts.map((part) => part.trim());
   }
@@ -80,6 +97,7 @@ export function normalizeRepository(input, base = DEFAULT_SETTINGS.repository) {
   if (typeof src.ref === "string") rawRef = src.ref.trim();
   else if (src.ref === undefined || src.ref === null) rawRef = "";
   else rawRef = String(src.ref).trim();
+  if (!rawRef && slugRef) rawRef = slugRef;
   let ref = rawRef || base.ref || "auto";
   if (!rawRef || rawRef.toLowerCase() === "auto" || rawRef.toUpperCase() === "HEAD") ref = "auto";
   else ref = rawRef.replace(/^refs\/heads\//, "");
@@ -123,6 +141,34 @@ export function normalizeSettings(input, base = DEFAULT_SETTINGS) {
     if (ACTIVATIONS.includes(value.activation)) entry.activation = value.activation;
     if (Object.keys(entry).length) overrides[id] = entry;
   }
+  const baseRefresh = base.promptRefresh && typeof base.promptRefresh === "object" ? base.promptRefresh : DEFAULT_SETTINGS.promptRefresh;
+  const rawRefresh = src.promptRefresh && typeof src.promptRefresh === "object" ? { ...baseRefresh, ...src.promptRefresh } : baseRefresh;
+  const refreshModel = rawRefresh.model && typeof rawRefresh.model === "object"
+    ? {
+        provider: typeof rawRefresh.model.provider === "string" ? rawRefresh.model.provider.trim() : "",
+        model: typeof rawRefresh.model.model === "string" ? rawRefresh.model.model.trim() : ""
+      }
+    : null;
+  const promptRefresh = {
+    enabled: rawRefresh.enabled === true,
+    model: refreshModel && refreshModel.provider && refreshModel.model ? refreshModel : null
+  };
+  const promptOverrides = {};
+  const rawPromptOverrides = src.promptOverrides && typeof src.promptOverrides === "object"
+    ? src.promptOverrides
+    : base.promptOverrides ?? {};
+  for (const [id, value] of Object.entries(rawPromptOverrides)) {
+    if (!isValidId(id) || !value || typeof value !== "object") continue;
+    const prompt = oneLine(value.prompt);
+    const sourceFingerprint = typeof value.sourceFingerprint === "string" ? value.sourceFingerprint.trim().toLowerCase() : "";
+    if (!isAgentPrompt(prompt) || !/^[a-f0-9]{64}$/.test(sourceFingerprint)) continue;
+    promptOverrides[id] = {
+      prompt,
+      sourceFingerprint,
+      refreshedAt: typeof value.refreshedAt === "string" ? value.refreshedAt : "",
+      modelLabel: typeof value.modelLabel === "string" ? value.modelLabel.slice(0, 160) : ""
+    };
+  }
   return {
     repository,
     refreshIntervalSeconds: clampInt(src.refreshIntervalSeconds ?? base.refreshIntervalSeconds, LIMITS.refreshIntervalSeconds),
@@ -132,7 +178,9 @@ export function normalizeSettings(input, base = DEFAULT_SETTINGS) {
       maxChars: clampInt(inj.maxChars, LIMITS.maxChars),
       contextualMaxChars: clampInt(inj.contextualMaxChars, LIMITS.contextualMaxChars)
     },
-    overrides
+    overrides,
+    promptRefresh,
+    promptOverrides
   };
 }
 
@@ -492,10 +540,36 @@ export function standardFingerprint(snapshot) {
  */
 export function effectiveStandards(snapshot, settings) {
   const overrides = settings?.overrides ?? {};
+  const promptOverrides = settings?.promptOverrides ?? {};
   return (snapshot?.standards ?? []).map((standard) => {
     const override = overrides[standard.id] ?? {};
+    const promptOverride = promptOverrides[standard.id] && typeof promptOverrides[standard.id] === "object"
+      ? promptOverrides[standard.id]
+      : null;
+    const promptRefreshed = Boolean(
+      promptOverride &&
+      promptOverride.sourceFingerprint === standard.fingerprint &&
+      isAgentPrompt(promptOverride.prompt)
+    );
+    const refreshMeta = promptOverride
+      ? {
+          promptOriginal: standard.prompt,
+          promptRefreshed,
+          promptStale: !promptRefreshed,
+          promptRefreshedAt: promptRefreshed ? promptOverride.refreshedAt ?? "" : "",
+          promptRefreshModel: promptRefreshed ? promptOverride.modelLabel ?? "" : ""
+        }
+      : {
+          promptOriginal: standard.prompt,
+          promptRefreshed: false,
+          promptStale: false,
+          promptRefreshedAt: "",
+          promptRefreshModel: ""
+        };
     return {
       ...standard,
+      ...refreshMeta,
+      prompt: promptRefreshed ? oneLine(promptOverride.prompt) : standard.prompt,
       enabled: override.enabled !== undefined ? override.enabled === true : true,
       effectiveActivation: ACTIVATIONS.includes(override.activation) ? override.activation : standard.activation,
       overridden: Object.keys(override).length > 0,
@@ -1119,6 +1193,11 @@ export function publicStandard(standard, { includeBody = true, repository, manif
     summary: standard.summary,
     rule: standard.rule,
     prompt: standard.prompt,
+    promptOriginal: standard.promptOriginal ?? standard.prompt,
+    promptRefreshed: standard.promptRefreshed === true,
+    promptStale: standard.promptStale === true,
+    promptRefreshedAt: standard.promptRefreshedAt ?? "",
+    promptRefreshModel: standard.promptRefreshModel ?? "",
     category: standard.category,
     priority: standard.priority,
     priorityLabel: PRIORITY_LABELS[standard.priority] ?? standard.priority,

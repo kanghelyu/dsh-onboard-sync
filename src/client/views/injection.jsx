@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.jsx";
-import { CopyButton, EmptyState, PRIORITIES, PromptMeter, Toggle, cx, formatChars, formatClockTime, formatRelative, pct, shortSha } from "../ui.jsx";
+import { CopyButton, EmptyState, PRIORITIES, PromptMeter, Toggle, cx, formatChars, formatClockTime, formatRelative, shortSha } from "../ui.jsx";
+import { rangeFillStyle } from "../range-fill.js";
 import { t } from "../i18n.js";
 const BUDGET_LIMITS = {
   maxChars: {
@@ -357,9 +358,7 @@ export function InjectionView({
                   <label htmlFor="ob-budget-resident">{t("常驻注入预算 ")}<em>ALWAYS</em></label>
                   <output htmlFor="ob-budget-resident">{formatChars(sliderResident)} <small>{t("字")}</small></output>
                 </div>
-                <input id="ob-budget-resident" className="ob-range ob-range--mint" type="range" min={BUDGET_LIMITS.maxChars.min} max={BUDGET_LIMITS.maxChars.max} step={BUDGET_LIMITS.maxChars.step} value={sliderResident} disabled={slidersLocked} style={{
-                "--fill": `${pct(sliderResident - BUDGET_LIMITS.maxChars.min, BUDGET_LIMITS.maxChars.max - BUDGET_LIMITS.maxChars.min)}%`
-              }} onChange={event => updateBudget({
+                <input id="ob-budget-resident" className="ob-range ob-range--mint" type="range" min={BUDGET_LIMITS.maxChars.min} max={BUDGET_LIMITS.maxChars.max} step={BUDGET_LIMITS.maxChars.step} value={sliderResident} disabled={slidersLocked} style={rangeFillStyle(sliderResident, BUDGET_LIMITS.maxChars.min, BUDGET_LIMITS.maxChars.max)} onChange={event => updateBudget({
                 maxChars: Number(event.target.value)
               })} aria-label={t("常驻注入预算")} />
                 <div className="ob-slider__foot">
@@ -380,9 +379,7 @@ export function InjectionView({
                   <label htmlFor="ob-budget-contextual">{t("场景追加预算 ")}<em>MATCHING</em></label>
                   <output htmlFor="ob-budget-contextual">{formatChars(sliderContextual)} <small>{t("字")}</small></output>
                 </div>
-                <input id="ob-budget-contextual" className="ob-range ob-range--cyan" type="range" min={BUDGET_LIMITS.contextualMaxChars.min} max={BUDGET_LIMITS.contextualMaxChars.max} step={BUDGET_LIMITS.contextualMaxChars.step} value={sliderContextual} disabled={slidersLocked} style={{
-                "--fill": `${pct(sliderContextual - BUDGET_LIMITS.contextualMaxChars.min, BUDGET_LIMITS.contextualMaxChars.max - BUDGET_LIMITS.contextualMaxChars.min)}%`
-              }} onChange={event => updateBudget({
+                <input id="ob-budget-contextual" className="ob-range ob-range--cyan" type="range" min={BUDGET_LIMITS.contextualMaxChars.min} max={BUDGET_LIMITS.contextualMaxChars.max} step={BUDGET_LIMITS.contextualMaxChars.step} value={sliderContextual} disabled={slidersLocked} style={rangeFillStyle(sliderContextual, BUDGET_LIMITS.contextualMaxChars.min, BUDGET_LIMITS.contextualMaxChars.max)} onChange={event => updateBudget({
                 contextualMaxChars: Number(event.target.value)
               })} aria-label={t("场景追加预算")} />
                 <div className="ob-slider__foot">
